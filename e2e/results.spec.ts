@@ -68,9 +68,10 @@ test('bosses descend into the field with their own bars before the final result'
  await expect(page.locator('.victory-banner')).toBeVisible();
  await expect(page.locator('.result-panel')).toHaveCount(0);
  const fallen = await page.evaluate(() => {
-  const { scene } = (window as unknown as { bossTest: { scene: { fallenWarden: { visible: boolean; angle: number } } } }).bossTest;
-  return { visible: scene.fallenWarden.visible, angle: Math.abs(scene.fallenWarden.angle) };
+  const { scene } = (window as unknown as { bossTest: { scene: { fallenWarden: { visible: boolean; angle: number; texture: { key: string } } } } }).bossTest;
+  return { texture: scene.fallenWarden.texture.key, visible: scene.fallenWarden.visible, angle: Math.abs(scene.fallenWarden.angle) };
  });
+ expect(fallen.texture).toBe('mini-warden-necromancer');
  expect(fallen.visible).toBe(true);
  expect(fallen.angle).toBeGreaterThan(70);
  await page.screenshot({ path: 'test-results/warden-victory-effect.png' });

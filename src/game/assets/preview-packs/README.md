@@ -15,3 +15,7 @@
 적 시안 `mini/enemy-motion.png`는 24×24 셀을 사용한다. 미니 월드의 `Slime`, `ClubGoblin`, `Skeleton-Soldier`, `ArmouredRedDemon`, `OrcShaman`, `Minotaur`, `OrcMage`, `Wendigo`와 Ninja Adventure의 `BlueBat`, `Bow`를 조합했다. 바르크는 청록 로브와 지팡이, 모르바는 나무색 몸체와 보라색 뿔로 다듬었다. 게임 기본 화면에 적용된다. 개발 서버의 `/dev/mini-enemies.html`에서 보스를 골라 볼 수 있고, `/?polish=classic`에서 이전 미니 월드와 비교할 수 있다.
 
 [CC0 1.0 원문](https://creativecommons.org/publicdomain/zero/1.0/)
+
+기본 미니 월드 그롬은 [멧돼지 전용 시트](mini/grorm-boar.png)를 사용한다. Mini World Sprites의 `Animals/Boar.png`(CC0)를 21개 보행·예고·돌진 프레임으로 정리했다. [원본과 시안 제작 기록](../../../../dev/grorm/README.md).
+
+바르크의 [붉은 용](mini/briar-dragon.png)은 Mini World Sprites의 RedDragon, 모르바의 [해골 소환사](mini/warden-necromancer.png)는 Necromancer를 사용한다. 각 시트의 7열은 이동과 공격, 3행은 측면·정면·후면이다. 모르바 처치 연출에도 같은 시트의 정면 자세를 사용한다.

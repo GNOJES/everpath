@@ -5,7 +5,7 @@ import sprout from './assets/kenney/sprout.png?no-inline';
 import clickSample from './assets/kenney/click-001.mp3?no-inline';
 import { createArt, preloadPack, type PreviewPack } from './art';
 import { MIDDLE_BOSS_WAVES } from './encounters';
-import { miniEnemyPose, miniEnemyTexture, miniWardenRest, renderMiniBossHazard, renderMiniBossTell } from './mini-enemies';
+import { miniEnemyPose, miniEnemyTexture, renderMiniBossHazard, renderMiniBossTell } from './mini-enemies';
 import { storybookShot, storybookSlash } from './storybook-effects';
 import { WORLD as W, BOSS_PATTERN, HEROES, ENEMIES, FROST_AURA, SKILLS, isBoss } from './config';
 import { PlayerInput } from './input';
@@ -16,9 +16,18 @@ import { clamp } from './math';
 import { renderMeteorShower, renderShield, renderSkillEffect, renderSkillShot } from './skill-effects';
 import type { InputObservation } from '../diagnostics/types';
 import type { Enemy, RunState } from './types';
+import briarDragonAtlas from './assets/preview-packs/mini/briar-dragon.png?no-inline';
+import wardenNecromancerAtlas from './assets/preview-packs/mini/warden-necromancer.png?no-inline';
+import grormBoarAtlas from './assets/preview-packs/mini/grorm-boar.png?no-inline';
 import miniEnemyAtlas from './assets/preview-packs/mini/enemy-motion.png?no-inline';
 
 const heroScale = 2;
+const bossSheets = {
+ boss: { key: 'mini-grorm-boar', url: grormBoarAtlas },
+ briar: { key: 'mini-briar-dragon', url: briarDragonAtlas },
+ warden: { key: 'mini-warden-necromancer', url: wardenNecromancerAtlas },
+};
+const bossFoot = 40 / 56;
 // These trimmed silhouettes all share the same center line through the boots.
 const heroPivotX = 8.5;
 
@@ -48,7 +57,10 @@ export class ForestScene extends Phaser.Scene {
  }
  preload() {
   if (this.previewPack) preloadPack(this, this.previewPack);
-  if (this.miniEnemies) this.load.spritesheet(miniEnemyTexture, miniEnemyAtlas, { frameWidth: 24, frameHeight: 24 });
+  if (this.miniEnemies) {
+   this.load.spritesheet(miniEnemyTexture, miniEnemyAtlas, { frameWidth: 24, frameHeight: 24 });
+   for (const sheet of Object.values(bossSheets)) this.load.spritesheet(sheet.key, sheet.url, { frameWidth: 56, frameHeight: 56 });
+  }
   if (!this.cc0) return;
   this.load.image('kenney-blossoms', blossoms);
   this.load.image('kenney-shrub', shrub);
@@ -78,7 +90,7 @@ export class ForestScene extends Phaser.Scene {
   this.actors = new ImagePool(this); this.shots = new ImagePool(this); this.hero = this.addFieldHero(216, 515, 'warrior');
   if (this.openingPreview) this.opening = new OpeningFeedback();
   this.fallenWarden = this.add.image(0, 0, 'warden').setOrigin(.5, .8).setVisible(false);
-  if (this.miniEnemies) this.fallenWarden.setTexture(miniEnemyTexture, miniWardenRest.frame).setOrigin(.5, 22 / 24);
+  if (this.miniEnemies) this.fallenWarden.setTexture(bossSheets.warden.key, 7).setOrigin(.5, bossFoot);
   this.companions = [this.addFieldHero(174, 559, 'archer'), this.addFieldHero(263, 548, 'mage')];
   this.controls = new PlayerInput(this.game.canvas, () => this.onPause?.(), event => this.onInputObservation?.(event));
   this.events.once('shutdown', () => this.controls.destroy()); this.onReady?.();
@@ -210,14 +222,21 @@ export class ForestScene extends Phaser.Scene {
   this.shadow(image.x + direction * fall * 12, groundY + 1 + fall * 4, 10 + fall * 12, 4 + fall * 2);
  }
  private shadow(x: number, y: number, w: number, h: number) { this.shadows.fillStyle(0x34475d, .26); this.shadows.fillEllipse(x, y, w * 2, h * 2); }
+ protected miniActorPose(e: Enemy, s: RunState, useBossSheet = true) {
+  const pose = miniEnemyPose(e, s.player, this.enemyClock, this.enemyAttacks.get(e));
+  if (useBossSheet && (e.kind === 'boss' || e.kind === 'briar' || e.kind === 'warden')) {
+   return { ...pose, texture: bossSheets[e.kind].key, frame: pose.frame % 21, scale: 2, originY: bossFoot, headHeight: 16 * pose.scale };
+  }
+  return { ...pose, texture: miniEnemyTexture, originY: 22 / 24, headHeight: 16 * pose.scale };
+ }
  private renderEnemies(s: RunState) {
   const living = s.enemies.filter(enemy => enemy.hp > 0);
   living.forEach((e, i) => {
-   const texture = this.miniEnemies ? miniEnemyTexture : this.storybook && e.middleWave === MIDDLE_BOSS_WAVES[0].at ? 'storybook-grorm' : e.kind;
+   const pose = this.miniEnemies ? this.miniActorPose(e, s) : undefined;
+   const texture = pose?.texture ?? (this.storybook && e.middleWave === MIDDLE_BOSS_WAVES[0].at ? 'storybook-grorm' : e.kind);
    const image = this.actors.at(i, texture);
-   if (this.miniEnemies) {
-    const pose = miniEnemyPose(e, s.player, this.enemyClock, this.enemyAttacks.get(e));
-    image.setFrame(pose.frame).setOrigin(.5, 22 / 24).setPosition(e.x, e.y + 8 + pose.lift)
+   if (pose) {
+    image.setFrame(pose.frame).setOrigin(.5, pose.originY).setPosition(e.x, e.y + 8 + pose.lift)
      .setScale(pose.scale).setFlipX(pose.flip);
    } else {
     const bob = s.timeStopRemaining > 0 ? 0 : Math.sin(this.clock * (e.kind === 'bat' ? 15 : 7) + e.seed) * (e.kind === 'bat' ? 4 : 1);
@@ -225,7 +244,7 @@ export class ForestScene extends Phaser.Scene {
    }
    image.setDepth(100 + e.y).setTint(s.timeStopRemaining > 0 ? 0xb7e2ff : e.hitFlash > 0 ? 0xffffff : e.elite ? 0xffdc98 : 0xffffff);
    image.setAlpha(e.hitFlash > 0 ? .6 : 1); this.shadow(e.x, e.y + 5, e.radius * 1.2, 5);
-   if (isBoss(e.kind)) this.renderBossHealth(e, this.miniEnemies ? image.y - 16 * image.scaleY - 12 : e.y - image.height * 2.9 * .8 - 12);
+   if (isBoss(e.kind)) this.renderBossHealth(e, pose ? image.y - pose.headHeight - 12 : e.y - image.height * 2.9 * .8 - 12);
    else if (e.hp < e.maxHp) {
     this.fx.fillStyle(0x172824, .8).fillRect(e.x - 13, e.y - 35, 26, 3);
     this.fx.fillStyle(e.elite ? 0xe1b46b : 0xaec17d).fillRect(e.x - 13, e.y - 35, 26 * Math.max(0, e.hp / e.maxHp), 3);
@@ -268,8 +287,8 @@ export class ForestScene extends Phaser.Scene {
   const progress = clamp(this.endFxTime / .7, 0, 1);
   const drop = progress * progress;
   const direction = impact.x > W.width / 2 ? -1 : 1;
-  this.fallenWarden.setPosition(impact.x + direction * drop * 23, impact.y + drop * 15)
-   .setDepth(99 + impact.y).setScale((this.miniEnemies ? miniWardenRest.scale : 2.9) - drop * .42).setAngle(direction * 83 * drop)
+  this.fallenWarden.setPosition(impact.x + direction * drop * 23, impact.y + (this.miniEnemies ? 8 : 0) + drop * 15)
+   .setDepth(99 + impact.y).setScale((this.miniEnemies ? 2 : 2.9) - drop * .42).setAngle(direction * 83 * drop)
    .setTint(progress < .14 ? 0xffecbc : 0xd1a6a1).setAlpha(1 - .28 * drop);
   this.shadow(impact.x + direction * drop * 23, impact.y + 5, 34 + drop * 17, 12);
  }

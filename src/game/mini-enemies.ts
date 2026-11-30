@@ -8,7 +8,6 @@ const atlasRows: Record<EnemyKind, number> = {
  slime: 0, goblin: 1, bat: 2, skeleton: 3, brute: 4, shaman: 5, boss: 6, briar: 7, warden: 8,
 };
 const scales: Partial<Record<EnemyKind, number>> = { boss: 4.25, briar: 4, warden: 4.75, brute: 2.8 };
-export const miniWardenRest = { frame: atlasRows.warden * 21 + 7, scale: scales.warden! };
 const telegraphs = {
  grorm: { ink: 0x843518, light: 0xffead0, fill: 0xf48e39 },
  briar: { ink: 0x106459, light: 0xcdffea, fill: 0x36b897 },

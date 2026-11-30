@@ -8,6 +8,11 @@
  body { margin:0; background:#eef7ed; color:#143e34; font:16px system-ui,sans-serif }
  main { width:min(100% - 24px, 850px); margin:14px auto; display:grid; grid-template-columns:minmax(220px, 1fr) minmax(0, 432px); gap:24px; align-items:start }
  h1 { font-size:clamp(23px,4vw,34px); margin:0 0 14px; line-height:1.2 }
+ #grorm-tools:not([hidden]) {margin:6px 0}
+ .looks {display:flex;gap:4px}
+ #grorm-tools summary {cursor:pointer;font-size:13px;margin:5px 0}
+ #grorm-tools details button {min-height:32px}
+ #grorm-tools button {flex:1}
  nav { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px }
  button, a { font:inherit; font-weight:700 }
  button { min-height:42px; padding:5px; border:1px solid #7bad95; border-radius:5px; background:#fcfffc; color:inherit; cursor:pointer }
@@ -36,6 +41,13 @@
    <button data-case="briar" aria-pressed="false">바르크</button>
    <button data-case="warden" aria-pressed="false">모르바</button>
   </nav>
+  <div id="grorm-tools" hidden aria-label="보스 외형 비교">
+   <div data-options="boss"><div class="looks"><button data-look="boar" aria-pressed="true">멧돼지</button><button data-look="mammoth" aria-pressed="false">매머드</button><button data-look="ram" aria-pressed="false">뿔양</button></div>
+   <details><summary>이전 외형 비교</summary><div class="looks"><button data-look="classic" aria-pressed="false">기존 그롬</button><button data-look="detail" aria-pressed="false">도끼 전사</button><button data-look="dragon" aria-pressed="false">붉은 용</button></div></details></div>
+   <div data-options="briar" hidden><div class="looks"><button data-skin="dragon" aria-pressed="true">붉은 용</button><button data-skin="classic" aria-pressed="false">기존 바르크</button></div></div>
+   <div data-options="warden" hidden><div class="looks"><button data-skin="necromancer" aria-pressed="true">해골 소환사</button><button data-skin="purpleDemon" aria-pressed="false">보라 악마</button><button data-skin="classic" aria-pressed="false">기존 모르바</button></div></div>
+   <button id="freeze">장면 멈춤</button>
+  </div>
   <p id="description">슬라임, 고블린, 박쥐, 해골 궁수, 갑주병, 주술사</p>
   <button type="button" id="replay">다시 보기</button>
   <p class="controls">방향키 또는 드래그로 이동 · <a href="/?enemies=mini">실제 원정으로 플레이</a></p>

@@ -220,7 +220,7 @@ test('Mini World enemy preview follows the existing attack and freeze states', a
   const browser = window as unknown as {
    enemyArtFixture: Fixture;
    resetEnemy: (kind: import('../src/game/types').EnemyKind, attack: number, timer: number) => void;
-   observeEnemy: () => { frame: number; phase?: string; marks: string[]; projectileCount: number };
+   observeEnemy: () => { texture?: string; frame: number; phase?: string; marks: string[]; projectileCount: number };
   };
   const {sim, scene} = browser.enemyArtFixture;
   const s = sim.state;
@@ -240,10 +240,13 @@ test('Mini World enemy preview follows the existing attack and freeze states', a
   browser.observeEnemy = () => {
    const image = scene.children.list.find(child => {
     const sprite = child as Phaser.GameObjects.Image;
-    return sprite.texture?.key === 'mini-enemy-motion' && sprite.visible && sprite.y > 0;
+    const bossKeys = { boss: 'mini-grorm-boar', briar: 'mini-briar-dragon', warden: 'mini-warden-necromancer' };
+    const kind = target?.kind;
+    const key = kind === 'boss' || kind === 'briar' || kind === 'warden' ? bossKeys[kind] : 'mini-enemy-motion';
+    return sprite.texture?.key === key && sprite.visible && sprite.y > 0;
    }) as Phaser.GameObjects.Image | undefined;
    return {
-    frame: Number(image?.frame.name), phase: target?.phase,
+    texture: image?.texture.key, frame: Number(image?.frame.name), phase: target?.phase,
     marks: s.hazards.filter(hazard => !hazard.fired).map(hazard => hazard.impactSound ?? 'slam'),
     projectileCount: s.projectiles.filter(shot => shot.kind === 'enemy').length,
    };
@@ -254,7 +257,7 @@ test('Mini World enemy preview follows the existing attack and freeze states', a
    resetEnemy: (kind: import('../src/game/types').EnemyKind, attack: number, timer: number) => void;
   }).resetEnemy(kind, attack, timer), [kind, attack, timer] as const);
  const observe = () => page.evaluate(() => (window as unknown as {
-  observeEnemy: () => { frame: number; phase?: string; marks: string[]; projectileCount: number };
+  observeEnemy: () => { texture?: string; frame: number; phase?: string; marks: string[]; projectileCount: number };
  }).observeEnemy());
  const fresh = { intervals: [20, 30, 40], timeout: 3200 };
  await setup('skeleton', 0, .35);
@@ -279,12 +282,15 @@ test('Mini World enemy preview follows the existing attack and freeze states', a
  expect(layerDepths.hero).toBeLessThan(layerDepths.fx);
 
  await setup('boss');
+ await expect.poll(async () => (await observe()).texture, fresh).toBe('mini-grorm-boar');
  await expect.poll(async () => (await observe()).phase, fresh).toBe('warn');
  await expect.poll(async () => (await observe()).phase, fresh).toBe('dash');
  await expect.poll(async () => (await observe()).marks, fresh).toEqual(['grormSlam']);
  await setup('briar');
+ await expect.poll(async () => (await observe()).texture, fresh).toBe('mini-briar-dragon');
  await expect.poll(async () => (await observe()).marks, fresh).toEqual(['briarImpact', 'briarImpact']);
  await setup('warden');
+ await expect.poll(async () => (await observe()).texture, fresh).toBe('mini-warden-necromancer');
  await expect.poll(async () => (await observe()).marks, fresh).toEqual(['wardenSlam', 'wardenSlam']);
  await setup('warden', 1);
  await expect.poll(async () => (await observe()).phase, fresh).toBe('warn');
