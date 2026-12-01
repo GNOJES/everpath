@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { GameSimulation } from '../src/game/simulation';
-import { HEROES, SKILLS } from '../src/game/config';
+import { BOSS_PATTERN, HEROES, SKILLS } from '../src/game/config';
 import { parseSave } from '../src/game/save';
 import { availableUpgrades } from '../src/game/progression';
 const frames = (sim: GameSimulation, seconds: number) => { for (let i = 0; i < seconds * 30; i++) sim.update(1 / 30); };
@@ -118,7 +118,7 @@ describe('weapon and skill balance regressions', () => {
   const y = boss.y;
   boss.phase = 'dash'; boss.timer = .5;
   sim.update(.05);
-  expect(boss.y - y).toBeCloseTo(265 * .65 * .05);
+  expect(boss.y - y).toBeCloseTo(BOSS_PATTERN.dashSpeed * .65 * .05);
   expect(boss.timer).toBeCloseTo(.45);
  });
  it('tracks three screen-wide meteor impacts at half-second intervals and leaves off-screen enemies alone', () => {

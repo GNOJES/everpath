@@ -2,7 +2,7 @@ import { describe,it,expect } from 'vitest';
 import { GameSimulation } from '../src/game/simulation';
 import { SaveStore,parseSave,upgradeCost } from '../src/game/save';
 import { availableUpgrades } from '../src/game/progression';
-import { encounterPhase } from '../src/game/encounters';
+import { chooseEnemyKind, encounterPhase } from '../src/game/encounters';
 describe('refundable growth',()=>{
  it('refunds exact investment once, preserves records, survives reload',()=>{
   let raw:string|null=null;const storage={getItem:()=>raw,setItem:(_k:string,v:string)=>{raw=v;}};const store=new SaveStore(storage);store.data.gold=1000;store.data.bestTime=123;
@@ -152,6 +152,28 @@ it('keeps living enemies, shots and telegraphs as the Warden joins the field', (
  expect(s.spawned - spawned).toBe(3);
  expect(s.enemies.filter(enemy => enemy.reinforcement)).toHaveLength(3);
 });
+
+it('chooses fewer skeleton archers throughout the campaign', () => {
+ for (const [seconds, expected] of [[100, 6], [180, 12], [300, 18], [430, 12], [540, 13]]) {
+  const skeletons = Array.from({ length: 100 }, (_, i) => chooseEnemyKind(seconds, () => (i + .5) / 100))
+   .filter(kind => kind === 'skeleton');
+  expect(skeletons, `at ${seconds} seconds`).toHaveLength(expected);
+ }
+});
+
+it.each([[120, 660, .25], [240, 265, .62], [360, 660, .25], [480, 660, .25]])(
+ 'uses the right charge timing for the boss from the %is wave',
+ (wave, speed, duration) => {
+  const sim = new GameSimulation('warrior', parseSave(null), () => .5);
+  const boss = sim.spawnEnemy('boss', 216, 180)!;
+  Object.assign(boss, { middleWave: wave, phase: 'warn', timer: 0, aim: { x: 0, y: 1 } });
+  sim.update(.02);
+  expect(boss.phase).toBe('dash');
+  expect(boss.timer).toBe(duration);
+  sim.update(.02);
+  expect(boss.y).toBeCloseTo(180 + speed * .02);
+ },
+);
 
 it('gives Briar staggered artillery and a recovery window without a dash', () => {
  const sim = new GameSimulation('warrior', parseSave(null), () => .5);

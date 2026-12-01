@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { BOSS_PATTERN, WORLD as W } from './config';
+import { bossChargeTiming } from './encounters';
 import { clamp } from './math';
 import type { Enemy, EnemyKind, Hazard, Vec } from './types';
 
@@ -23,7 +24,7 @@ export function miniEnemyPose(enemy: Enemy, player: Vec, clock: number, attackAt
  const direction = Math.abs(aim.x) > Math.abs(aim.y) ? 0 : aim.y >= 0 ? 1 : 2;
  const attackTime = attackAt === undefined ? Infinity : clock - attackAt;
  let column = Math.floor(clock * (kind === 'bat' ? 11 : 7) + enemy.seed) % 4;
- if (phase === 'dash') column = enemy.timer > BOSS_PATTERN.dashDuration * .55 ? 5 : 6;
+ if (phase === 'dash') column = enemy.timer > bossChargeTiming(enemy.middleWave).dashDuration * .55 ? 5 : 6;
  else if (attackTime < .33) column = 4 + Math.min(2, Math.floor(attackTime / .11));
  else if (phase === 'warn') column = 4;
  else if (phase === 'recover' || (kind === 'shaman' && !enemy.entryTarget && Math.hypot(aim.x, aim.y) < 200)) column = 0;
@@ -46,9 +47,10 @@ export function renderMiniBossTell(g: Graphics, e: Enemy, clearCharge = false) {
  else if (e.phase === 'chase' && (e.wardenAttack ?? 0) % 3 === 2 && e.timer < .55) renderRing(g, e);
 }
 
-function renderChargeLane(g: Graphics, {x, y, aim, radius, timer}: Enemy, clearCharge: boolean) {
+function renderChargeLane(g: Graphics, {x, y, aim, radius, timer, middleWave}: Enemy, clearCharge: boolean) {
  const { ink, light, fill } = telegraphs.grorm;
- const reach = BOSS_PATTERN.dashSpeed * BOSS_PATTERN.dashDuration + radius;
+ const { dashSpeed, dashDuration } = bossChargeTiming(middleWave);
+ const reach = dashSpeed * dashDuration + radius;
  const progress = clamp(1 - timer / BOSS_PATTERN.windup, 0, 1);
  const at = (along: number, across: number) => new Phaser.Math.Vector2(
   x + aim.x * along - aim.y * across, y + aim.y * along + aim.x * across,
@@ -57,17 +59,11 @@ function renderChargeLane(g: Graphics, {x, y, aim, radius, timer}: Enemy, clearC
  const extent = reach + (clearCharge ? W.playerRadius : 0);
  const lane = [at(-width, -width), at(extent, -width), at(extent, width), at(-width, width)];
  g.fillStyle(fill, (clearCharge ? .27 : .18) + .18 * progress).fillPoints(lane, true);
- g.lineStyle(clearCharge ? 4 : 3, ink, clearCharge ? .98 : .8).strokePoints(lane, true);
- g.lineStyle(1.5, light, .95).strokePoints(lane, true);
  for (let i = 1; i <= 4; i++) {
   const center = reach * i / 5;
   const arrow = [at(center - 10, -width * .5), at(center + 8, 0), at(center - 10, width * .5)];
   g.lineStyle(clearCharge ? 7 : 5, ink, .94).strokePoints(arrow, false);
-  g.lineStyle(clearCharge ? 3 : 2, light, .96).strokePoints(arrow, false);
- }
- if (clearCharge) {
-  const from = at(-width, -width - 5), to = at(-width + (extent + width) * progress, -width - 5);
-  g.lineStyle(3, ink, .95).lineBetween(from.x, from.y, to.x, to.y);
+  g.lineStyle(clearCharge ? 3 : 2, light, progress * 4 >= i - 1 ? 1 : .52).strokePoints(arrow, false);
  }
 }
 
@@ -111,9 +107,10 @@ export function renderMiniBossHazard(g: Graphics, h: Hazard, progress: number) {
  if (!kind) return false;
  const { ink, light, fill } = telegraphs[kind];
  const { x, y, radius } = h;
- g.fillStyle(fill, h.fired ? .4 : .13 + progress * .12).fillCircle(x, y, radius);
- g.lineStyle(2, ink, .7).strokeCircle(x, y, radius);
- g.lineStyle(1.3, light, .85).strokeCircle(x, y, radius - 2);
+ const fade = kind === 'grorm' && h.fired ? clamp(h.life / .45, 0, 1) : 1;
+ g.fillStyle(fill, (h.fired ? .4 : .13 + progress * .12) * fade).fillCircle(x, y, radius);
+ g.lineStyle(2, ink, .7 * fade).strokeCircle(x, y, radius);
+ g.lineStyle(1.3, light, .85 * fade).strokeCircle(x, y, radius - 2);
  if (!h.fired && progress > 0) {
   g.lineStyle(3, ink, .95).beginPath()
    .arc(x, y, radius + 3, -Math.PI / 2, -Math.PI / 2 + progress * Math.PI * 2).strokePath();
@@ -142,11 +139,16 @@ export function renderMiniBossHazard(g: Graphics, h: Hazard, progress: number) {
   g.lineStyle(2, ink, .88).lineBetween(x - size * .4, y, x + size * .4, y).lineBetween(x, y - size * .4, x, y + size * .4);
   g.fillStyle(light, 1).fillCircle(x, y, 2.5);
  } else {
-  const crack = [[x - size, y - size * .28], [x - size * .27, y - size * .1],
-   [x + size * .11, y - size * .58], [x + size * .24, y + size * .22], [x + size, y + size * .38]]
-   .map(([px, py]) => new Phaser.Math.Vector2(px, py));
-  g.lineStyle(4, ink, .88).strokePoints(crack, false);
-  g.lineStyle(2, light, .96).strokePoints(crack, false);
+  // Keep the warning readable around the boss's feet. The three cracks open outward on impact.
+  const reach = h.fired ? radius * (.50 + .34 * (1 - fade)) : radius * (.42 + .1 * progress);
+  for (let i = 0; i < 3; i++) {
+   const a = Math.PI / 2 + i * Math.PI * 2 / 3, dx = Math.cos(a), dy = Math.sin(a);
+   const crack = [new Phaser.Math.Vector2(x + dx * reach * .38, y + dy * reach * .38),
+    new Phaser.Math.Vector2(x + dx * reach * .7 - dy * 4, y + dy * reach * .7 + dx * 4),
+    new Phaser.Math.Vector2(x + dx * reach, y + dy * reach)];
+   g.lineStyle(4, ink, .88 * fade).strokePoints(crack, false);
+   g.lineStyle(1.5, light, .96 * fade).strokePoints(crack, false);
+  }
  }
  return true;
 }

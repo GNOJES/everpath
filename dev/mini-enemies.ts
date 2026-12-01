@@ -12,12 +12,14 @@ import dragonSheet from './grorm/RedDragon.png';
 import { buildDragonAtlas, dragonKey } from './grorm/dragon';
 
 import { buildBeastAtlas, herd, type Beast } from './grorm/herd';
+import { buildChargerAtlas, chargerSources, type Charger } from './grorm/forest-chargers';
 
 import { buildFinalAtlas, finalSources, type FinalLook } from './grorm/final-boss';
 
 const finalLooks = Object.keys(finalSources) as FinalLook[];
 const beasts = Object.keys(herd) as Beast[];
-const lookTextures = { detail: key, dragon: dragonKey, mammoth: 'mammoth', boar: 'boar', ram: 'ram' };
+const chargers = Object.keys(chargerSources) as Charger[];
+const lookTextures = { detail: key, dragon: dragonKey, mammoth: 'mammoth', boar: 'boar', ram: 'ram', grizzly: 'grizzly', minotaur: 'minotaur' };
 type GrormLook = 'classic' | keyof typeof lookTextures;
 class EnemyStudy extends ForestScene {
  look: GrormLook = 'boar';
@@ -29,11 +31,13 @@ class EnemyStudy extends ForestScene {
   this.load.image('dragon-source', dragonSheet);
   for (const id of finalLooks) this.load.image(id+'-source', finalSources[id]);
   for (const id of beasts) this.load.image(id+'-source', herd[id].url);
+  for (const id of chargers) this.load.image(id+'-source', chargerSources[id]);
  }
  override create() {
   buildGrormAtlas(this, this.textures.get('wartotaur-source').getSourceImage() as HTMLImageElement);
   buildDragonAtlas(this, this.textures.get('dragon-source').getSourceImage() as HTMLImageElement);
   for (const id of beasts) buildBeastAtlas(this, id);
+  for (const id of chargers) buildChargerAtlas(this, id);
   for (const id of finalLooks) buildFinalAtlas(this, id);
   super.create();
  }

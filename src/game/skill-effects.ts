@@ -2,16 +2,50 @@ import Phaser from 'phaser';
 import { METEOR_SHOWER, WORLD } from './config';
 import type { Effect, Projectile } from './types';
 
+// A tapered edge travels through the same sector that the simulation hit.
+export function renderSwordCut(g: Phaser.GameObjects.Graphics, effect: Effect, opacity: number) {
+ const { x, y, angle, radius, kind } = effect;
+ const span = effect.halfAngle ?? Math.PI / 4;
+ const heavy = kind === 'whirl';
+ const elapsed = 1 - opacity;
+ const tip = Math.min(1, .26 + elapsed * 3.6);
+ const heel = Math.max(0, (elapsed - .22) * 1.25);
+ const alpha = Math.min(1, opacity * 1.8);
+ const arcs = heavy ? 2 : 1;
+ for (let layer = 0; layer < arcs; layer++) {
+  const reach = radius * (1 - .22 * layer);
+  const width = (heavy ? 17 : 8) * (1 - .35 * layer);
+  const segments = 12;
+  let ax = 0, ay = 0, ix = 0, iy = 0;
+  for (let i = 0; i <= segments; i++) {
+   const t = i / segments;
+   const a = angle - span + 2 * span * (heel + (tip - heel) * t);
+   const dx = Math.cos(a), dy = Math.sin(a);
+   const outer = reach * (.94 + .06 * t);
+   const inner = outer - width * Math.sin(Math.PI * t) * alpha;
+   const bx = x + dx * outer, by = y + dy * outer, jx = x + dx * inner, jy = y + dy * inner;
+   if (i > 0) {
+    g.fillStyle(heavy ? 0xe79c4b : 0x76a8c0, alpha * .88)
+     .fillTriangle(ax, ay, bx, by, ix, iy).fillTriangle(ix, iy, bx, by, jx, jy);
+    g.lineStyle(layer ? 1.5 : 2.5, heavy ? 0xffebaf : 0xf2fcff, alpha).lineBetween(ax, ay, bx, by);
+   }
+   ax = bx; ay = by; ix = jx; iy = jy;
+  }
+ }
+}
+
 export function renderSkillShot(g: Phaser.GameObjects.Graphics, shot: Projectile, angle: number) {
  const { x, y, skillShot } = shot;
  if (!skillShot) return;
  const dx = Math.cos(angle), dy = Math.sin(angle);
  switch (skillShot) {
   case 'blade':
-   for (const offset of [-9, 9]) {
-    g.lineStyle(3, 0x198c91, .8).lineBetween(x - dx * 22 - dy * offset, y - dy * 22 + dx * offset, x + dx * 7, y + dy * 7);
+   for (const side of [-1, 1]) {
+    const wingX = x - dx * 12 - dy * 11 * side, wingY = y - dy * 12 + dx * 11 * side;
+    g.fillStyle(0x207679, .93).fillTriangle(wingX, wingY, x + dx * 9, y + dy * 9, x - dx * 4, y - dy * 4);
+    g.lineStyle(2.5, 0xbfffee, .98).lineBetween(wingX, wingY, x + dx * 9, y + dy * 9);
+    g.lineStyle(2, 0x5ccebf, .65).lineBetween(wingX - dx * 15, wingY - dy * 15, wingX - dx * 3, wingY - dy * 3);
    }
-   g.lineStyle(2, 0xcafcf0, 1).lineBetween(x - dy * 9, y + dx * 9, x + dy * 9, y - dx * 9);
    break;
   case 'volley':
    for (let i = 1; i <= 4; i++) {
@@ -50,6 +84,11 @@ export function renderShield(g: Phaser.GameObjects.Graphics, x: number, y: numbe
  g.fillStyle(0x68d4ee, alpha * .13).fillPoints(points, true);
  g.lineStyle(5, 0x174e66, alpha * .88).strokePoints(points, true);
  g.lineStyle(2, 0xbdf4ff, alpha).strokePoints(points, true);
+ g.lineStyle(2, 0x85d7ff, alpha * .8).lineBetween(x, y + radius * .83, x, y + radius * .53);
+ for (const side of [-1, 1]) {
+  g.lineStyle(3, 0x9de8ff, alpha * .85)
+   .lineBetween(x + side * radius * .68, y - radius * .56, x + side * radius * .60, y - radius * .13);
+ }
  g.fillStyle(0xeeffff, alpha).fillRect(x - 2, y - radius - 2, 4, 4);
 }
 
@@ -86,15 +125,9 @@ export function renderSkillEffect(g: Phaser.GameObjects.Graphics, effect: Effect
  const progress = 1 - opacity;
  const alpha = Math.min(1, opacity * 1.6);
  switch (kind) {
-  case 'whirl': {
-   const span = halfAngle ?? 1;
-   for (let i = 0; i < 3; i++) {
-    const r = radius * (.68 + i * .16);
-    g.lineStyle(6 - i, i === 1 ? 0xffefaa : color, alpha * .86).beginPath()
-     .arc(x, y, r, angle - span + progress * .25 + i * .08, angle + span - i * .07).strokePath();
-   }
+  case 'whirl':
+   renderSwordCut(g, effect, opacity);
    break;
-  }
   case 'shieldRaise':
    renderShield(g, x, y - 12, radius * (1.05 + progress * .65), opacity * .8);
    break;
@@ -115,6 +148,13 @@ export function renderSkillEffect(g: Phaser.GameObjects.Graphics, effect: Effect
    g.lineStyle(13, 0x883d28, alpha * .78).beginPath().arc(x, y, front, angle - span, angle + span).strokePath();
    g.lineStyle(6, color, alpha).beginPath().arc(x, y, front, angle - span, angle + span).strokePath();
    g.lineStyle(2, 0xfff2ce, alpha).beginPath().arc(x, y, front + 4, angle - span * .75, angle + span * .75).strokePath();
+   // Riveted front plate and parallel push marks follow the knockback direction.
+   for (const offset of [-.55, 0, .55]) {
+    const a = angle + offset * span, dx = Math.cos(a), dy = Math.sin(a);
+    const bx = x + dx * front, by = y + dy * front;
+    g.fillStyle(0xffecad, alpha).fillCircle(bx, by, 2.4);
+    g.lineStyle(3, 0xffca85, opacity * .8).lineBetween(bx - dx * 8, by - dy * 8, bx - dx * 24, by - dy * 24);
+   }
    break;
   }
   case 'bashImpact': {
@@ -137,6 +177,9 @@ export function renderSkillEffect(g: Phaser.GameObjects.Graphics, effect: Effect
    const ox = dy / length * width, oy = -dx / length * width;
    if (kind === 'lance') {
     g.fillStyle(color, alpha * .86).fillTriangle(x - ox, y - oy, x + ox, y + oy, x2, y2);
+    const tip = Math.min(1, .22 + progress * 4), tx = x + dx * tip, ty = y + dy * tip;
+    g.fillStyle(0xfff1b4, alpha).fillTriangle(tx, ty, tx - dx * .22 + ox * .48, ty - dy * .22 + oy * .48,
+     tx - dx * .22 - ox * .48, ty - dy * .22 - oy * .48);
    } else {
     g.lineStyle(width + 3, kind === 'deadeye' ? 0xa45026 : color, alpha * .66).lineBetween(x, y, x2, y2);
     if (kind === 'prism') g.lineStyle(2, 0x65f1ea, alpha).lineBetween(x + ox, y + oy, x2, y2);
@@ -178,7 +221,12 @@ export function renderSkillEffect(g: Phaser.GameObjects.Graphics, effect: Effect
     const inner = r * (.28 + .12 * (i % 3)), outer = r * (.7 + .08 * (i % 4));
     if (kind === 'quake') {
      const bend = (inner + outer) / 2;
-     g.lineStyle(2.5, color, alpha).strokePoints([
+     const bx = x + cx * outer, by = y + cy * outer;
+     const lift = Math.sin(Math.PI * progress) * (9 + (i % 3) * 5);
+     g.fillStyle(0x644836, opacity * .45).fillEllipse(bx, by, 9, 4);
+     g.fillStyle(0xad8054, alpha).fillTriangle(bx - 5, by - lift, bx + 3, by - lift - 6, bx + 5, by - lift + 2);
+     g.lineStyle(1.8, 0xffdb98, alpha).lineBetween(bx - 5, by - lift, bx + 3, by - lift - 6);
+     g.lineStyle(3, 0x684832, alpha).strokePoints([
       new Phaser.Math.Vector2(x + cx * inner, y + cy * inner),
       new Phaser.Math.Vector2(x + cx * bend + cy * 7, y + cy * bend - cx * 7),
       new Phaser.Math.Vector2(x + cx * outer, y + cy * outer),
@@ -194,7 +242,13 @@ export function renderSkillEffect(g: Phaser.GameObjects.Graphics, effect: Effect
   case 'sunder': {
    const fall = Math.max(0, 1 - progress * 3);
    const vertical = fall * 44, drift = fall * -22;
-   g.fillStyle(color, .23 * alpha).fillCircle(x, y, radius * (.7 + progress * .3));
+   // Two cold metal plates separate along the hot fracture at contact.
+   const split = Math.min(1, progress * 3) * radius * .46;
+   for (const side of [-1, 1]) {
+    const bx = x + side * split, by = y + progress * progress * 9;
+    g.fillStyle(0x425970, alpha * .9).fillTriangle(bx, by - 10, bx + side * 12, by - 5, bx + side * 6, by + 9);
+    g.lineStyle(2, 0xc6e3ee, alpha).lineBetween(bx, by - 10, bx + side * 12, by - 5);
+   }
    g.lineStyle(7, color, alpha).lineBetween(x + drift, y - vertical, x + drift * 2 + 18, y - vertical - 38);
    g.lineStyle(3, 0xffedb2, alpha).lineBetween(x + drift, y - vertical, x + drift * 2 + 18, y - vertical - 34);
    for (let i = 0; i < 7; i++) {

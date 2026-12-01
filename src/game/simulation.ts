@@ -1,7 +1,7 @@
 import { BALANCE as B, WORLD as W, HEROES, EVOLUTIONS, ENEMIES, SKILLS, PERMANENT, BOSS_PATTERN, PAIRED_GRORM, FIRST_GRORM, CAMPAIGN, PICKUPS, TIME_STOP, WARRIOR_PARRY, BLAST_ARROW_AIM_RANGE, ARCHER_FIELDS, SHIELD_RECHARGE, FROST_AURA, METEOR_SHOWER, GRAVITY_WELL, ATTACK_SKILL_UPGRADE, warriorSweepAngle, isBoss } from './config';
 import { clamp, distance, normalize, unit } from './math';
 import { rollUpgrades } from './progression';
-import { spawnInterval, chooseEnemyKind, MIDDLE_BOSS_WAVES, openingProgress } from './encounters';
+import { bossChargeTiming, spawnInterval, chooseEnemyKind, MIDDLE_BOSS_WAVES, openingProgress } from './encounters';
 import type { CombatFeedback, CombatSound, DamageCause, FieldShot, GroundField, Hazard, HeroId, SaveData, RunState, Vec, EnemyKind, Enemy, Projectile, Pickup, Effect, PassiveId, RunResult, SkillId, SkillShot } from './types';
 const SHIELD_FX_COLOR = 0x8ce6ff;
 let runCounter = 0;
@@ -228,6 +228,7 @@ export class GameSimulation {
    } else if (e.kind === 'briar') {
     speed *= this.moveBriar(e, p);
    } else if (e.kind === 'boss') {
+    const charge = bossChargeTiming(e.middleWave);
     if (e.phase === 'chase' && e.timer <= 0) {
      e.phase = 'warn'; e.timer = BOSS_PATTERN.windup; e.aim = dir;
      this.onSound?.('grormWarn');
@@ -238,10 +239,10 @@ export class GameSimulation {
     }
     else if (e.phase === 'warn') {
      speed = 0;
-     if (e.timer <= 0) { e.phase = 'dash'; e.timer = BOSS_PATTERN.dashDuration; this.onEnemyAttack?.(e); this.onSound?.('grormDash'); }
+     if (e.timer <= 0) { e.phase = 'dash'; e.timer = charge.dashDuration; this.onEnemyAttack?.(e); this.onSound?.('grormDash'); }
     }
     else if (e.phase === 'dash') {
-     dir = e.aim; speed = BOSS_PATTERN.dashSpeed;
+     dir = e.aim; speed = charge.dashSpeed;
      if (e.timer <= 0) {
       const pattern = e.paired ? PAIRED_GRORM : BOSS_PATTERN;
       e.phase = 'recover'; e.timer = pattern.recover;

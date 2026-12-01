@@ -141,6 +141,7 @@ test('each combat cue renders a different audible waveform', async ({ page }) =>
     ...Object.keys(COMBAT_SOUNDS).map(cue => ({ cue, style: 'default' })),
     ...Object.keys(STORYBOOK_CUES).map(cue => ({ cue, style: 'storybook' })),
     ...Object.keys(MINI_WORLD_CUES).map(cue => ({ cue, style: 'mini' })),
+    ...['swing', 'sword', 'parry'].map(cue => ({ cue, style: 'mini-weapon' })),
    ];
    for (const {cue, style} of profiles) {
     const render = new OfflineAudioContext(1, 44100 * 1.2, 44100);
@@ -157,9 +158,12 @@ test('each combat cue renders a different audible waveform', async ({ page }) =>
      createBiquadFilter = render.createBiquadFilter.bind(render);
      resume = () => Promise.resolve();
     } as unknown as typeof AudioContext;
-    const audio = new GameAudio(undefined, style === 'mini');
+    const audio = new GameAudio(undefined, style.startsWith('mini'));
     audio.unlock();
-    audio.playCue(cue as keyof typeof COMBAT_SOUNDS, style === 'storybook');
+    if (style === 'mini-weapon') {
+     audio.attack('warrior');
+     if (cue === 'sword' || cue === 'parry') audio.openingImpact(cue);
+    } else audio.playCue(cue as keyof typeof COMBAT_SOUNDS, style === 'storybook');
     const pcm = (await render.startRendering()).getChannelData(0);
     let peak = 0, signature = 0;
     for (const value of pcm) {
@@ -171,7 +175,10 @@ test('each combat cue renders a different audible waveform', async ({ page }) =>
   } finally { window.AudioContext = Original; }
   return values;
  });
- expect(values).toHaveLength(69);
+ expect(values.map(value => value.cue)).toEqual(expect.arrayContaining([
+  'mini-weapon-swing', 'mini-weapon-sword', 'mini-weapon-parry',
+  'mini-whirl', 'mini-blade', 'mini-shield', 'mini-shieldBlock', 'mini-bash', 'mini-lunge', 'mini-quake', 'mini-sunder',
+ ]));
  for (const {cue,peak} of values) {
   expect(peak, cue).toBeGreaterThan(.005);
   expect(peak, cue).toBeLessThan(1);

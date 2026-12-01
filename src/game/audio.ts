@@ -96,10 +96,10 @@ export class GameAudio {
  private canPlay(context: AudioContext | undefined): context is AudioContext {
   return !!context && !this.suspended && context.state === 'running' && this.sfxVolume > 0;
  }
- private playVoice(c: AudioContext, source: AudioScheduledSourceNode, at: number, duration: number, level: number, filter?: BiquadFilterNode) {
+ private playVoice(c: AudioContext, source: AudioScheduledSourceNode, at: number, duration: number, level: number, filter?: BiquadFilterNode, attack = .012) {
   const envelope = c.createGain();
   envelope.gain.setValueAtTime(.0001, at);
-  envelope.gain.exponentialRampToValueAtTime(level, at + .012);
+  envelope.gain.exponentialRampToValueAtTime(level, at + attack);
   envelope.gain.exponentialRampToValueAtTime(.0001, at + duration);
   if (filter) { source.connect(filter); filter.connect(envelope); }
   else source.connect(envelope);
@@ -117,7 +117,7 @@ export class GameAudio {
   if (endPitch !== frequency) source.frequency.exponentialRampToValueAtTime(endPitch, at + duration * .8);
   this.playVoice(c, source, at, duration, level);
  }
- private noise(center: number, duration: number, level: number, delay = 0) {
+ private noise(center: number, duration: number, level: number, delay = 0, endCenter = center, attack = .012) {
   const c=this.context;if(!this.canPlay(c)||this.voices.size>=24)return;
   if (!this.noiseBuffer) {
    this.noiseBuffer = c.createBuffer(1, Math.ceil(c.sampleRate / 2), c.sampleRate);
@@ -130,8 +130,11 @@ export class GameAudio {
   }
   const source = c.createBufferSource(), filter = c.createBiquadFilter();
   source.buffer = this.noiseBuffer;
-  filter.type = 'bandpass'; filter.frequency.value = center; filter.Q.value = .65;
-  this.playVoice(c, source, c.currentTime + delay, duration, level, filter);
+  const at = c.currentTime + delay;
+  filter.type = 'bandpass'; filter.Q.value = .65;
+  filter.frequency.setValueAtTime(center, at);
+  if (endCenter !== center) filter.frequency.exponentialRampToValueAtTime(endCenter, at + duration * .8);
+  this.playVoice(c, source, at, duration, level, filter, attack);
  }
  click(kind: 'touch' | 'back' | 'confirm' = 'touch') {
   if (this.miniWorld) {
@@ -165,7 +168,10 @@ export class GameAudio {
  attack(hero:HeroId){
   const now=performance.now();if(now-this.lastAttack<140)return;this.lastAttack=now;
   if (!this.miniWorld) { this.tone(hero==='mage'?880:hero==='archer'?660:260,.07,.018,'triangle'); return; }
-  if (hero === 'warrior') { this.noise(1770, .13, .09); this.tone(294, .12, .049, 'triangle', 0, 135); }
+  if (hero === 'warrior') {
+   this.noise(730, .115, .19, 0, 2800, .029);
+   this.noise(2140, .07, .105, .027, 820, .009);
+  }
   if (hero === 'archer') { this.noise(3130, .08, .067); this.tone(414, .095, .063, 'triangle', 0, 243); }
   if (hero === 'mage') { this.tone(660, .13, .058, 'sine', 0, 840); this.tone(990, .16, .033, 'triangle', .024, 1320); }
  }
@@ -177,6 +183,19 @@ export class GameAudio {
   const context = this.context;
   if (!this.canPlay(context) || context.currentTime - this.lastOpeningHit < .075) return;
   this.lastOpeningHit = context.currentTime;
+  if (this.miniWorld && (style === 'sword' || style === 'parry')) {
+   // A crowd struck by one swing shares one contact accent. Leave room for the leading swish.
+   this.lastFx = performance.now();
+   if (style === 'parry') {
+    this.noise(2860, .054, .18, .03, 1420, .003);
+    this.tone(1483, .16, .071, 'sine', .033, 1420);
+    this.tone(2227, .082, .031, 'sine', .035, 2180);
+   } else {
+    this.noise(1560, .075, .23, .034, 690, .004);
+    this.tone(167, .092, .084, 'sine', .034, 92);
+   }
+   return;
+  }
   if (style === 'parry') {
    this.tone(1175, .14, .073, 'triangle');
    this.tone(1680, .09, .04, 'sine', .02, 860);
@@ -206,10 +225,11 @@ export class GameAudio {
   if (!terminal && now - (this.lastCues.get(cue) ?? -Infinity) < .07) return;
   this.lastCues.set(cue, now);
   if (terminal) this.stopVoices();
-  const {tones, noise} = (this.miniWorld ? MINI_WORLD_CUES[cue] : undefined)
+  const {tones, noise, tail} = (this.miniWorld ? MINI_WORLD_CUES[cue] : undefined)
    ?? (storybook ? STORYBOOK_CUES[cue] : undefined) ?? COMBAT_SOUNDS[cue];
   for (const [pitch, end, seconds, gain, wave, delay] of tones) this.tone(pitch, seconds, gain, wave, delay, end);
   if (noise) this.noise(...noise);
+  if (tail) this.noise(...tail);
  }
  private async fetchSoundtrack(track: MusicTrack) {
   const file = track === 'original' ? 'battle' : `${this.miniWorld ? 'mini-' : ''}${track}`;

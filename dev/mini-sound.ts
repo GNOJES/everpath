@@ -16,7 +16,7 @@ const render = () => {
 document.querySelector('main')!.addEventListener('click', event => {
  const button = (event.target as Element).closest('button');
  if (!button) return;
- const { style, music, hero, cue, ui } = button.dataset;
+ const { style, music, hero, cue, ui, strike } = button.dataset;
  if (style === 'old' || style === 'mini' || style === 'reprise') {
   if (style === selected) return;
   audio().suspend();
@@ -31,6 +31,10 @@ document.querySelector('main')!.addEventListener('click', event => {
    track = music;
    audio().beginRun(music === 'warden');
   } else if (hero) audio().attack(hero as HeroId);
+  else if (strike === 'sword' || strike === 'parry') {
+   audio().attack('warrior');
+   audio().openingImpact(strike);
+  }
   else if (cue) audio().playCue(cue as CombatSound, selected === 'old');
   else if (ui === 'click') audio().click();
   else if (ui === 'levelUp') audio().levelUp();

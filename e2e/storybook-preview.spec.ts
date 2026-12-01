@@ -168,6 +168,8 @@ test('Mini World uses directional walk and strike sprites for all heroes', async
     miniMotionFixture: { sim: import('../src/game/simulation').GameSimulation };
    }).miniMotionFixture;
    sim.state.enemies = [];
+   // Keep random kills from opening the upgrade menu during the movement probe.
+   sim.state.xpNext = Infinity;
    if (spawn) sim.spawnEnemy('slime',sim.state.player.x + 38,sim.state.player.y);
   }, spawn);
   await resetEnemies(false);
@@ -240,7 +242,7 @@ test('Mini World enemy preview follows the existing attack and freeze states', a
   browser.observeEnemy = () => {
    const image = scene.children.list.find(child => {
     const sprite = child as Phaser.GameObjects.Image;
-    const bossKeys = { boss: 'mini-grorm-boar', briar: 'mini-briar-dragon', warden: 'mini-warden-necromancer' };
+    const bossKeys = { boss: 'mini-grorm-boar', briar: 'mini-briar-dragon', warden: 'mini-warden-hydra' };
     const kind = target?.kind;
     const key = kind === 'boss' || kind === 'briar' || kind === 'warden' ? bossKeys[kind] : 'mini-enemy-motion';
     return sprite.texture?.key === key && sprite.visible && sprite.y > 0;
@@ -269,9 +271,17 @@ test('Mini World enemy preview follows the existing attack and freeze states', a
  const skeletonShotTexture = await page.evaluate(() => {
   const { scene } = (window as unknown as { enemyArtFixture: { scene: import('phaser').Scene } }).enemyArtFixture;
   const arrow = scene.children.list.find(child => (child as Phaser.GameObjects.Image).visible && (child as Phaser.GameObjects.Image).texture?.key === 'enemy-arrow') as Phaser.GameObjects.Image | undefined;
-  return arrow ? { key: arrow.texture.key, depth: arrow.depth } : null;
+  if (!arrow) return null;
+  const key = arrow.texture.key;
+  const { width, height } = arrow.frame;
+  const widths = [0, 2, 4, 6, 8].map(back => {
+   let opaque = 0;
+   for (let y = 0; y < height; y++) if (scene.textures.getPixelAlpha(width - 1 - back, y, key)) opaque++;
+   return opaque;
+  });
+  return { key, depth: arrow.depth, widths };
  });
- expect(skeletonShotTexture).toEqual({ key: 'enemy-arrow', depth: 1600 });
+ expect(skeletonShotTexture).toEqual({ key: 'enemy-arrow', depth: 1600, widths: [1, 3, 5, 7, 9] });
 
  const layerDepths = await page.evaluate(() => {
   const { scene } = (window as unknown as { enemyArtFixture: { scene: { groundFx: Phaser.GameObjects.Graphics; hazardFx: Phaser.GameObjects.Graphics; fx: Phaser.GameObjects.Graphics; hero: Phaser.GameObjects.Image } } }).enemyArtFixture;
@@ -290,7 +300,7 @@ test('Mini World enemy preview follows the existing attack and freeze states', a
  await expect.poll(async () => (await observe()).texture, fresh).toBe('mini-briar-dragon');
  await expect.poll(async () => (await observe()).marks, fresh).toEqual(['briarImpact', 'briarImpact']);
  await setup('warden');
- await expect.poll(async () => (await observe()).texture, fresh).toBe('mini-warden-necromancer');
+ await expect.poll(async () => (await observe()).texture, fresh).toBe('mini-warden-hydra');
  await expect.poll(async () => (await observe()).marks, fresh).toEqual(['wardenSlam', 'wardenSlam']);
  await setup('warden', 1);
  await expect.poll(async () => (await observe()).phase, fresh).toBe('warn');

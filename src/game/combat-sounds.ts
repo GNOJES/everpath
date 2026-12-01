@@ -1,8 +1,8 @@
 import type { CombatSound } from './types';
 
 type Tone = [pitch: number, endPitch: number, seconds: number, gain: number, wave: OscillatorType, delay?: number];
-type Noise = [center: number, seconds: number, gain: number, delay?: number];
-interface SoundProfile { tones: Tone[]; noise?: Noise }
+type Noise = [center: number, seconds: number, gain: number, delay?: number, endCenter?: number, attack?: number];
+interface SoundProfile { tones: Tone[]; noise?: Noise; tail?: Noise }
 
 export const COMBAT_SOUNDS: Record<CombatSound, SoundProfile> = {
  // Steel, shields and impact.
@@ -67,6 +67,15 @@ export const STORYBOOK_CUES: Partial<Record<CombatSound, SoundProfile>> = {
 };
 
 export const MINI_WORLD_CUES: Partial<Record<CombatSound, SoundProfile>> = {
+ // Swept air for blades, short resonances for metal, staggered debris for the ground.
+ whirl: { tones: [], noise: [760, .21, .22, 0, 2650, .055], tail: [2200, .15, .15, .082, 540, .026] },
+ blade: { tones: [[1450, 990, .17, .017, 'sine', .032]], noise: [2850, .21, .19, 0, 660, .029] },
+ shield: { tones: [[498, 490, .24, .061, 'sine'], [1226, 1210, .32, .038, 'sine', .042]], noise: [1550, .075, .12, 0, 800] },
+ shieldBlock: { tones: [[311, 278, .17, .082, 'sine'], [875, 850, .11, .044, 'sine']], noise: [2100, .082, .20, 0, 910] },
+ bash: { tones: [[174, 83, .16, .12, 'sine', .014]], noise: [950, .12, .23, 0, 420], tail: [1450, .072, .12, .046, 630] },
+ lunge: { tones: [[1230, 1150, .09, .028, 'sine', .025]], noise: [820, .105, .21, 0, 3900, .024] },
+ quake: { tones: [[154, 59, .25, .15, 'triangle']], noise: [680, .17, .22, 0, 265], tail: [1330, .22, .17, .072, 440, .023] },
+ sunder: { tones: [[530, 460, .14, .055, 'triangle'], [1390, 1360, .16, .036, 'sine', .046]], noise: [2650, .067, .22, 0, 1040], tail: [1540, .11, .18, .048, 590] },
  grormWarn: { tones: [[126, 145, .20, .13, 'triangle'], [126, 178, .24, .12, 'triangle', .22]], noise: [380, .31, .12] },
  grormDash: { tones: [[188, 75, .24, .12, 'sine']], noise: [1040, .21, .18] },
  grormSlam: { tones: [[112, 49, .29, .20, 'sine'], [302, 98, .16, .071, 'triangle']], noise: [500, .24, .20] },

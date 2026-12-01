@@ -4,30 +4,39 @@ import shrub from './assets/kenney/shrub.png?no-inline';
 import sprout from './assets/kenney/sprout.png?no-inline';
 import clickSample from './assets/kenney/click-001.mp3?no-inline';
 import { createArt, preloadPack, type PreviewPack } from './art';
-import { MIDDLE_BOSS_WAVES } from './encounters';
+import { bossChargeTiming, MIDDLE_BOSS_WAVES } from './encounters';
 import { miniEnemyPose, miniEnemyTexture, renderMiniBossHazard, renderMiniBossTell } from './mini-enemies';
 import { storybookShot, storybookSlash } from './storybook-effects';
-import { WORLD as W, BOSS_PATTERN, HEROES, ENEMIES, FROST_AURA, SKILLS, isBoss } from './config';
+import { WORLD as W, HEROES, ENEMIES, FROST_AURA, SKILLS, isBoss } from './config';
 import { PlayerInput } from './input';
 import { GameSimulation } from './simulation';
 import { GameAudio } from './audio';
 import { OpeningFeedback } from './opening-feedback';
 import { clamp } from './math';
-import { renderMeteorShower, renderShield, renderSkillEffect, renderSkillShot } from './skill-effects';
+import { renderMeteorShower, renderShield, renderSkillEffect, renderSkillShot, renderSwordCut } from './skill-effects';
 import type { InputObservation } from '../diagnostics/types';
 import type { Enemy, RunState } from './types';
 import briarDragonAtlas from './assets/preview-packs/mini/briar-dragon.png?no-inline';
-import wardenNecromancerAtlas from './assets/preview-packs/mini/warden-necromancer.png?no-inline';
+import wardenHydraAtlas from './assets/preview-packs/mini/warden-hydra.png?no-inline';
+import grormWolfAtlas from './assets/preview-packs/mini/grorm-wolf.png?no-inline';
+import flowerEntAtlas from './assets/preview-packs/mini/flower-ent.png?no-inline';
 import grormBoarAtlas from './assets/preview-packs/mini/grorm-boar.png?no-inline';
 import miniEnemyAtlas from './assets/preview-packs/mini/enemy-motion.png?no-inline';
 
 const heroScale = 2;
-const bossSheets = {
- boss: { key: 'mini-grorm-boar', url: grormBoarAtlas },
- briar: { key: 'mini-briar-dragon', url: briarDragonAtlas },
- warden: { key: 'mini-warden-necromancer', url: wardenNecromancerAtlas },
-};
 const bossFoot = 40 / 56;
+const selectedBossFoot = 50 / 56;
+const bossSheets = {
+ boss: { key: 'mini-grorm-boar', url: grormBoarAtlas, foot: bossFoot, head: 68 },
+ briar: { key: 'mini-briar-dragon', url: briarDragonAtlas, foot: bossFoot, head: 64 },
+ warden: { key: 'mini-warden-hydra', url: wardenHydraAtlas, foot: selectedBossFoot, head: 96 },
+ wolf: { key: 'mini-grorm-wolf', url: grormWolfAtlas, foot: selectedBossFoot, head: 44 },
+ ent: { key: 'mini-flower-ent', url: flowerEntAtlas, foot: selectedBossFoot, head: 76 },
+};
+const earlyBossSheets = new Map<number, typeof bossSheets.wolf>([
+ [MIDDLE_BOSS_WAVES[0].at, bossSheets.wolf],
+ [MIDDLE_BOSS_WAVES[1].at, bossSheets.ent],
+]);
 // These trimmed silhouettes all share the same center line through the boots.
 const heroPivotX = 8.5;
 
@@ -90,7 +99,7 @@ export class ForestScene extends Phaser.Scene {
   this.actors = new ImagePool(this); this.shots = new ImagePool(this); this.hero = this.addFieldHero(216, 515, 'warrior');
   if (this.openingPreview) this.opening = new OpeningFeedback();
   this.fallenWarden = this.add.image(0, 0, 'warden').setOrigin(.5, .8).setVisible(false);
-  if (this.miniEnemies) this.fallenWarden.setTexture(bossSheets.warden.key, 7).setOrigin(.5, bossFoot);
+  if (this.miniEnemies) this.fallenWarden.setTexture(bossSheets.warden.key, 7).setOrigin(.5, bossSheets.warden.foot);
   this.companions = [this.addFieldHero(174, 559, 'archer'), this.addFieldHero(263, 548, 'mage')];
   this.controls = new PlayerInput(this.game.canvas, () => this.onPause?.(), event => this.onInputObservation?.(event));
   this.events.once('shutdown', () => this.controls.destroy()); this.onReady?.();
@@ -105,7 +114,10 @@ export class ForestScene extends Phaser.Scene {
   this.simulation = sim;
   if (sim) {
    sim.onSound = cue => this.audio.playCue(cue, this.storybookOpening(sim.state));
-   if (this.previewPack === 'mini') sim.onBasicAttack = angle => { this.miniStrike = { angle, time: this.clock }; };
+   if (this.previewPack === 'mini') sim.onBasicAttack = angle => {
+    this.miniStrike = { angle, time: this.clock };
+    if (sim.state.hero === 'warrior') this.audio.attack('warrior');
+   };
    if (this.miniEnemies) sim.onEnemyAttack = enemy => this.enemyAttacks.set(enemy, this.enemyClock);
    if (this.opening) {
     const opening = this.opening;
@@ -225,7 +237,13 @@ export class ForestScene extends Phaser.Scene {
  protected miniActorPose(e: Enemy, s: RunState, useBossSheet = true) {
   const pose = miniEnemyPose(e, s.player, this.enemyClock, this.enemyAttacks.get(e));
   if (useBossSheet && (e.kind === 'boss' || e.kind === 'briar' || e.kind === 'warden')) {
-   return { ...pose, texture: bossSheets[e.kind].key, frame: pose.frame % 21, scale: 2, originY: bossFoot, headHeight: 16 * pose.scale };
+   const chosen = e.kind === 'boss' && e.middleWave !== undefined ? earlyBossSheets.get(e.middleWave) : undefined;
+   const sheet = chosen ?? bossSheets[e.kind];
+   if (sheet === bossSheets.wolf) {
+    const aimX = e.phase === 'warn' || e.phase === 'dash' ? e.aim.x : (e.entryTarget ?? s.player).x - e.x;
+    pose.flip = aimX < 0;
+   }
+   return { ...pose, texture: sheet.key, frame: pose.frame % 21, scale: 2, originY: sheet.foot, headHeight: sheet.head };
   }
   return { ...pose, texture: miniEnemyTexture, originY: 22 / 24, headHeight: 16 * pose.scale };
  }
@@ -262,7 +280,8 @@ export class ForestScene extends Phaser.Scene {
     this.hazardFx.fillStyle(0xd681b9, .2).fillPoints(cone, true);
     this.hazardFx.lineStyle(2, 0xffc8f2, .8).strokePoints(cone, true);
    } else if (e.kind === 'boss' && e.phase === 'warn') {
-    const travel = BOSS_PATTERN.dashSpeed * BOSS_PATTERN.dashDuration, side = { x: -e.aim.y * e.radius, y: e.aim.x * e.radius };
+    const { dashSpeed, dashDuration } = bossChargeTiming(e.middleWave);
+    const travel = dashSpeed * dashDuration, side = { x: -e.aim.y * e.radius, y: e.aim.x * e.radius };
     const start = { x: e.x - e.aim.x * e.radius, y: e.y - e.aim.y * e.radius }, end = { x: e.x + e.aim.x * (travel + e.radius), y: e.y + e.aim.y * (travel + e.radius) };
     const lane = [new Phaser.Math.Vector2(start.x + side.x, start.y + side.y), new Phaser.Math.Vector2(end.x + side.x, end.y + side.y), new Phaser.Math.Vector2(end.x - side.x, end.y - side.y), new Phaser.Math.Vector2(start.x - side.x, start.y - side.y)];
     this.hazardFx.fillStyle(0xe58165, .2 + Math.sin(this.clock * 16) * .05).fillPoints(lane, true);
@@ -482,10 +501,14 @@ export class ForestScene extends Phaser.Scene {
    if (e.id > this.lastEffect && e.kind === 'hit' && s.status !== 'gameover' && s.status !== 'victory') {
     if (e.color === 0xf2937e) this.audio.hurt(); else this.audio.hit();
    }
-   if (e.id > this.lastEffect && e.kind === 'slash' && s.status === 'running') this.audio.attack(s.hero);
+   if (e.id > this.lastEffect && e.kind === 'slash' && s.status === 'running' && this.previewPack !== 'mini') this.audio.attack(s.hero);
    if (renderSkillEffect(g, e, f)) continue;
    g.lineStyle(2, e.color, f);
    if (e.kind === 'slash') {
+    if (this.previewPack === 'mini') {
+     renderSwordCut(g, e, f);
+     continue;
+    }
     if (this.storybookOpening(s)) {
      storybookSlash(g, e, f);
      continue;

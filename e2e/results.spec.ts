@@ -36,9 +36,33 @@ test('bosses descend into the field with their own bars before the final result'
  const advanceTo = (elapsed: number) => page.evaluate(elapsed => {
   const { sim } = (window as unknown as { bossTest: { sim: import('../src/game/simulation').GameSimulation } }).bossTest;
   sim.state.elapsed = elapsed;
-  if (elapsed < 600) sim.state.nextBoss = 360;
+  if (elapsed < 600) sim.state.nextBoss = Math.floor(elapsed / 120 + 1) * 120;
   sim.update(.033);
  }, elapsed);
+ const visibleBosses = () => page.evaluate(() => {
+  const { scene } = (window as unknown as { bossTest: { scene: import('phaser').Scene } }).bossTest;
+  return scene.children.list.filter(child => {
+   const image = child as Phaser.GameObjects.Image;
+   return image.visible && image.y >= 165 && image.texture?.key.startsWith('mini-')
+    && image.texture.key !== 'mini-enemy-motion' && !image.texture.key.startsWith('mini-motion-');
+  }).map(child => (child as Phaser.GameObjects.Image).texture.key).sort();
+ });
+ await advanceTo(119.99);
+ await page.clock.runFor(1680);
+ expect(await visibleBosses()).toEqual(['mini-grorm-wolf']);
+ await page.screenshot({ path: 'test-results/selected-boss-02-wolf.png' });
+ await page.evaluate(() => {
+  const { sim } = (window as unknown as { bossTest: { sim: import('../src/game/simulation').GameSimulation } }).bossTest;
+  sim.state.enemies = [];
+ });
+ await advanceTo(239.99);
+ await page.clock.runFor(1680);
+ expect(await visibleBosses()).toEqual(['mini-flower-ent', 'mini-flower-ent']);
+ await page.screenshot({ path: 'test-results/selected-boss-04-ent.png' });
+ await page.evaluate(() => {
+  const { sim } = (window as unknown as { bossTest: { sim: import('../src/game/simulation').GameSimulation } }).bossTest;
+  sim.state.enemies = [];
+ });
  await advanceTo(359.99);
  await page.clock.runFor(1680);
  const mixed = await page.evaluate(() => {
@@ -46,10 +70,12 @@ test('bosses descend into the field with their own bars before the final result'
   return sim.state.enemies.filter(enemy => enemy.middleWave === 360 && !enemy.entryTarget).map(enemy => enemy.kind);
  });
  expect(mixed).toEqual(['boss', 'briar']);
+ expect(await visibleBosses()).toEqual(['mini-briar-dragon', 'mini-grorm-boar']);
  await expect(page.locator('#hud #boss-fill, #hud #boss-hud')).toHaveCount(0);
  await page.screenshot({ path: 'test-results/grorm-briar-health.png' });
  await advanceTo(599.99);
  await page.clock.runFor(1680);
+ expect(await visibleBosses()).toContain('mini-warden-hydra');
  await expect(page.locator('#hud #boss-fill, #hud #boss-hud')).toHaveCount(0);
  await page.screenshot({ path: 'test-results/warden-health.png' });
  await page.evaluate(() => {
@@ -71,7 +97,7 @@ test('bosses descend into the field with their own bars before the final result'
   const { scene } = (window as unknown as { bossTest: { scene: { fallenWarden: { visible: boolean; angle: number; texture: { key: string } } } } }).bossTest;
   return { texture: scene.fallenWarden.texture.key, visible: scene.fallenWarden.visible, angle: Math.abs(scene.fallenWarden.angle) };
  });
- expect(fallen.texture).toBe('mini-warden-necromancer');
+ expect(fallen.texture).toBe('mini-warden-hydra');
  expect(fallen.visible).toBe(true);
  expect(fallen.angle).toBeGreaterThan(70);
  await page.screenshot({ path: 'test-results/warden-victory-effect.png' });

@@ -87,17 +87,17 @@ export function createArt(scene: Phaser.Scene, storybook = false, pack?: Preview
   '      oao  oao', '      odd  ddo', '     ohho  ohho', '     oooo  oooo',
  ], { o: '#30284a', h: '#80534c', a: '#9775bd', A: '#d0aff0', d: '#564976', g: '#396260', G: '#78ad92', c: '#e99545', L: '#fff3ab', l: '#fcbd65', s: '#ae765d' }));
  add('arrow', canvas(19, 5, c => { rect(c, '#e5d7a3', 0, 2, 16, 1); rect(c, '#a6cdb7', 14, 1, 3, 3); rect(c, '#edf0cf', 17, 2, 2, 1); rect(c, '#cbd2b1', 0, 0, 4, 1); rect(c, '#cbd2b1', 0, 4, 4, 1); }));
- add('enemy-arrow', canvas(19, 7, c => {
-  rect(c, '#2b1620', 0, 2, 16, 3);
-  rect(c, '#2b1620', 12, 0, 5, 7);
-  rect(c, '#2b1620', 0, 0, 5, 7);
-  rect(c, '#efe3cf', 2, 3, 12, 1);
-  rect(c, '#b82e3d', 0, 1, 4, 1);
-  rect(c, '#b82e3d', 0, 5, 4, 1);
-  rect(c, '#ff5a48', 13, 1, 3, 5);
-  rect(c, '#ffd4b8', 14, 2, 4, 3);
-  rect(c, '#fff2e4', 17, 3, 2, 1);
- }));
+ add('enemy-arrow', pixelSprite([
+  '              o',
+  'oo            owo',
+  ' oro          orwwo',
+  '  orroooooooooorwwwwo',
+  '   osssssssssssrrwwwwwo',
+  '  orroooooooooorrrrro',
+  ' oro          orrro',
+  'oo            oro',
+  '              o',
+ ], { o: '#492c37', r: '#dc4940', w: '#fff2d9', s: '#e1a578' }));
  add('grorm-orb', canvas(11, 11, c => {
   rect(c, '#401b14', 2, 0, 7, 11);
   rect(c, '#401b14', 0, 2, 11, 7);

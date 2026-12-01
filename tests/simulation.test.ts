@@ -189,12 +189,12 @@ it('does not recover health from earning a level or selecting an unrelated upgra
  expect(player.hp).toBe(wounded);
 });
 
-it('takes another hit after the shortened damage immunity window', () => {
+it('takes another hit after 0.4 seconds of damage immunity', () => {
  const sim = new GameSimulation('warrior', parseSave(null), () => .5);
  const { player } = sim.state;
  sim.damagePlayer(10);
- expect(player.invincible).toBe(.2);
- for (let i = 0; i < 3; i++) sim.update(.05);
+ expect(player.invincible).toBe(.4);
+ for (let i = 0; i < 7; i++) sim.update(.05);
  sim.damagePlayer(10);
  expect(player.hp).toBe(player.maxHp - 10);
  sim.update(.05);

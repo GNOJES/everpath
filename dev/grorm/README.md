@@ -2,6 +2,12 @@
 
 Vite에서 `/dev/mini-enemies.html?case=boss`를 연다. 같은 전투에서 기존·새 시안을 전환하고 장면을 멈출 수 있다. 방향키 또는 드래그로 돌진 방향을 유도한다.
 
+## 다른 무료 팩의 그롬 후보
+
+- **회색곰** — tapatilorenzo의 [LPC 동물 팩](https://opengameart.org/content/lpc-bears-deer-lions-and-more) v1.1에 있는 그림자 없는 `bear, grizzly.png`를 [원본](grizzly-source.png)으로 보존했다. 배포 페이지의 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 조건으로 표기한다. 이동과 앞발을 드는 공격 프레임을 골라 축소했다.
+- **미노타우로스** — Clint Bellanger의 [Minotaur](https://opengameart.org/content/minotaur), [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). [원본](minotaur-source.png)의 돌진·도끼 동작을 축소하고, 원화의 바닥 그림자를 제외하고 어두운 색을 밝게 조정했다.
+- [프레임 구성](forest-chargers.ts). 두 외형은 개발용 비교 전장에서만 불러온다. 현재 멧돼지와 같은 배율·전투 상태에서 버튼을 눌러 비교한다.
+
 돌진 후보는 **매머드**, **멧돼지**(확정), **뿔양**이다. 세 원본은 Mini World Sprites의 [Mammoth.png](Mammoth.png), [Boar.png](Boar.png), [HornedSheep.png](HornedSheep.png)다. 팩 내부 위치는 각각 `Characters/Monsters/Frostborn/`, `Animals/`, `Animals/`이다. [후보 프레임 조립](herd.ts)은 원본 팔레트로 16픽셀 프레임의 모서리를 정리하고, 발을 기준으로 이동 및 돌진 자세를 배치한다. 뿔양은 이동 원화로 예고·돌진 자세를 구성했다. [정면·측면 비교 GIF](../../docs/art/opening-polish/reference/grorm-herd-comparison.gif).
 
 바르크 시안으로 연결한 **붉은 용**은 숲 배경과 같은 Mini World Sprites 팩의 `Characters/Monsters/Dragons/RedDragon.png` 원본을 사용한다. Kurt Gabriel Sotelo와 octoshrimpy의 [원본 팩](https://merchant-shade.itch.io/16x16-mini-world-sprites)이며 라이선스는 CC0 1.0이다. [원본 시트](RedDragon.png)의 팔레트를 유지하고 [프레임 조립 코드](dragon.ts)에서 이동 네 장과 공격 자세를 선택해 발 기준·몸의 높이를 돌진 단계에 맞춘다.
