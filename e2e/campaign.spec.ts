@@ -131,6 +131,9 @@ test('skill upgrades fit a short phone and remain legible while pressed', async 
  await expect(panel.locator('.upgrade-card')).toHaveCount(3);
  await expect(panel.locator('.upgrade-heading img')).toHaveAttribute('src', portraits[0].src);
  const weapon = panel.locator('[data-id="weapon"]');
+ await expect(weapon.locator('.upgrade-numbers')).toHaveText('적마다 피해 17.8 → 20.11');
+ await expect(panel.locator('[data-id="skill:whirl"] .upgrade-numbers')).toHaveText('적마다 피해 16.64');
+ await expect(panel.locator('[data-id="skill:shield"] .upgrade-numbers')).toHaveText('재충전 40초 → 30초');
  await expect(weapon.locator('.upgrade-badge')).toHaveText('기본무기');
  await expect(weapon.locator('.upgrade-transition')).toHaveText('1 → 2');
  const whirl = panel.locator('[data-id="skill:whirl"]');
@@ -169,6 +172,18 @@ test('skill upgrades fit a short phone and remain legible while pressed', async 
  await expect(page.getByRole('heading', {name:'습득한 스킬'})).toBeVisible();
  await expect(page.locator('.pause-skills')).toContainText('방패 밀치기');
  await expect(page.locator('.pause-skills')).toContainText('수호의 방패');
+ await expect(page.locator('.pause-objective')).toContainText('02:00');
+ await expect(page.locator('.pause-objective')).toContainText('잿빛 늑대 그롬');
+ const details = page.locator('.pause-skills details');
+ const defence = details.filter({ hasText: '수호의 방패' });
+ const bash = details.filter({ hasText: '방패 밀치기' });
+ await expect(defence.locator('summary small')).toHaveText('재충전 30초');
+ await defence.locator('summary').click();
+ await expect(defence).toHaveAttribute('open', '');
+ await expect(defence.locator('.pause-skill-values')).toContainText('30초');
+ await bash.locator('summary').click();
+ await expect(defence).not.toHaveAttribute('open', '');
+ await expect(bash.locator('.pause-skill-values')).toContainText('300');
  await expect(page.locator('#hud .loadout')).toHaveCount(0);
  const fast = page.getByRole('button', {name:'2배속',exact:true});
  await expect(fast).toHaveAttribute('aria-pressed','false');
@@ -182,4 +197,59 @@ test('skill upgrades fit a short phone and remain legible while pressed', async 
  await normal.click();
  await expect(normal).toHaveAttribute('aria-pressed','true');
  expect(await page.locator('.pause-panel').evaluate(el=>el.scrollHeight-el.clientHeight)).toBeLessThanOrEqual(1);
+});
+
+test('pause loadout opens on touch and keeps resume in reach on a short phone', async ({ browser }, testInfo) => {
+ const context = await browser.newContext({ viewport: { width: 320, height: 480 }, isMobile: true, hasTouch: true });
+ try {
+  const page = await context.newPage();
+  await page.route('**/pause-loadout-test', route => route.fulfill({
+   contentType: 'text/html',
+   body: '<meta name="viewport" content="width=device-width"><div id="app"></div><script type="module">import "/src/style.css"; import {App} from "/src/ui/app.ts"; window.skillTest = new App(document.querySelector("#app"));</script>',
+  }));
+  await page.goto('/pause-loadout-test');
+  await page.getByRole('button', { name: '모험 시작' }).tap();
+  await page.locator('[data-hero="mage"]').tap();
+  await page.getByRole('button', { name: '숲으로 떠나기' }).tap();
+  const time = await page.evaluate(() => {
+   const { sim } = (window as unknown as { skillTest: { sim: import('../src/game/simulation').GameSimulation } }).skillTest;
+   Object.assign(sim.state, {
+    elapsed: 620, finalSpawned: true, evolved: true, weaponLevel: 5, level: 22,
+    skills: { chain: 4, fire: 3, frost: 4, meteor: 3, gravity: 4, prism: 4, runeCross: 4 },
+    passives: { power: 2, haste: 2, vitality: 1, speed: 3 },
+   });
+   sim.pause();
+   return sim.state.elapsed;
+  });
+  const panel = page.getByRole('region', { name: '일시정지' });
+  await expect(panel.locator('.pause-objective')).toContainText('모르바 격파');
+  await expect(panel.locator('.pause-objective')).toContainText('01:20');
+  await expect(panel.locator('.pause-skills details')).toHaveCount(12);
+  await page.screenshot({ path: testInfo.outputPath('pause-overview-mobile.png') });
+  const weapon = panel.locator('summary').filter({ hasText: '천체의 지팡이' });
+  await weapon.tap();
+  await expect(weapon.locator('..').locator('.pause-skill-values')).toContainText('첫 명중 피해 39.99');
+  const aura = panel.locator('summary').filter({ hasText: '냉기 오라' });
+  await aura.tap();
+  await expect(aura.locator('..').locator('.pause-skill-values')).toContainText('중간보스 감속 35%');
+  await expect(aura.locator('..').getByText('중간보스 감속 35%')).toBeInViewport({ ratio: 1 });
+  await expect(weapon.locator('..')).not.toHaveAttribute('open', '');
+  await page.screenshot({ path: testInfo.outputPath('pause-loadout-mobile.png') });
+  const last = panel.locator('summary').filter({ hasText: '가벼운 발걸음' });
+  await last.tap();
+  await expect(last.locator('..').locator('.pause-skill-values')).toContainText('기본 이동 속도 기준 +54%');
+  const layout = await panel.evaluate(el => ({
+   pageScroll: document.documentElement.scrollHeight - innerHeight,
+   panelScroll: el.scrollHeight - el.clientHeight,
+   bodyScroll: el.querySelector('.pause-body')!.scrollTop,
+   resumeBottom: el.querySelector('[data-action="resume"]')!.getBoundingClientRect().bottom,
+  }));
+  expect(layout.pageScroll).toBeLessThanOrEqual(1);
+  expect(layout.panelScroll).toBeLessThanOrEqual(1);
+  expect(layout.bodyScroll).toBeGreaterThan(0);
+  expect(layout.resumeBottom).toBeLessThanOrEqual(480);
+  expect(await page.evaluate(() => (window as unknown as { skillTest: { sim: import('../src/game/simulation').GameSimulation } }).skillTest.sim.state.elapsed)).toBe(time);
+  await panel.getByRole('button', { name: '모험 계속하기' }).tap();
+  await expect(panel).toHaveCount(0);
+ } finally { await context.close(); }
 });

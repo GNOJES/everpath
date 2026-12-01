@@ -1,7 +1,8 @@
-import { BALANCE as B, WORLD as W, HEROES, EVOLUTIONS, ENEMIES, SKILLS, PERMANENT, BOSS_PATTERN, PAIRED_GRORM, FIRST_GRORM, CAMPAIGN, PICKUPS, TIME_STOP, WARRIOR_PARRY, BLAST_ARROW_AIM_RANGE, ARCHER_FIELDS, SHIELD_RECHARGE, FROST_AURA, METEOR_SHOWER, GRAVITY_WELL, ATTACK_SKILL_UPGRADE, warriorSweepAngle, isBoss } from './config';
+import { BALANCE as B, WORLD as W, HEROES, EVOLUTIONS, ENEMIES, SKILLS, PERMANENT, BOSS_PATTERN, PAIRED_GRORM, FIRST_GRORM, CAMPAIGN, PICKUPS, TIME_STOP, WARRIOR_PARRY, BLAST_ARROW_AIM_RANGE, ARCHER_FIELDS, SHIELD_RECHARGE, FROST_AURA, METEOR_SHOWER, GRAVITY_WELL, warriorSweepAngle, isBoss } from './config';
 import { clamp, distance, normalize, unit } from './math';
 import { rollUpgrades } from './progression';
 import { bossChargeTiming, spawnInterval, chooseEnemyKind, MIDDLE_BOSS_WAVES, openingProgress } from './encounters';
+import { archerHitLimit, attackSkillStats, warriorBlockLimit } from './skill-stats';
 import type { CombatFeedback, CombatSound, DamageCause, FieldShot, GroundField, Hazard, HeroId, SaveData, RunState, Vec, EnemyKind, Enemy, Projectile, Pickup, Effect, PassiveId, RunResult, SkillId, SkillShot } from './types';
 const SHIELD_FX_COLOR = 0x8ce6ff;
 let runCounter = 0;
@@ -29,8 +30,9 @@ export class GameSimulation {
  private hasWon() { return this.state.status === 'victory'; }
  private get attackMultiplier() { return (1 + this.save.upgrades.attack * PERMANENT.attack.step) * (1 + this.state.passives.power * B.powerStep); }
  get power() { return HEROES[this.state.hero].skillPower * this.attackMultiplier; }
- get damage() {
-  const { hero, weaponLevel, evolved } = this.state;
+ get damage() { return this.weaponDamageAt(this.state.weaponLevel, this.state.evolved); }
+ weaponDamageAt(weaponLevel: number, evolved: boolean) {
+  const { hero } = this.state;
   const weaponScale = 1 + (weaponLevel - 1) * B.weaponDamageStep;
   return HEROES[hero].weaponDamage * this.attackMultiplier * weaponScale * (evolved ? B.weaponEvolutionDamage : 1);
  }
@@ -98,14 +100,11 @@ export class GameSimulation {
    if (!level || id === 'frost' || (id === 'shield' && p.shield)) continue;
    this.skillTimers[id] = (this.skillTimers[id] ?? 0) - dt;
    if (this.skillTimers[id] > 0) continue;
-   const skill = SKILLS[id];
-   const baseRank = Math.min(level, B.skillMax);
-   const finalRank = level === ATTACK_SKILL_UPGRADE.rank;
+   const stats = attackSkillStats(id, level, this.power, this.haste);
    const killsBeforeCast = s.kills;
-   if (this.castSkill(id, baseRank, finalRank)) {
-    const rankHaste = 1 + (baseRank - 1) * (skill.hastePerLevel ?? B.skillHasteStep);
-    if (id !== 'shield') this.skillTimers[id] = skill.cooldown / this.haste / rankHaste / (finalRank ? ATTACK_SKILL_UPGRADE.haste : 1);
-    if (id === 'chain' && finalRank && s.kills > killsBeforeCast) this.skillTimers[id] *= .5;
+   if (this.castSkill(id, level, stats)) {
+    if (id !== 'shield') this.skillTimers[id] = stats.cooldown;
+    if (id === 'chain' && stats.finalRank && s.kills > killsBeforeCast) this.skillTimers[id] *= .5;
     if (!this.hasWon()) this.onSound?.(id);
    }
   }
@@ -403,7 +402,7 @@ export class GameSimulation {
   const { player, weaponLevel, evolved } = this.state;
   const angle = player.facing = Math.atan2(aim.y - player.y, aim.x - player.x);
   const halfAngle = warriorSweepAngle(weaponLevel, evolved);
-  const blockLimit = evolved ? 4 : 1 + Math.floor((weaponLevel - 1) / 2);
+  const blockLimit = warriorBlockLimit(weaponLevel, evolved);
   for (const blocked of threats.filter(shot => this.inSweep(player, shot, angle, halfAngle)).slice(0, blockLimit)) {
    blocked.life = 0;
    this.onFeedback?.({ kind: 'strike', style: 'parry', at: blocked, angle });
@@ -430,10 +429,9 @@ export class GameSimulation {
    if (!target) return false;
    const angle = p.facing = Math.atan2(target.y - p.y, target.x - p.x);
    const config = HEROES[s.hero];
-   const pierce = s.evolved ? 5 : s.weaponLevel >= 5 ? 4 : s.weaponLevel >= 3 ? 3 : s.weaponLevel >= 2 ? 2 : 1;
    const fired = s.hero === 'mage'
     ? this.shoot(p, target, 'magic', this.damage, config.projectileSpeed, 1, 0, target.id)
-    : this.shoot(p, target, 'arrow', this.damage, config.projectileSpeed, pierce, 0, undefined, .94);
+    : this.shoot(p, target, 'arrow', this.damage, config.projectileSpeed, archerHitLimit(s.weaponLevel, s.evolved), 0, undefined, .94);
    if (fired) this.onBasicAttack?.(angle);
   }
   return true;
@@ -445,11 +443,9 @@ export class GameSimulation {
   s.projectiles.push({ id: ++this.serial, x: from.x, y: from.y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, radius, damage, kind, life: 3.5, pierce, hit: new Set(), target, pierceScale, skillShot, field, sprite });
   return true;
  }
- private castSkill(id: Exclude<SkillId, 'frost'>, level: number, finalRank: boolean): boolean {
+ private castSkill(id: Exclude<SkillId, 'frost'>, rank: number, { level, finalRank, damage, radius }: ReturnType<typeof attackSkillStats>): boolean {
   const s = this.state, p = s.player, cfg = SKILLS[id], target = this.nearest(p, 500);
-  const damage = this.power * cfg.damage * (1 + (level - 1) * B.skillDamageStep) * (finalRank ? ATTACK_SKILL_UPGRADE.damage : 1);
-  const radius = cfg.radius + (level - 1) * (cfg.radiusPerLevel ?? B.skillRadiusStep);
-  const rankIndex = finalRank ? ATTACK_SKILL_UPGRADE.rank - 1 : level - 1;
+  const rankIndex = rank - 1;
   if (id === 'shield') { p.shield = 1; this.effect('shieldRaise', p, SHIELD_FX_COLOR, cfg.radius, .55); return true; }
   if (id === 'meteor') {
    if (s.meteorShower || !s.enemies.some(enemy => enemy.hp > 0 && this.onScreen(enemy))) return false;

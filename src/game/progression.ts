@@ -1,4 +1,5 @@
-import { BALANCE, HEROES, PASSIVES, SKILLS, EVOLUTIONS, FROST_AURA, ATTACK_SKILL_UPGRADE, skillRankLimit } from './config';
+import { BALANCE, HEROES, PASSIVES, SKILLS, EVOLUTIONS, FROST_AURA, SHIELD_RECHARGE, ATTACK_SKILL_UPGRADE, skillRankLimit } from './config';
+import { archerHitLimit, warriorBlockLimit } from './skill-stats';
 import type { RunState, Upgrade, PassiveId } from './types';
 const reserveChoices: Upgrade[] = [
  { id: 'reserve:gold', name: '골드', subtitle: '', description: '원정 골드 +8', icon: 'coin', level: 0, max: 0, color: '#a36a28' },
@@ -9,14 +10,24 @@ export function availableUpgrades(run: RunState): Upgrade[] {
  const hero = HEROES[run.hero], options: Upgrade[] = [];
  const evolution = EVOLUTIONS[run.hero];
  if (!run.evolved && run.weaponLevel >= BALANCE.weaponMax && run.passives[evolution.passive] >= 2) options.push({ id: 'evolve', name: evolution.name, subtitle: 'WEAPON EVOLUTION', description: evolution.description, icon: hero.icon, level: 0, max: 1, color: hero.color });
- if (run.weaponLevel < BALANCE.weaponMax) options.push({ id: 'weapon', name: hero.weapon, subtitle: 'WEAPON UPGRADE', description: hero.upgradeDescription, icon: hero.icon, level: run.weaponLevel, max: BALANCE.weaponMax, color: hero.color });
+ if (run.weaponLevel < BALANCE.weaponMax) {
+  const next = run.weaponLevel + 1;
+  let description = '피해·사거리·공격 빈도 증가.';
+  if (run.hero === 'warrior') description += ` 검격 각도 확대 · 탄환 최대 ${warriorBlockLimit(next, false)}발 방어.`;
+  if (run.hero === 'archer') description += ` 화살 한 발로 최대 ${archerHitLimit(next, false)}명 명중.`;
+  options.push({ id: 'weapon', name: hero.weapon, subtitle: 'WEAPON UPGRADE', description, icon: hero.icon, level: run.weaponLevel, max: BALANCE.weaponMax, color: hero.color });
+ }
  for (const id of hero.skills) {
   const skill = SKILLS[id], level = run.skills[id] ?? 0, max = skillRankLimit(skill);
   if (run.level < (skill.unlockLevel ?? 1) || level >= max) continue;
   let description = skill.description;
-  if (id === 'frost' && level > 0) {
+  if (id === 'shield') {
+   const recharge = level ? `${SHIELD_RECHARGE[level - 1]} → ${SHIELD_RECHARGE[level]}` : SHIELD_RECHARGE[0];
+   description = `피격 1회 차단. 방패가 깨지면 재충전 · 기본 ${recharge}초.`;
+  } else if (id === 'frost') {
    const slow = Math.round(FROST_AURA.slow[level] * 100);
-   description = `오라 반경 ${FROST_AURA.radius[level - 1]} → ${FROST_AURA.radius[level]}. 일반 적 ${slow}%, 중간보스 ${slow / 2}% 감속.`;
+   const radius = level ? `${FROST_AURA.radius[level - 1]} → ${FROST_AURA.radius[level]}` : FROST_AURA.radius[0];
+   description = `상시 오라 반경 ${radius}. 일반 적 ${slow}%, 중간보스 ${slow / 2}% 감속.`;
   } else if (level === BALANCE.skillMax) {
    description = ATTACK_SKILL_UPGRADE.description;
    if (id === 'chain') description += ' 처치 시 다음 낙뢰 대기 시간 절반.';

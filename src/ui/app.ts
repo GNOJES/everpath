@@ -5,16 +5,24 @@ import Phaser from 'phaser';
 import { ForestScene } from '../game/scene';
 import { SaveStore, upgradeCost } from '../game/save';
 import { GameSimulation } from '../game/simulation';
-import { DEFAULT_SFX_VOLUME, HEROES, SKILLS, PASSIVES, PERMANENT, WORLD, permanentLimit, EVOLUTIONS, CAMPAIGN } from '../game/config';
+import { DEFAULT_SFX_VOLUME, HEROES, SKILLS, PERMANENT, WORLD, permanentLimit, EVOLUTIONS, CAMPAIGN } from '../game/config';
+import { MIDDLE_BOSS_WAVES } from '../game/encounters';
 import { isPreviewPack, portrait } from '../game/art';
 import { formatTime } from '../game/math';
 import { icon } from './icons';
+import { renderPauseSkills, upgradeNumbers } from './pause-skills';
 import { DiagnosticsMonitor } from '../diagnostics/monitor';
 import { exportDiagnosticLog } from '../diagnostics/export';
 import type { HeroId, PermanentId, RunState, RunResult } from '../game/types';
 
 type Screen = 'title' | 'select' | 'run' | 'result' | 'shop' | 'settings' | 'diagnostics' | 'history';
 const battleMusicOptions = [[1, '미니 월드'], [2, '후렴 편곡'], [3, '예전 원곡']] as const;
+const bossHints: Record<number, string> = {
+ 120: '바닥 화살표가 가리키는 돌진 경로에서 옆으로 벗어나세요.',
+ 240: '첫 돌진을 피한 뒤 두 번째 정령의 예고도 확인하세요.',
+ 360: '돌진 경로와 발밑 포격 예고를 함께 살피세요.',
+ 480: '돌진 경로와 발밑 포격 예고를 함께 살피세요.',
+};
 export class App {
  private backupMessage = '';
  private backupBusy = false;
@@ -419,39 +427,55 @@ export class App {
    if (impact && impact.y > WORLD.height * .6) this.overlay.classList.add('victory-banner-high');
    this.overlay.innerHTML = `<div class="victory-banner" role="status">${icon('trophy')}<div><span>원정 클리어</span><strong>모르바 격파</strong></div></div>`;
   }
-  else if (s.status === 'paused') this.renderPause(s);
-  else if (s.status === 'upgrade') this.renderUpgradeChoices(s);
+  else if (s.status === 'paused' && this.sim) this.renderPause(this.sim);
+  else if (s.status === 'upgrade' && this.sim) this.renderUpgradeChoices(this.sim);
  }
- private renderPause(s: RunState) {
-  const hero = HEROES[s.hero];
-  const learned = [
-   { name: s.evolved ? EVOLUTIONS[s.hero].name : hero.weapon, icon: hero.icon, level: s.weaponLevel },
-   ...hero.skills.filter(id => s.skills[id] > 0).map(id => ({ ...SKILLS[id], level: s.skills[id] })),
-   ...Object.entries(PASSIVES).flatMap(([id, skill]) => {
-    const level = s.passives[id as keyof RunState['passives']];
-    return level > 0 ? [{ ...skill, level }] : [];
-   }),
-  ];
+ private renderPause(sim: GameSimulation) {
+  const s = sim.state, hero = HEROES[s.hero];
+  const livingBosses = s.enemies.filter(enemy => enemy.hp > 0 && enemy.middleWave !== undefined);
+  const activeWave = MIDDLE_BOSS_WAVES.find(wave => livingBosses.some(enemy => enemy.middleWave === wave.at));
+  const nextWave = MIDDLE_BOSS_WAVES.find(wave => wave.at === s.nextBoss);
+  const activeCount = activeWave ? livingBosses.filter(enemy => enemy.middleWave === activeWave.at).length : 0;
+  const objective = s.finalSpawned ? { label: '최종 목표', text: '모르바 격파', time: `남은 시간 ${formatTime(Math.ceil(Math.max(0, CAMPAIGN.finalAt + CAMPAIGN.arenaLimit - s.elapsed)))}` }
+   : activeWave ? { label: '교전 중', text: activeWave.title.replace(/ 등장$/, ''), time: `${activeCount}마리 남음` }
+   : { label: '다음 보스', text: nextWave?.title.replace(/ 등장$/, '') ?? '모르바', time: formatTime(nextWave?.at ?? CAMPAIGN.finalAt) };
+  const objectiveHint = bossHints[s.finalSpawned ? CAMPAIGN.finalAt : activeWave?.at ?? s.nextBoss]
+   ?? '바닥 예고와 탄막 사이의 빈 공간을 찾으세요.';
   this.overlay.innerHTML = `<section class="pause-panel" aria-labelledby="pause-title">
-   <h2 id="pause-title">일시정지</h2>
-   <div class="pause-run-summary">${this.miniPolish
-    ? `<span>시간 <b>${formatTime(s.elapsed)}</b></span><span>처치 <b>${s.kills}</b></span><span>골드 <b>${s.gold}G</b></span>`
-    : `${formatTime(s.elapsed)} · ${s.kills}처치 · ${s.gold}G`}</div>
-   <div class="pause-speed" role="group" aria-label="게임 속도">
-    <span>게임 속도</span>
-    ${[1, 2].map(speed => `<button type="button" data-action="run-speed" data-speed="${speed}" aria-pressed="${this.sim?.speedMultiplier === speed}">${speed}배속</button>`).join('')}
+   <header class="pause-heading">${portrait(s.hero)}<div><h2 id="pause-title">일시정지</h2><span>${hero.name} · Lv.${s.level}</span></div>
+    <time datetime="PT${Math.floor(s.elapsed)}S" aria-label="원정 시간 ${formatTime(s.elapsed)}">${formatTime(s.elapsed)}</time>
+   </header>
+   <div class="pause-body">
+    <div class="pause-run-summary">
+     <span>${icon('heart')} 체력 <b>${Math.ceil(s.player.hp)} / ${s.player.maxHp}</b></span>
+     <span>${icon('skull')} 처치 <b>${s.kills}</b></span><span>${icon('coin')} 골드 <b>${s.gold}G</b></span>
+     ${this.store.data.upgrades.timeStop > 0 ? `<span>${icon('watch')} 회중시계 <b>${s.timeStopCharges}회</b></span>` : ''}
+    </div>
+    <div class="pause-objective">${icon('compass')}<div><span>${objective.label}</span><strong>${objective.text}</strong></div><b>${objective.time}</b>
+     <p>${objectiveHint}</p></div>
+    <div class="pause-speed" role="group" aria-label="게임 속도"><span>게임 속도</span>
+     ${[1, 2].map(speed => `<button type="button" data-action="run-speed" data-speed="${speed}" aria-pressed="${sim.speedMultiplier === speed}">${speed}배속</button>`).join('')}
+    </div>
+    <div class="pause-skills-heading"><h3>습득한 스킬</h3><span>이름을 눌러 효과 확인</span></div>
+    ${renderPauseSkills(sim)}
    </div>
-   <h3>습득한 스킬</h3>
-   <ul class="pause-skills">${learned.map(skill => `<li>${icon(skill.icon)}<span>${skill.name}</span><b>Lv.${skill.level}</b></li>`).join('')}</ul>
-   <button class="button primary" data-action="resume">${icon('play')} 모험 계속하기</button>
-   <div class="pause-actions"><button class="button secondary" data-action="settings">설정</button><button class="button secondary" data-action="diagnostics">실기기 진단 · 로그</button></div>
-   <button class="text-button" data-action="title">원정 마치고 타이틀로</button>
+   <footer class="pause-footer">
+    <button class="button primary" data-action="resume">${icon('play')} 모험 계속하기</button>
+    <div class="pause-actions"><button class="text-button" data-action="settings">설정</button><button class="text-button" data-action="diagnostics">실기기 진단 · 로그</button><button class="text-button" data-action="title" aria-label="원정 종료 · 원정 마치고 타이틀로">원정 종료</button></div>
+   </footer>
   </section>`;
+  this.overlay.querySelector('.pause-skills')?.addEventListener('toggle', event => {
+   if (event.target instanceof HTMLDetailsElement && event.target.open) {
+    event.target.scrollIntoView({ block: 'nearest' });
+   }
+  }, true);
  }
- private renderUpgradeChoices(s: RunState) {
+ private renderUpgradeChoices(sim: GameSimulation) {
+  const s = sim.state;
   this.overlay.innerHTML = `<section class="upgrade-panel" aria-labelledby="upgrade-title">
    <header class="upgrade-heading"><div>${portrait(s.hero)}<h2 id="upgrade-title">강화 선택</h2></div><span>Lv. ${s.level}</span></header>
    <div class="upgrade-choices">${s.choices.map(choice => {
+    const numbers = upgradeNumbers(sim, choice);
     const kind = choice.id === 'evolve' ? 'evolve' : choice.max === 0 ? 'reward' : choice.level === 0 ? 'learn' : 'improve';
     const badge = choice.id === 'weapon' ? '기본무기' : { evolve: '진화', reward: '즉시 적용', learn: '새 습득', improve: '보유 강화' }[kind];
     const transition = kind === 'learn' ? 'Lv.1' : kind === 'improve' ? `<span>${choice.level}</span> → <b>${choice.level + 1}</b>` : '';
@@ -464,6 +488,7 @@ export class App {
        <span class="upgrade-badge">${badge}</span>
       </span>
       <span class="upgrade-description">${choice.description}</span>
+      ${numbers ? `<span class="upgrade-numbers">${numbers}</span>` : ''}
       ${transition ? `<span class="upgrade-rank-row"><span class="upgrade-transition" aria-label="${kind === 'learn' ? '선택하면 1단계' : `현재 ${choice.level}단계, 선택하면 ${choice.level + 1}단계`}">${transition}</span>
        <span class="upgrade-levels" aria-hidden="true">${Array.from({ length: choice.max }, (_, index) =>
         `<i class="${index < choice.level ? 'lit' : index === choice.level ? 'next' : ''}"></i>`).join('')}</span></span>` : ''}

@@ -1,0 +1,122 @@
+import { ARCHER_FIELDS, BALANCE, BLAST_ARROW_AIM_RANGE, EVOLUTIONS, FROST_AURA, GRAVITY_WELL, HEROES, METEOR_SHOWER, PASSIVES, SHIELD_RECHARGE, SKILLS, warriorSweepAngle, skillRankLimit } from '../game/config';
+import { archerHitLimit, attackSkillStats, warriorBlockLimit } from '../game/skill-stats';
+import type { GameSimulation } from '../game/simulation';
+import type { PassiveId, SkillId, Upgrade } from '../game/types';
+import { icon } from './icons';
+
+const number = (value: number) => Number(value.toFixed(2)).toString();
+const percent = (value: number) => `${number(value * 100)}%`;
+const seconds = (value: number) => `${number(value)}초`;
+
+type Stat = { label: string; value: string };
+const statText = (stat: Stat) => `${stat.label} ${stat.value}`;
+function weaponStat(sim: GameSimulation, level: number, evolved: boolean): Stat {
+ return { label: sim.state.hero === 'warrior' ? '적마다 피해' : '첫 명중 피해', value: number(sim.weaponDamageAt(level, evolved)) };
+}
+
+function primaryStats(sim: GameSimulation, id: SkillId, rank: number): Stat[] {
+ if (id === 'shield') return [{ label: '재충전', value: seconds(SHIELD_RECHARGE[rank - 1] / sim.haste) }];
+ if (id === 'frost') {
+  const slow = FROST_AURA.slow[rank - 1];
+  return [{ label: '일반 적 감속', value: percent(slow) }, { label: '중간보스 감속', value: percent(slow / 2) }];
+ }
+ const { damage } = attackSkillStats(id, rank, sim.power, sim.haste);
+ if (id === 'blastArrow') return [{ label: '폭발 피해', value: number(damage) }, { label: '장판 1회 피해', value: number(damage * ARCHER_FIELDS.burnDamageScale) }];
+ if (id === 'meteor') return [{ label: '낙하당 피해', value: number(damage / METEOR_SHOWER.waves) }, { label: '3회 합계', value: number(damage) }];
+ const labels: Partial<Record<SkillId, string>> = {
+  blade: '검기당 첫 피해', multishot: '화살당 피해', prism: '광선당 피해', ricochet: '첫 대상 피해', snare: '첫 명중 피해',
+  sunder: '단일 피해', deadeye: '단일 피해', chain: '단일 피해', fire: '단일 피해',
+ };
+ return [{ label: labels[id] ?? '적마다 피해', value: number(damage) }];
+}
+
+export function upgradeNumbers(sim: GameSimulation, choice: Upgrade): string {
+ const { weaponLevel, evolved } = sim.state;
+ let before: Stat[] = [], after: Stat[];
+ if (choice.id === 'weapon' || choice.id === 'evolve') {
+  before = [weaponStat(sim, weaponLevel, evolved)];
+  after = [weaponStat(sim, weaponLevel + Number(choice.id === 'weapon'), choice.id === 'evolve')];
+ } else if (choice.id.startsWith('skill:')) {
+  const id = choice.id.slice(6) as SkillId;
+  if (choice.level) before = primaryStats(sim, id, choice.level);
+  after = primaryStats(sim, id, choice.level + 1);
+ } else if (choice.id.startsWith('passive:')) {
+  const id = choice.id.slice(8) as PassiveId;
+  if (id === 'vitality') return `현재 회복량 ${number(Math.min(BALANCE.vitalityHeal, sim.state.player.maxHp - sim.state.player.hp))} HP`;
+  if (choice.level) before = [passiveStat(id, choice.level)];
+  after = [passiveStat(id, choice.level + 1)];
+ } else return '';
+ return after.map(({ label, value }, i) => `${label} ${before[i] ? before[i].value + ' → ' : ''}${value}`).join(' · ');
+}
+
+function weaponValues(sim: GameSimulation) {
+ const { hero, weaponLevel, evolved } = sim.state;
+ const values = [statText(weaponStat(sim, weaponLevel, evolved)), `공격 간격 ${seconds(HEROES[hero].cooldown / sim.weaponHaste)}`, `사거리 ${number(sim.range)}`];
+ if (hero === 'warrior') {
+  values.push(`검격 각도 ${number(warriorSweepAngle(weaponLevel, evolved) * 360 / Math.PI)}°`, `검격당 최대 ${warriorBlockLimit(weaponLevel, evolved)}발 방어`);
+ } else if (hero === 'archer') values.push(`화살당 최대 ${archerHitLimit(weaponLevel, evolved)}명 명중`);
+ return values;
+}
+
+function extraSkillValues(sim: GameSimulation, id: SkillId, rank: number): string[] {
+ const index = rank - 1;
+ if (id === 'shield') return [sim.state.player.shield ? '방패 활성' : '방패 없음'];
+ if (id === 'frost') {
+  return ['상시 · 피해 없음', `오라 반경 ${FROST_AURA.radius[index]}`];
+ }
+ const { level, finalRank, cooldown, radius } = attackSkillStats(id, rank, sim.power, sim.haste);
+ const cfg = SKILLS[id];
+ const interval = `재사용 ${seconds(cooldown)}`;
+ switch (id) {
+  case 'whirl': return [interval, `검격 거리 ${radius}`];
+  case 'blade': return [interval, `검기 ${level}개`, `검기당 최대 ${3 + level}명 명중`];
+  case 'bash': return [interval, `범위 ${radius}`, `밀어내는 거리 최대 ${300 + (level - 1) * 20}`];
+  case 'lunge': return [interval, `찌르기 거리 ${radius}`];
+  case 'quake': return [interval, `강타 반경 ${radius}`];
+  case 'sunder': return [interval, `사거리 ${radius}`];
+  case 'multishot': return [interval, `화살 ${cfg.count + (level - 1) * 2}발`];
+  case 'pierce': return [interval, '관통 횟수 제한 없음'];
+  case 'rain': return [interval, `낙하 반경 ${number(radius)}`];
+  case 'snare': return [interval, `덫 반경 ${ARCHER_FIELDS.snareRadius + (level - 1) * ARCHER_FIELDS.snareRadiusStep}`, `감속 ${percent(ARCHER_FIELDS.snareSlow[index])} · ${seconds(ARCHER_FIELDS.duration[index])}`];
+  case 'ricochet': return [interval, `최대 ${cfg.count + index}명 명중`];
+  case 'blastArrow': return [interval, `반경 ${radius} · ${seconds(ARCHER_FIELDS.duration[index])} 지속`, `조준 거리 ${BLAST_ARROW_AIM_RANGE}`];
+  case 'deadeye': return [interval, `사거리 ${radius}`];
+  case 'chain': return [interval, `사거리 ${cfg.radius}`, ...(finalRank ? [`처치 시 재사용 ${seconds(cooldown / 2)}`] : [])];
+  case 'fire': return [interval, `사거리 ${cfg.radius}`];
+  case 'meteor': return [interval, `낙하 ${METEOR_SHOWER.waves}회`];
+  case 'gravity': return [interval, `반경 ${GRAVITY_WELL.radius[index]}`, `중심 대상 거리 ${GRAVITY_WELL.minRange}~${GRAVITY_WELL.maxRange}`];
+  case 'prism': return [interval, `최대 ${cfg.count + level - 1}명 명중`, `사거리 ${radius}`];
+  case 'runeCross': return [interval, `중심에서 각 방향 ${radius}`];
+ }
+}
+
+function passiveStat(id: PassiveId, level: number): Stat {
+ switch (id) {
+  case 'power': return { label: '원정 공격 피해', value: '+' + percent(level * BALANCE.powerStep) };
+  case 'haste': return { label: '원정 공격 가속', value: '+' + percent(level * BALANCE.hasteStep) };
+  case 'speed': return { label: '기본 이동 속도 기준', value: '+' + percent(level * BALANCE.speedStep) };
+  case 'vitality': return { label: '회복 한도', value: `선택당 ${BALANCE.vitalityHeal} HP` };
+ }
+}
+
+export function renderPauseSkills(sim: GameSimulation) {
+ const { hero, skills, weaponLevel, evolved, passives } = sim.state;
+ const { weapon, upgradeDescription, icon: weaponIcon } = HEROES[hero];
+ const evolution = EVOLUTIONS[hero];
+ const learned = [
+  { name: evolved ? evolution.name : weapon, icon: weaponIcon, rank: evolved ? '진화' : `Lv.${weaponLevel} / ${BALANCE.weaponMax}`,
+   description: upgradeDescription, values: weaponValues(sim) },
+  ...HEROES[hero].skills.filter(id => skills[id] > 0).map(id => {
+   const skill = SKILLS[id];
+   return { ...skill, rank: `Lv.${skills[id]} / ${skillRankLimit(skill)}`, values: [...primaryStats(sim, id, skills[id]).map(statText), ...extraSkillValues(sim, id, skills[id])] };
+  }),
+  ...(Object.keys(PASSIVES) as PassiveId[]).filter(id => passives[id] > 0).map(id => ({
+   ...PASSIVES[id], rank: `Lv.${passives[id]} / ${id === 'speed' ? BALANCE.speedMax : BALANCE.passiveMax}`,
+   values: [statText(passiveStat(id, passives[id]))],
+  })),
+ ];
+ return `<ul class="pause-skills">${learned.map(skill => `<li><details name="pause-loadout">
+  <summary>${icon(skill.icon)}<span class="pause-skill-name"><strong>${skill.name}</strong><small>${skill.values[0]}</small></span><b>${skill.rank}</b><i aria-hidden="true"></i></summary>
+  <div class="pause-skill-detail"><p>${skill.description}</p><ul class="pause-skill-values">${skill.values.map(value => `<li>${value}</li>`).join('')}</ul></div>
+ </details></li>`).join('')}</ul>`;
+}
