@@ -253,3 +253,77 @@ test('pause loadout opens on touch and keeps resume in reach on a short phone', 
   await expect(panel).toHaveCount(0);
  } finally { await context.close(); }
 });
+
+test('buy a reroll and change level-up cards on a phone', async ({ browser }) => {
+ const context = await browser.newContext({ viewport: { width: 320, height: 480 }, hasTouch: true, isMobile: true });
+ try {
+  const page = await context.newPage();
+  await page.addInitScript(() => localStorage.setItem('everpath.save.v1', JSON.stringify({version:1, progressionEconomy:2, gold:1500})));
+  await page.route('**/reroll-test', route => route.fulfill({contentType:'text/html', body:'<meta name="viewport" content="width=device-width"><div id="app"></div><script type="module">import "/src/style.css";import {App} from "/src/ui/app.ts";window.runTest=new App(document.querySelector("#app"));</script>'}));
+  await page.goto('/reroll-test');
+  await page.locator('[data-action=shop]').tap();
+  await page.locator('[data-id=reroll][data-action=buy]').tap();
+  await expect(page.locator('.gold-wallet strong')).toHaveText('0');
+  await page.locator('[data-action=shop-back]').last().tap();
+  await page.locator('[data-action=embark]').tap();
+  await page.locator('[data-action=start]').tap();
+  await page.evaluate(() => {
+   const {sim} = (window as unknown as {runTest:{sim:import('../src/game/simulation').GameSimulation}}).runTest;
+   sim.gainXp(sim.state.xpNext);
+  });
+  const ids = () => page.locator('.upgrade-card').evaluateAll(cards => cards.map(card=>card.getAttribute('data-id')));
+  const reroll = page.getByRole('button',{name:'다시 뽑기 · 1회'});
+  await expect(reroll).toBeVisible();
+  const first = await ids();
+  await reroll.tap();
+  const next = await ids();
+  expect(next).toHaveLength(3);
+  expect(next.every(id => !first.includes(id))).toBe(true);
+  await expect(page.getByRole('button',{name:'다시 뽑기 · 0회'})).toBeDisabled();
+  await page.locator('.upgrade-card').first().tap();
+  await expect(page.locator('.upgrade-panel')).toHaveCount(0);
+ } finally { await context.close(); }
+});
+
+test('shield bash visibly carries surviving and defeated enemies across the field', async ({ browser }) => {
+ const page = await browser.newPage({ viewport: { width: 320, height: 568 }, hasTouch: true, isMobile: true });
+ try {
+  await page.route('**/shove-test', route => route.fulfill({contentType:'text/html', body:'<meta name="viewport" content="width=device-width"><div id="app"></div><script type="module">import "/src/style.css";import {App} from "/src/ui/app.ts";window.shoveTest=new App(document.querySelector("#app"));</script>'}));
+  await page.goto('/shove-test');
+  await page.locator('[data-action=embark]').tap();
+  await page.locator('[data-action=start]').tap();
+  const frames = await page.evaluate(() => {
+   const { sim, scene, game } = (window as unknown as { shoveTest: {
+    sim: import('../src/game/simulation').GameSimulation;
+    scene: { update(time: number, delta: number): void; actors: { images: {visible: boolean; y: number; alpha: number}[] } };
+    game: { loop: { sleep(): void } };
+   }}).shoveTest;
+   game.loop.sleep();
+   Object.assign(sim, {spawnTimer: 999, attackTimer: 999});
+   sim.state.xpNext = 999;
+   sim.state.enemies = [];
+   const p = sim.state.player;
+   const survivor = sim.spawnEnemy('brute', p.x, p.y - 48)!;
+   const defeated = sim.spawnEnemy('brute', p.x + 8, p.y - 65)!;
+   survivor.speed = defeated.speed = 0;
+   survivor.hp = survivor.maxHp = 1000;
+   defeated.hp = 1;
+   sim.state.skills.bash = 1;
+   const samples = [];
+   for (let frame = 0; frame <= 22; frame++) {
+    scene.update(frame * 1000 / 60, 1000 / 60);
+    const [live, fallen] = scene.actors.images;
+    samples.push({ liveY: live.y, actualY: survivor.y, fallenY: fallen?.y, fallenVisible: fallen?.visible, alpha: fallen?.alpha });
+   }
+   return samples;
+  });
+  expect(frames[0].liveY - frames[0].actualY).toBeGreaterThan(260);
+  expect(frames[0].liveY - frames[5].liveY).toBeGreaterThan(65);
+  expect(frames[5].liveY - frames[12].liveY).toBeGreaterThan(50);
+  expect(Math.abs(frames[22].liveY - frames[22].actualY)).toBeLessThan(15);
+  expect(frames[0].fallenY - frames[12].fallenY).toBeGreaterThan(120);
+  expect(frames[15].alpha).toBeGreaterThan(0);
+  expect(frames[15].alpha).toBeLessThan(1);
+  expect(frames[22].fallenVisible).toBe(false);
+ } finally { await page.close(); }
+});

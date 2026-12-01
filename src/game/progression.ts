@@ -45,7 +45,7 @@ export function availableUpgrades(run: RunState): Upgrade[] {
  }
  return options;
 }
-export function rollUpgrades(run: RunState, random: () => number): Upgrade[] {
+export function rollUpgrades(run: RunState, random: () => number, previous: Upgrade[] = []): Upgrade[] {
  const pool = availableUpgrades(run), result: Upgrade[] = [];
  const evolution = pool.findIndex(option => option.id === 'evolve'); if (evolution >= 0) result.push(...pool.splice(evolution, 1));
  // A low-health level-up keeps one recoverable route, while the other choices stay random.
@@ -53,16 +53,19 @@ export function rollUpgrades(run: RunState, random: () => number): Upgrade[] {
   const recovery = pool.findIndex(option => option.id === 'passive:vitality');
   if (recovery >= 0) result.push(...pool.splice(recovery, 1));
  }
+ const previousIds = new Set(previous.map(option => option.id));
+ const repeats = pool.filter(option => previousIds.has(option.id));
+ const fresh = pool.filter(option => !previousIds.has(option.id));
  const unlockLevel = (option: Upgrade) => SKILLS[option.id.slice(6)]?.unlockLevel;
  const isFinalSkillRank = (option: Upgrade) => option.id.startsWith('skill:') && option.level === BALANCE.skillMax;
- const regular = pool.filter(option => !isFinalSkillRank(option) && !unlockLevel(option));
- const advanced = pool.filter(option => !isFinalSkillRank(option) && unlockLevel(option));
- const finalRanks = pool.filter(isFinalSkillRank);
+ const regular = fresh.filter(option => !isFinalSkillRank(option) && !unlockLevel(option));
+ const advanced = fresh.filter(option => !isFinalSkillRank(option) && unlockLevel(option));
+ const finalRanks = fresh.filter(isFinalSkillRank);
  const featured = advanced.find(option => unlockLevel(option) === run.level)
   ?? (advanced.length && run.level >= 9 && run.level % 3 === 0 ? advanced[(run.level / 3 - 3) % advanced.length] : undefined)
   ?? (finalRanks.length ? finalRanks[run.level % finalRanks.length] : undefined);
  if (featured) result.push(featured);
- for (const candidates of [regular, advanced.filter(option => option !== featured), finalRanks.filter(option => option !== featured)]) {
+ for (const candidates of [regular, advanced.filter(option => option !== featured), finalRanks.filter(option => option !== featured), repeats]) {
   while (result.length < 3 && candidates.length) result.push(...candidates.splice(Math.min(candidates.length - 1, Math.floor(random() * candidates.length)), 1));
  }
  return [...result, ...reserveChoices].slice(0, 3);

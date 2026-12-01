@@ -47,6 +47,7 @@ export const ENEMIES: Record<EnemyKind, { hp: number; speed: number; damage: num
 };
 export const PERMANENT: Record<PermanentId, { name: string; subtitle: string; icon: string; step: number; description: string }> = {
  attack: { name: '힘의 맹세', subtitle: 'MIGHT', icon: 'sword', step: .06, description: '공격력' }, hp: { name: '참나무 심장', subtitle: 'VITALITY', icon: 'heart', step: .06, description: '최대 체력' }, speed: { name: '바람의 걸음', subtitle: 'SWIFTNESS', icon: 'wind', step: .01, description: '이동속도' }, gold: { name: '황금의 축복', subtitle: 'FORTUNE', icon: 'coin', step: .025, description: '골드 획득량' },
+ reroll: { name: '강화 다시 뽑기', subtitle: 'REROLL', icon: 'book', step: 0, description: '강화 다시 뽑기' },
  timeStop: { name: '시간의 회중시계', subtitle: 'TIME STOP', icon: 'watch', step: 0, description: '시간의 회중시계' },
 };
 export const PASSIVES: Record<PassiveId, { name: string; subtitle: string; icon: string; description: string }> = {
@@ -60,7 +61,9 @@ export const FIRST_GRORM = { volleyRange: 150, volleySpeed: 205, volleyDamage: .
 export const CAMPAIGN = { finalAt: 600, approachAt: 585, arenaLimit: 100, reinforcementInterval: 4, maxReinforcements: 3, clearGold: 300, arenaHeal: .2, rankMax: 3 };
 export const TIME_STOP = { maxCharges: 3, duration: 2, prices: [180, 320, 500] };
 export const PICKUPS = { from: 180, healChance: .0028, maxHeals: 2, healFraction: .50, coinChance: .012, coinGold: 10, firstChestGold: 150, radius: 30 };
-export const permanentLimit = (id: PermanentId) => id === 'timeStop' ? TIME_STOP.maxCharges : BALANCE.permanentMax;
+export const REROLL_PRICES = [1500, 3000, 5000] as const;
+export const FLOWER_VINES = { offset: 72, halfWidth: 18, halfHeight: 72, delay: .95, duration: 1.1 };
+export const permanentLimit = (id: PermanentId) => id === 'timeStop' ? TIME_STOP.maxCharges : id === 'reroll' ? REROLL_PRICES.length : BALANCE.permanentMax;
 export const EVOLUTIONS = {
  warrior: { name: '여명의 성검', passive: 'power' as const, description: '검격 거리가 25%, 피해가 15% 증가합니다. 검격이 6° 넓어지고 탄환을 최대 4발 쳐냅니다.' },
  archer: { name: '폭풍의 활', passive: 'haste' as const, description: '화살 한 발로 최대 5명을 맞힙니다. 피해가 15%, 조준 거리가 25% 증가합니다.' },

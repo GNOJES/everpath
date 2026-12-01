@@ -1,6 +1,6 @@
-import { BALANCE as B, WORLD as W, HEROES, EVOLUTIONS, ENEMIES, SKILLS, PERMANENT, BOSS_PATTERN, PAIRED_GRORM, FIRST_GRORM, CAMPAIGN, PICKUPS, TIME_STOP, WARRIOR_PARRY, BLAST_ARROW_AIM_RANGE, ARCHER_FIELDS, SHIELD_RECHARGE, FROST_AURA, METEOR_SHOWER, GRAVITY_WELL, warriorSweepAngle, isBoss } from './config';
+import { BALANCE as B, WORLD as W, HEROES, EVOLUTIONS, ENEMIES, SKILLS, PERMANENT, BOSS_PATTERN, PAIRED_GRORM, FIRST_GRORM, CAMPAIGN, PICKUPS, TIME_STOP, FLOWER_VINES, WARRIOR_PARRY, BLAST_ARROW_AIM_RANGE, ARCHER_FIELDS, SHIELD_RECHARGE, FROST_AURA, METEOR_SHOWER, GRAVITY_WELL, warriorSweepAngle, isBoss } from './config';
 import { clamp, distance, normalize, unit } from './math';
-import { rollUpgrades } from './progression';
+import { availableUpgrades, rollUpgrades } from './progression';
 import { bossChargeTiming, spawnInterval, chooseEnemyKind, MIDDLE_BOSS_WAVES, openingProgress } from './encounters';
 import { archerHitLimit, attackSkillStats, warriorBlockLimit } from './skill-stats';
 import type { CombatFeedback, CombatSound, DamageCause, FieldShot, GroundField, Hazard, HeroId, SaveData, RunState, Vec, EnemyKind, Enemy, Projectile, Pickup, Effect, PassiveId, RunResult, SkillId, SkillShot } from './types';
@@ -8,7 +8,7 @@ const SHIELD_FX_COLOR = 0x8ce6ff;
 let runCounter = 0;
 export function createRun(hero: HeroId, save: SaveData, rank = 0): RunState {
  const config = HEROES[hero], maxHp = Math.round(config.hp * (1 + save.upgrades.hp * PERMANENT.hp.step));
- return { runId: `${Date.now()}-${++runCounter}-${Math.random().toString(36).slice(2)}`, hero, status: 'running', elapsed: 0, rank, evolved: false, finalSpawned: false, timeStopCharges: clamp(save.upgrades.timeStop, 0, TIME_STOP.maxCharges), timeStopRemaining: 0, pickups: [], scroll: 0,
+ return { runId: `${Date.now()}-${++runCounter}-${Math.random().toString(36).slice(2)}`, hero, status: 'running', elapsed: 0, rank, evolved: false, finalSpawned: false, rerolls: save.upgrades.reroll ?? 0, timeStopCharges: clamp(save.upgrades.timeStop, 0, TIME_STOP.maxCharges), timeStopRemaining: 0, pickups: [], scroll: 0,
   player: { x: W.width / 2, y: 515, hp: maxHp, maxHp, speed: config.speed * (1 + save.upgrades.speed * PERMANENT.speed.step), invincible: 0, shield: 0, facing: -Math.PI / 2 },
   enemies: [], projectiles: [], effects: [], hazards: [], groundFields: [], level: 1, xp: 0, xpNext: B.initialXp, kills: 0, spawned: 0, escaped: 0, withdrawn: 0, bosses: 0, gold: 0, weaponLevel: 1, skills: {}, passives: { power: 0, haste: 0, vitality: 0, speed: 0 }, choices: [], nextBoss: MIDDLE_BOSS_WAVES[0].at };
 }
@@ -141,6 +141,7 @@ export class GameSimulation {
    boss.paired = wave.enemies.length > 1;
    boss.timer += slot * (wave.enemies.length > 2 ? 2.45 : 1.45);
    boss.middleWave = wave.at;
+   if (wave.at === 240) boss.flowerSupport = slot === 1;
   });
   s.nextBoss = MIDDLE_BOSS_WAVES[index + 1]?.at ?? Infinity;
   this.effect('text', { x: W.width / 2, y: 215 }, 0xffd38a, 0, 2, 0, wave.title);
@@ -228,7 +229,12 @@ export class GameSimulation {
     speed *= this.moveBriar(e, p);
    } else if (e.kind === 'boss') {
     const charge = bossChargeTiming(e.middleWave);
-    if (e.phase === 'chase' && e.timer <= 0) {
+    const partner = e.middleWave === 240 && e.phase === 'chase' && e.timer <= 0
+     ? s.enemies.find(other => other !== e && other.middleWave === 240 && other.hp > 0) : undefined;
+    if (partner && (e.flowerSupport || partner.entryTarget || partner.phase !== 'chase')) {
+     speed = distance(e, p) > 160 ? speed : 0;
+    } else if (e.phase === 'chase' && e.timer <= 0) {
+     if (partner) this.castFlowerVines(e, partner, dir);
      e.phase = 'warn'; e.timer = BOSS_PATTERN.windup; e.aim = dir;
      this.onSound?.('grormWarn');
      if (!e.paired && distance(e, p) > FIRST_GRORM.volleyRange) {
@@ -264,6 +270,24 @@ export class GameSimulation {
    if (e.kind === 'boss' || e.kind === 'briar') { e.x = clamp(e.x, 30, W.width - 30); e.y = clamp(e.y, 137, W.height - 60); }
    if (distance(e, p) < e.radius + W.playerRadius) this.damageEnemyContact(e);
   }
+ }
+ private castFlowerVines(charger: Enemy, caster: Enemy, aim: Vec) {
+  const { player, hazards } = this.state;
+  const vines = FLOWER_VINES;
+  // Leave the longer perpendicular exit open, including when fighting at an edge.
+  const horizontal = Math.abs(aim.x) > Math.abs(aim.y);
+  const x = horizontal ? player.x : clamp(player.x + (player.x < W.width / 2 ? -1 : 1) * vines.offset, W.margin, W.width - W.margin);
+  const y = horizontal ? clamp(player.y + (player.y < (W.minY + W.height - W.margin) / 2 ? -1 : 1) * vines.offset, W.minY, W.height - W.margin) : player.y;
+  if (hazards.length < W.maxHazards) hazards.push({
+   id: ++this.serial, x, y, horizontal, kind: 'vines', radius: vines.halfWidth, owner: 'enemy',
+   delay: vines.delay, windup: vines.delay, life: vines.delay + vines.duration, fired: false, damage: caster.damage * .7,
+  });
+  caster.phase = 'recover';
+  caster.timer = BOSS_PATTERN.windup + bossChargeTiming(240).dashDuration + PAIRED_GRORM.recover;
+  charger.flowerSupport = true;
+  caster.flowerSupport = false;
+  this.onEnemyAttack?.(caster);
+  this.onSound?.('briarWarn');
  }
  private moveBriar(enemy: Enemy, player: Vec) {
   if (enemy.phase === 'warn') {
@@ -372,14 +396,19 @@ export class GameSimulation {
  private slash(origin: Vec, radius: number, angle: number, halfAngle: number, damage: number, color: number, knockback = 0, style: 'slash' | 'whirl' | 'bash' = 'slash') {
   this.effect(style, origin, color, radius, style === 'slash' ? .24 : .42, angle, undefined, undefined, halfAngle);
   for (const enemy of [...this.state.enemies]) {
-   if (distance(origin, enemy) <= radius + enemy.radius && this.inSweep(origin, enemy, angle, halfAngle)) {
+   if (enemy.hp > 0 && distance(origin, enemy) <= radius + enemy.radius && this.inSweep(origin, enemy, angle, halfAngle)) {
     if (style === 'slash' && enemy.hp > 0) this.onFeedback?.({ kind: 'strike', style: 'sword', at: enemy, angle });
+    const from = style === 'bash' ? { x: enemy.x, y: enemy.y } : undefined;
     this.damageEnemy(enemy, damage);
-    if (knockback && enemy.hp > 0 && !isBoss(enemy.kind) && this.state.timeStopRemaining <= 0) {
+    if (knockback && (enemy.hp > 0 || from) && !isBoss(enemy.kind) && this.state.timeStopRemaining <= 0) {
      const away = unit(origin, enemy);
      const travel = away.x || away.y ? away : { x: Math.cos(angle), y: Math.sin(angle) };
      const end = { x: clamp(enemy.x + travel.x * knockback, -18, W.width + 18), y: clamp(enemy.y + travel.y * knockback, -18, W.height + 35) };
-     if (style === 'bash') this.effect('bashImpact', enemy, color, 16, .42, 0, undefined, end);
+     if (from) {
+      this.onFeedback?.({ kind: 'shove', enemy, from, to: end });
+      if (enemy.hp <= 0) continue;
+      this.effect('bashImpact', from, color, 16, .42, 0, undefined, end);
+     }
      enemy.x = end.x; enemy.y = end.y;
     }
    }
@@ -690,6 +719,18 @@ export class GameSimulation {
    if (this.state.player.hp <= 0) break;
    if (frozen && h.owner === 'enemy') continue;
    h.delay -= dt; h.life -= dt;
+   if (h.kind === 'vines') {
+    if (h.delay > 0 || h.life <= 0) continue;
+    if (!h.fired) this.onSound?.('briarImpact');
+    h.fired = true;
+    const p = this.state.player;
+    const dx = Math.abs(p.x - h.x), dy = Math.abs(p.y - h.y);
+    if (!h.vineHit && p.invincible <= 0 && (h.horizontal ? dy : dx) < FLOWER_VINES.halfWidth && (h.horizontal ? dx : dy) < FLOWER_VINES.halfHeight) {
+     h.vineHit = true;
+     this.damagePlayer(h.damage, 'ground', h);
+    }
+    continue;
+   }
    if (h.delay <= 0 && !h.fired) {
     h.fired = true;
     if (h.impactSound) this.onSound?.(h.impactSound);
@@ -810,6 +851,17 @@ export class GameSimulation {
  private nextChoice() {
   const s = this.state; if (this.pendingChoices <= 0) { s.choices = []; s.status = 'running'; return; }
   s.choices = rollUpgrades(s, this.random); s.status = 'upgrade';
+ }
+ get canReroll() {
+  const s = this.state;
+  return s.status === 'upgrade' && s.rerolls > 0 && availableUpgrades(s).some(option => !s.choices.some(old => old.id === option.id));
+ }
+ rerollChoices(): boolean {
+  if (!this.canReroll) return false;
+  const s = this.state;
+  s.choices = rollUpgrades(s, this.random, s.choices);
+  s.rerolls--;
+  return true;
  }
  chooseUpgrade(id: string): boolean {
   const s = this.state; if (s.status !== 'upgrade' || !s.choices.some(c => c.id === id)) return false;

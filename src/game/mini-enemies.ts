@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { BOSS_PATTERN, WORLD as W } from './config';
+import { BOSS_PATTERN, FLOWER_VINES, WORLD as W } from './config';
 import { bossChargeTiming } from './encounters';
 import { clamp } from './math';
 import type { Enemy, EnemyKind, Hazard, Vec } from './types';
@@ -102,6 +102,19 @@ function renderRing(g: Graphics, e: Enemy) {
 }
 
 export function renderMiniBossHazard(g: Graphics, h: Hazard, progress: number) {
+ if (h.kind === 'vines') {
+  const { halfWidth, halfHeight } = FLOWER_VINES;
+  const w = h.horizontal ? halfHeight : halfWidth, height = h.horizontal ? halfWidth : halfHeight;
+  g.fillStyle(h.fired ? 0x376540 : 0x96cd79, h.fired ? .56 : .19 + .16 * progress).fillRect(h.x - w, h.y - height, 2 * w, 2 * height);
+  g.lineStyle(2, 0x36533f, .85).strokeRect(h.x - w, h.y - height, 2 * w, 2 * height);
+  for (let offset = -60; offset <= 60; offset += 20) {
+   const x = h.x + (h.horizontal ? offset : 0), y = h.y + (h.horizontal ? 0 : offset);
+   const size = h.fired ? 10 : 4 + progress * 3;
+   g.fillStyle(0x376540).fillTriangle(x - size, y + 4, x, y - size, x + size, y + 4);
+   g.fillStyle(0xffafd2).fillCircle(x, y + 1, h.fired ? 4 : 2);
+  }
+  return true;
+ }
  const kind = h.impactSound === 'briarImpact' ? 'briar' : h.impactSound === 'wardenSlam' ? 'warden'
   : h.impactSound === 'grormSlam' ? 'grorm' : h.impactSound === 'shamanImpact' ? 'shaman' : undefined;
  if (!kind) return false;

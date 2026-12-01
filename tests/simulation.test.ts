@@ -70,7 +70,7 @@ describe('combat and run lifecycle', () => {
   tick(sim, 121); expect(sim.state.enemies.some(e => e.kind === 'boss')).toBe(true); const scroll = sim.state.scroll; tick(sim, 20); expect(sim.state.scroll).toBeGreaterThan(scroll); expect(sim.state.enemies.length).toBeLessThanOrEqual(100); expect(sim.state.projectiles.length).toBeLessThanOrEqual(180); expect(sim.state.effects.length).toBeLessThanOrEqual(60);
  });
  it('applies permanent stats to all heroes and damage invulnerability', () => {
-  const save = parseSave(null); save.upgrades = { attack: 2, hp: 2, speed: 2, gold: 2, timeStop: 0 };
+  const save = parseSave(null); save.upgrades = { attack: 2, hp: 2, speed: 2, gold: 2, timeStop: 0, reroll: 0 };
   const sim = new GameSimulation('warrior', save); expect(sim.state.player.maxHp).toBe(Math.round(HEROES.warrior.hp * 1.12)); const hp = sim.state.player.hp; sim.damagePlayer(10); sim.damagePlayer(10); expect(sim.state.player.hp).toBe(hp - 10);
  });
  it('ends on zero HP and retry creates clean state', () => {

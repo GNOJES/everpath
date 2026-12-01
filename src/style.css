@@ -223,6 +223,8 @@ html,body{overscroll-behavior-y:none}
 .upgrade-heading{display:flex;width:100%;align-items:center;justify-content:space-between;gap:6px}
 .overlay .upgrade-heading h2{margin:0;font-size:clamp(18px,5.8cqw,27px);line-height:1.15;color:#203057}
 .upgrade-heading>span{color:#264f9d;background:#e4eeff;border:1px solid #aebfdf;border-radius:5px;padding:2px 6px;font-size:12px;font-weight:800}
+.reroll-button{margin-left:auto;padding:5px 8px;min-height:34px;border:1px solid #628b73;border-radius:5px;background:#e7f2e5;color:#28543e;font-size:12px;font-weight:750;cursor:pointer}
+.reroll-button:disabled{opacity:.55}
 .upgrade-choices{gap:6px}
 .upgrade-card{display:grid;grid-template-columns:30px minmax(0,1fr);align-items:start;width:100%;min-height:0;gap:7px;padding:7px 8px;border:1px solid #9baed0;border-radius:8px;background:#f5f8ff;color:#203057;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 .upgrade-card:hover{background:#eaf1ff;border-color:#6884b8}
@@ -522,3 +524,11 @@ html,body{overscroll-behavior-y:none}
  font:700 clamp(11px,3.6cqw,14px)/1.25 system-ui; color:var(--ink); background:#fafffa; cursor:pointer;
 }
 .bgm-picker button[aria-pressed="true"] { background:#14624c; color:#fff; border-color:#14624c; }
+
+@media (max-height:650px) and (orientation:portrait) {
+ .menu-panel.shop-panel{gap:3px;padding-block:5px}
+ .shop-panel .shop-list{gap:2px}
+ .shop-panel .shop-item{padding-block:1px}
+ .shop-panel .gold-wallet{padding-block:3px}
+ .shop-panel .menu-bottom{padding-top:0;gap:2px}
+}

@@ -1,9 +1,9 @@
-import { DEFAULT_SFX_VOLUME, BALANCE, HEROES, PERMANENT, TIME_STOP, permanentLimit } from './config';
+import { DEFAULT_SFX_VOLUME, BALANCE, HEROES, PERMANENT, REROLL_PRICES, TIME_STOP, permanentLimit } from './config';
 import { clamp } from './math';
 import type { SaveData, PermanentId, RunResult } from './types';
 export const SAVE_KEY = 'everpath.save.v1';
 const permanentKeys = Object.keys(PERMANENT) as PermanentId[];
-const emptyUpgrades = (): SaveData['upgrades'] => ({ attack: 0, hp: 0, speed: 0, gold: 0, timeStop: 0 });
+const emptyUpgrades = (): SaveData['upgrades'] => ({ attack: 0, hp: 0, speed: 0, gold: 0, timeStop: 0, reroll: 0 });
 type UpgradePayments = NonNullable<SaveData['upgradePayments']>;
 type StorageLike = Pick<Storage, 'getItem' | 'setItem'>;
 const number = (value: unknown, max = 1e9, decimal = false) => typeof value === 'number' && Number.isFinite(value) ? (decimal ? clamp(value, 0, max) : Math.floor(clamp(value, 0, max))) : 0;
@@ -29,11 +29,12 @@ export function parseSave(raw: string | null): SaveData {
   defaults.gold = number(data.gold); defaults.bestTime = number(data.bestTime, 1e8, true); defaults.bestKills = number(data.bestKills); defaults.totalRuns = number(data.totalRuns);
   for (const key of permanentKeys) {
    if (data.progressionEconomy === 2) defaults.upgrades[key] = number(data.upgrades?.[key], permanentLimit(key));
-   else if (key !== 'timeStop') defaults.upgrades[key] = number(data.upgrades?.[key], 10) * 2;
+   else if (key !== 'timeStop' && key !== 'reroll') defaults.upgrades[key] = number(data.upgrades?.[key], 10) * 2;
   }
-  defaults.invested = typeof data.invested === 'number' ? number(data.invested) : Object.entries(defaults.upgrades).reduce((sum, [key, level]) => sum + Array.from({ length: key === 'timeStop' ? 0 : data.progressionEconomy === 2 ? level : level / 2 }, (_, i) => Math.floor(12 * 1.65 ** i)).reduce((a, b) => a + b, 0), 0);
+  defaults.invested = typeof data.invested === 'number' ? number(data.invested) : Object.entries(defaults.upgrades).reduce((sum, [key, level]) => sum + Array.from({ length: (key === 'timeStop' || key === 'reroll') ? 0 : data.progressionEconomy === 2 ? level : level / 2 }, (_, i) => Math.floor(12 * 1.65 ** i)).reduce((a, b) => a + b, 0), 0);
   const payments = data.upgradePayments && {
    ...data.upgradePayments,
+   reroll: data.upgradePayments.reroll ?? (defaults.upgrades.reroll === 0 ? [] : undefined),
    timeStop: data.upgradePayments.timeStop ?? (defaults.upgrades.timeStop === 0 ? [] : undefined),
   };
   if (data.progressionEconomy === 2 && payments && permanentKeys.every(key =>
@@ -53,11 +54,11 @@ export function parseSave(raw: string | null): SaveData {
 }
 const unroundedUpgradeCost = (level: number) => Math.floor(BALANCE.baseCost + 12 * level + 3 * level * level);
 export const upgradeCost = (level: number, key?: PermanentId) =>
- key === 'timeStop' ? TIME_STOP.prices[level] ?? 0 : Math.round(unroundedUpgradeCost(level) / 10) * 10;
+ key === 'reroll' ? REROLL_PRICES[level] ?? 0 : key === 'timeStop' ? TIME_STOP.prices[level] ?? 0 : Math.round(unroundedUpgradeCost(level) / 10) * 10;
 function assignLegacyPayments(data: SaveData): UpgradePayments {
  // Older saves retain a total investment, but lack prices per rank. Allocate
  // that exact total using the original, unrounded rank prices.
- const weights = permanentKeys.map(key => Array.from({ length: data.upgrades[key] }, (_, level) => key === 'timeStop' ? upgradeCost(level, key) : unroundedUpgradeCost(level)));
+ const weights = permanentKeys.map(key => Array.from({ length: data.upgrades[key] }, (_, level) => (key === 'timeStop' || key === 'reroll') ? upgradeCost(level, key) : unroundedUpgradeCost(level)));
  const basis = weights.flat().reduce((sum, price) => sum + price, 0);
  let running = 0, assigned = 0;
  return Object.fromEntries(permanentKeys.map((key, index) => [key, weights[index].map(price => {

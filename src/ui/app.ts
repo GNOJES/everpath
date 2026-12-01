@@ -19,7 +19,7 @@ type Screen = 'title' | 'select' | 'run' | 'result' | 'shop' | 'settings' | 'dia
 const battleMusicOptions = [[1, '미니 월드'], [2, '후렴 편곡'], [3, '예전 원곡']] as const;
 const bossHints: Record<number, string> = {
  120: '바닥 화살표가 가리키는 돌진 경로에서 옆으로 벗어나세요.',
- 240: '첫 돌진을 피한 뒤 두 번째 정령의 예고도 확인하세요.',
+ 240: '덩굴이 없는 쪽으로 돌진 경로를 벗어나세요.',
  360: '돌진 경로와 발밑 포격 예고를 함께 살피세요.',
  480: '돌진 경로와 발밑 포격 예고를 함께 살피세요.',
 };
@@ -107,6 +107,7 @@ export class App {
     option.setAttribute('aria-pressed', String(option.dataset.speed === String(speed)));
    }
   }
+  else if (action === 'reroll' && this.sim?.rerollChoices()) this.render();
   else if (action === 'upgrade') { if (this.sim?.chooseUpgrade(button.dataset.id!)) { this.scene.controls.reset(); this.previousStatus = ''; this.render(); } }
   else if (action === 'history') { this.historyReturn = this.screen; this.historyPage = 0; this.screen = 'history'; this.render(); }
   else if (action === 'history-page') { this.historyPage += Number(button.dataset.direction); this.render(); }
@@ -287,8 +288,8 @@ export class App {
      <div class="shop-item-copy">
       <h3>${icon(item.icon)}<span>${item.description}</span></h3>
       <div class="shop-values">
-       <span class="shop-rank">${id === 'timeStop' ? '충전' : '단계'} <strong>${level}</strong><span>/${max}${id === 'timeStop' ? '회' : ''}</span></span>
-       <strong class="shop-bonus">${id === 'timeStop' ? '2초 정지' : `+${bonus}%`}</strong>
+       <span class="shop-rank">${item.step === 0 ? '충전' : '단계'} <strong>${level}</strong><span>/${max}${item.step === 0 ? '회' : ''}</span></span>
+       <strong class="shop-bonus">${id === 'timeStop' ? '2초 정지' : id === 'reroll' ? '원정마다 충전' : `+${bonus}%`}</strong>
       </div>
       <div class="shop-meter" role="meter" aria-label="${item.description} 강화" aria-valuemin="0" aria-valuemax="${max}" aria-valuenow="${level}"><i style="width:${level / max * 100}%"></i></div>
      </div>
@@ -473,7 +474,7 @@ export class App {
  private renderUpgradeChoices(sim: GameSimulation) {
   const s = sim.state;
   this.overlay.innerHTML = `<section class="upgrade-panel" aria-labelledby="upgrade-title">
-   <header class="upgrade-heading"><div>${portrait(s.hero)}<h2 id="upgrade-title">강화 선택</h2></div><span>Lv. ${s.level}</span></header>
+   <header class="upgrade-heading"><div>${portrait(s.hero)}<h2 id="upgrade-title">강화 선택</h2></div>${this.store.data.upgrades.reroll > 0 ? `<button type="button" class="reroll-button" data-action="reroll" ${sim.canReroll ? '' : 'disabled'}>다시 뽑기 · ${s.rerolls}회</button>` : ''}<span>Lv. ${s.level}</span></header>
    <div class="upgrade-choices">${s.choices.map(choice => {
     const numbers = upgradeNumbers(sim, choice);
     const kind = choice.id === 'evolve' ? 'evolve' : choice.max === 0 ? 'reward' : choice.level === 0 ? 'learn' : 'improve';
