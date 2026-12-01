@@ -178,6 +178,9 @@ test('each combat cue renders a different audible waveform', async ({ page }) =>
  expect(values.map(value => value.cue)).toEqual(expect.arrayContaining([
   'mini-weapon-swing', 'mini-weapon-sword', 'mini-weapon-parry',
   'mini-whirl', 'mini-blade', 'mini-shield', 'mini-shieldBlock', 'mini-bash', 'mini-lunge', 'mini-quake', 'mini-sunder',
+  'mini-multishot', 'mini-pierce', 'mini-rain', 'mini-rainImpact', 'mini-snare', 'mini-snareImpact',
+  'mini-ricochet', 'mini-blastArrow', 'mini-blastImpact', 'mini-deadeye',
+  'mini-chain', 'mini-fire', 'mini-frost', 'mini-meteor', 'mini-meteorImpact', 'mini-gravity', 'mini-prism', 'mini-runeCross',
  ]));
  for (const {cue,peak} of values) {
   expect(peak, cue).toBeGreaterThan(.005);

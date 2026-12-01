@@ -14,7 +14,7 @@ export type SkillShot = 'blade' | 'volley' | 'pierce' | 'snare' | 'blast';
 export type SkillId = 'whirl' | 'blade' | 'shield' | 'bash' | 'lunge' | 'quake' | 'sunder'
  | 'multishot' | 'pierce' | 'rain' | 'snare' | 'ricochet' | 'blastArrow' | 'deadeye'
  | 'chain' | 'fire' | 'frost' | 'meteor' | 'gravity' | 'prism' | 'runeCross';
-export type CombatSound = Exclude<SkillId, 'frost'> | 'shieldBlock' | 'rainImpact' | 'blastImpact' | 'meteorImpact' | 'timeStop' | 'chestPickup'
+export type CombatSound = SkillId | 'shieldBlock' | 'rainImpact' | 'snareImpact' | 'blastImpact' | 'meteorImpact' | 'timeStop' | 'chestPickup'
  | 'coinPickup' | 'healPickup' | 'evolve' | 'shamanCast' | 'shamanImpact'
  | 'grormWarn' | 'grormVolley' | 'grormDash' | 'grormSlam' | 'grormDefeat'
  | 'briarWarn' | 'briarImpact' | 'wardenRoots' | 'wardenAim' | 'wardenFan' | 'wardenRing' | 'wardenSlam' | 'defeat' | 'victory';

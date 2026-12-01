@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { METEOR_SHOWER, WORLD } from './config';
-import type { Effect, Projectile } from './types';
+import type { Effect, GroundField, Hazard, Projectile } from './types';
 
 // A tapered edge travels through the same sector that the simulation hit.
 export function renderSwordCut(g: Phaser.GameObjects.Graphics, effect: Effect, opacity: number) {
@@ -48,27 +48,87 @@ export function renderSkillShot(g: Phaser.GameObjects.Graphics, shot: Projectile
    }
    break;
   case 'volley':
-   for (let i = 1; i <= 4; i++) {
-    const distance = i * 8;
-    g.fillStyle(i % 2 ? 0x9c3c30 : 0xffdc78, 1 - i * .14).fillRect(x - dx * distance - 2, y - dy * distance - 2, 4, 4);
+   g.lineStyle(2.2, 0xffdda1, .94).lineBetween(x - dx * 23, y - dy * 23, x + dx * 8, y + dy * 8);
+   for (const side of [-1, 1]) {
+    const tx = x - dx * 25 - dy * side * 5, ty = y - dy * 25 + dx * side * 5;
+    g.lineStyle(2, 0xea8640, .85).lineBetween(tx - dx * 9, ty - dy * 9, tx + dx * 4, ty + dy * 4);
    }
    break;
   case 'pierce':
-   g.lineStyle(6, 0xab551e, .7).lineBetween(x - dx * 52, y - dy * 52, x + dx * 8, y + dy * 8);
-   g.lineStyle(2, 0xfff3ab, 1).lineBetween(x - dx * 43, y - dy * 43, x + dx * 8, y + dy * 8);
+   g.fillStyle(0xae652d, .88).fillTriangle(x - dx * 57, y - dy * 57, x - dy * 5, y + dx * 5, x + dy * 5, y - dx * 5);
+   g.fillStyle(0xfff0b3, .98).fillTriangle(x + dx * 13, y + dy * 13, x - dy * 6, y + dx * 6, x + dy * 6, y - dx * 6);
+   g.lineStyle(1.8, 0xfff8d1, .92).lineBetween(x - dx * 44, y - dy * 44, x, y);
    break;
   case 'snare':
    g.lineStyle(4, 0x156962, .88).lineBetween(x - dx * 21, y - dy * 21, x, y);
-   g.fillStyle(0xb2ffdc, 1).fillCircle(x, y, 4);
+   for (const side of [-1, 1]) {
+    g.lineStyle(2, 0xb8e59b, .95).strokePoints([
+     new Phaser.Math.Vector2(x - dx * 17, y - dy * 17),
+     new Phaser.Math.Vector2(x - dx * 9 + dy * side * 5, y - dy * 9 - dx * side * 5),
+     new Phaser.Math.Vector2(x + dx * 6, y + dy * 6),
+    ]);
+   }
+   g.fillStyle(0xffefae, 1).fillCircle(x, y, 3);
    break;
   case 'blast':
    g.fillStyle(0x8c312e, .8).fillCircle(x, y, 9);
    g.fillStyle(0xff962e, .95).fillCircle(x, y, 6);
    g.fillStyle(0xffedae, 1).fillCircle(x, y, 3);
-   for (let i = 1; i < 4; i++) {
-    g.fillStyle(0xa84423, .6 - i * .11).fillCircle(x - dx * i * 8, y - dy * i * 8, 5 + i * 2);
-   }
+   g.fillStyle(0xd65b37, .72).fillTriangle(x - dx * 30, y - dy * 30, x - dy * 6, y + dx * 6, x + dy * 6, y - dx * 6);
+   g.fillStyle(0xffc26d, .89).fillTriangle(x - dx * 19, y - dy * 19, x - dy * 3, y + dx * 3, x + dy * 3, y - dx * 3);
    break;
+ }
+}
+
+export function renderArrowRain(ground: Phaser.GameObjects.Graphics, air: Phaser.GameObjects.Graphics, h: Hazard, progress: number) {
+ const { x, y, radius } = h;
+ const fade = h.fired ? Math.min(1, h.life / .45) : 1;
+ ground.fillStyle(0x527b41, fade * .12).fillCircle(x, y, radius);
+ ground.lineStyle(1.5, 0x4c6133, fade * .73).strokeCircle(x, y, radius);
+ const drop = Math.max(0, (progress - .34) / .66);
+ for (let i = 0; i < 10; i++) {
+  const a = i * 2.399, r = Math.sqrt((i + .5) / 10) * radius * .9;
+  const px = x + Math.cos(a) * r, py = y + Math.sin(a) * r;
+  ground.fillStyle(0xffdfa4, fade * .81).fillEllipse(px, py, 5, 2.5);
+  if (!drop) continue;
+  const lift = h.fired ? 0 : (1 - drop) * (63 + (i % 3) * 23);
+  air.lineStyle(3.5, 0x56543c, fade).lineBetween(px - lift * .25 - 4, py - lift - 17, px - lift * .25, py - lift);
+  air.lineStyle(1.5, 0xfff3bd, fade).lineBetween(px - lift * .25 - 3, py - lift - 15, px - lift * .25, py - lift);
+ }
+}
+
+export function renderArcherField(g: Phaser.GameObjects.Graphics, field: GroundField, scroll: number, clock: number) {
+ const { x, radius } = field;
+ const y = field.groundY + scroll, fade = Math.min(1, field.remaining * 3);
+ const burn = field.kind === 'burn';
+ g.fillStyle(burn ? 0xf59c50 : 0x629b55, .09 * fade).fillCircle(x, y, radius);
+ for (let i = 0; i < 8; i++) {
+  const a = i * Math.PI / 4;
+  g.lineStyle(1.6, burn ? 0xffba67 : 0x2a7060, .61 * fade).beginPath()
+   .arc(x, y, radius - 1, a, a + .52).strokePath();
+  const dx = Math.cos(a), dy = Math.sin(a);
+  if (burn) {
+   const reach = radius * (.29 + (i % 3) * .25);
+   const height = 4 + (Math.sin(clock * 7 + i * 1.88) + 1) * 3;
+   const px = x + dx * reach, py = y + dy * reach;
+   g.fillStyle(0xba572d, fade * .64).fillTriangle(px - 3, py + 1, px + 3, py + 1, px + 1, py - height);
+   g.fillStyle(0xffcc72, fade).fillRect(px - 1, py - height * .52, 2, height * .48);
+  } else {
+   const px = x + dx * (radius - 7), py = y + dy * (radius - 7);
+   g.lineStyle(2, 0x8aa55b, fade * .73).lineBetween(px + dy * 4, py - dx * 4, px - dx * 5, py - dy * 5)
+    .lineBetween(px - dx * 5, py - dy * 5, px - dy * 4, py + dx * 4);
+  }
+ }
+}
+
+export function renderFrostAura(g: Phaser.GameObjects.Graphics, x: number, y: number, radius: number, clock: number) {
+ g.fillStyle(0xa8ebfb, .07).fillCircle(x, y, radius);
+ for (let i = 0; i < 8; i++) {
+  const a = i * Math.PI / 4 + clock * .23;
+  g.lineStyle(2, 0x3ba5be, .44).beginPath().arc(x, y, radius, a, a + .52).strokePath();
+  const px = x + Math.cos(a) * radius, py = y + Math.sin(a) * radius;
+  g.fillStyle(0xecffff, .83).fillTriangle(px, py - 5, px + 3, py, px, py + 5)
+   .fillTriangle(px, py - 5, px - 3, py, px, py + 5);
  }
 }
 
@@ -112,9 +172,9 @@ export function renderMeteorShower(g: Phaser.GameObjects.Graphics, elapsed: numb
     const height = (1 - drop) * (140 + 18 * (index % 5));
     const bx = x - height * .48, by = y - height;
     g.lineStyle(1.5, 0xe4a967, drop * .58).strokeEllipse(x, y, 20, 10);
-    g.lineStyle(8, 0xac4d2f, .78).lineBetween(bx - 21, by - 44, bx, by);
-    g.lineStyle(4, 0xffa247, .94).lineBetween(bx - 15, by - 30, bx, by);
-    g.fillStyle(0xffedab, 1).fillCircle(bx, by, 4);
+    g.fillStyle(0xba4d48, .81).fillTriangle(bx - 24, by - 54, bx - 6, by + 3, bx + 6, by - 3);
+    g.fillStyle(0xffaf60, .95).fillTriangle(bx - 17, by - 37, bx - 3, by + 2, bx + 4, by - 2);
+    g.fillStyle(0xfff0c8, .98).fillCircle(bx, by, 4);
    }
   }
  }
@@ -187,9 +247,14 @@ export function renderSkillEffect(g: Phaser.GameObjects.Graphics, effect: Effect
    g.lineStyle(kind === 'deadeye' ? 2 : 3, 0xfff5d5, alpha).lineBetween(x, y, x2, y2);
    const marker = radius * (.65 + progress * .72);
    g.lineStyle(2, color, alpha).strokeCircle(x2, y2, kind === 'lance' ? marker * .45 : marker);
-   if (kind === 'deadeye') {
+   if (kind === 'prism') {
+    g.lineStyle(1.5, 0xfbdeff, alpha).lineBetween(x - ox * .56, y - oy * .56, x2, y2);
+    g.fillStyle(0xc2fffa, alpha).fillTriangle(x2 - marker, y2, x2, y2 - marker, x2 + marker, y2);
+    g.fillStyle(0x856ee1, alpha * .9).fillTriangle(x2 - marker, y2, x2, y2 + marker, x2 + marker, y2);
+   } else if (kind === 'deadeye') {
     g.lineBetween(x2 - marker - 6, y2, x2 - marker + 4, y2).lineBetween(x2 + marker - 4, y2, x2 + marker + 6, y2)
      .lineBetween(x2, y2 - marker - 6, x2, y2 - marker + 4).lineBetween(x2, y2 + marker - 4, x2, y2 + marker + 6);
+    g.fillStyle(0xffd68d, alpha).fillTriangle(x2 - ox, y2 - oy, x2 + ox, y2 + oy, x2 + dx / length * 14, y2 + dy / length * 14);
    }
    break;
   }
@@ -209,6 +274,38 @@ export function renderSkillEffect(g: Phaser.GameObjects.Graphics, effect: Effect
    g.lineStyle(1.2, 0xefffff, alpha).strokePoints(points);
    g.lineStyle(1.5, color, opacity).lineBetween(midpoint.x, midpoint.y, midpoint.x + dx * .19 + ox * 12, midpoint.y + dy * .19 + oy * 12);
    g.lineStyle(1.5, 0xb5faff, opacity).strokeCircle(x2, y2, 3 + progress * 12);
+   g.fillStyle(0xd7fffd, opacity).fillTriangle(x2 - 5, y2, x2, y2 - 5, x2 + 5, y2)
+    .fillTriangle(x2 - 5, y2, x2, y2 + 5, x2 + 5, y2);
+   break;
+  }
+  case 'lightning': {
+   const points = [new Phaser.Math.Vector2(x, y)];
+   for (let i = 1; i < 7; i++) {
+    const t = i / 7;
+    points.push(new Phaser.Math.Vector2(x + (x2 - x) * t + Math.sin(i * 3.4) * 14, y + (y2 - y) * t));
+   }
+   points.push(new Phaser.Math.Vector2(x2, y2));
+   g.lineStyle(7, 0x5462c6, opacity * .67).strokePoints(points);
+   g.lineStyle(2.7, 0xeaf9ff, alpha).strokePoints(points);
+   g.lineStyle(1.8, 0x91d9ff, alpha).strokePoints([points[3],
+    new Phaser.Math.Vector2(points[3].x - 17, points[3].y + 15),
+    new Phaser.Math.Vector2(x2 - 25, y2 - 12)]);
+   g.lineStyle(2, 0xdfebff, opacity).strokeEllipse(x2, y2 + 2, 13 + progress * 38, 8 + progress * 14);
+   break;
+  }
+  case 'fire': {
+   g.fillStyle(0xc54937, opacity * .2).fillCircle(x, y, radius);
+   g.lineStyle(2, 0xe86c4a, alpha * .8).strokeCircle(x, y, radius * (.73 + .27 * progress));
+   for (let i = 0; i < 6; i++) {
+    const angle = i * Math.PI / 3, reach = radius * (.38 + progress * .52);
+    const px = x + Math.cos(angle) * reach, py = y + Math.sin(angle) * reach;
+    g.fillStyle(0xdc6333, alpha).fillTriangle(px - 4, py + 3, px + 4, py + 3, px + 3, py - 12 - 8 * progress);
+    g.fillStyle(0xffd288, opacity).fillRect(px - 1, py - 4 - progress * 6, 3, 7);
+   }
+   g.lineStyle(1.7, 0xffe1a6, opacity).strokePoints([
+    new Phaser.Math.Vector2(x, y - 12), new Phaser.Math.Vector2(x + 10, y + 5),
+    new Phaser.Math.Vector2(x, y + 11), new Phaser.Math.Vector2(x - 10, y + 5),
+   ], true);
    break;
   }
   case 'quake':
@@ -260,18 +357,24 @@ export function renderSkillEffect(g: Phaser.GameObjects.Graphics, effect: Effect
   }
   case 'gravity': {
    const r = radius * (1 - progress * .72);
-   g.fillStyle(color, alpha * .13).fillCircle(x, y, r);
+   g.fillStyle(0x4f367d, opacity * .12).fillCircle(x, y, radius);
+   g.lineStyle(1.5, color, opacity * .5).strokeCircle(x, y, radius);
    for (let i = 0; i < 6; i++) {
     const a = i * Math.PI / 3 + progress * 2;
-    g.lineStyle(4, color, alpha * .8).beginPath().arc(x, y, r * (.78 + i % 2 * .18), a, a + Math.PI / 4).strokePath();
+    g.lineStyle(5, 0x63489d, alpha * .79).beginPath().arc(x, y, r * (.78 + i % 2 * .18), a, a + Math.PI / 4).strokePath();
+    g.lineStyle(1.6, 0xd7baee, alpha).beginPath().arc(x, y, r * (.78 + i % 2 * .18), a + .1, a + Math.PI / 4).strokePath();
+    g.fillStyle(0xe1c4ff, opacity).fillRect(x + Math.cos(a) * r * .66 - 2, y + Math.sin(a) * r * .66 - 2, 4, 4);
    }
-   g.fillStyle(0x35224d, alpha).fillCircle(x, y, 6 + r * .14);
+   g.fillStyle(0x35224d, alpha).fillCircle(x, y, 6 + r * .12);
+   g.lineStyle(2, 0xdac5ff, opacity).strokeEllipse(x, y, 17 + r * .28, 10 + r * .17);
    break;
   }
   case 'runeCross': {
    const width = (halfAngle ?? 14) * 2;
    const reach = radius * (.76 + progress * .24);
-   g.fillStyle(color, alpha * .39).fillRect(x - reach, y - width / 2, reach * 2, width).fillRect(x - width / 2, y - reach, width, reach * 2);
+   g.fillStyle(0x764091, alpha * .47).fillRect(x - reach, y - width / 2, reach * 2, width).fillRect(x - width / 2, y - reach, width, reach * 2);
+   g.lineStyle(1.8, 0xe3aaff, alpha * .92).strokeRect(x - reach, y - width / 2, reach * 2, width)
+    .strokeRect(x - width / 2, y - reach, width, reach * 2);
    g.lineStyle(3, 0xffe9ff, alpha).lineBetween(x - reach, y, x + reach, y).lineBetween(x, y - reach, x, y + reach);
    g.lineStyle(2, 0xf5b4ff, opacity * .86).strokeCircle(x, y, width * (.46 + progress * .28));
    g.lineStyle(2, color, alpha).strokePoints([new Phaser.Math.Vector2(x, y - width), new Phaser.Math.Vector2(x + width, y), new Phaser.Math.Vector2(x, y + width), new Phaser.Math.Vector2(x - width, y)], true);

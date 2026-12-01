@@ -13,7 +13,7 @@ import { GameSimulation } from './simulation';
 import { GameAudio } from './audio';
 import { OpeningFeedback } from './opening-feedback';
 import { clamp } from './math';
-import { renderMeteorShower, renderShield, renderSkillEffect, renderSkillShot, renderSwordCut } from './skill-effects';
+import { renderArcherField, renderArrowRain, renderFrostAura, renderMeteorShower, renderShield, renderSkillEffect, renderSkillShot, renderSwordCut } from './skill-effects';
 import type { InputObservation } from '../diagnostics/types';
 import type { Enemy, RunState } from './types';
 import briarDragonAtlas from './assets/preview-packs/mini/briar-dragon.png?no-inline';
@@ -194,8 +194,7 @@ export class ForestScene extends Phaser.Scene {
    if (p.shield) renderShield(this.fx, p.x, p.y - 12, SKILLS.shield.radius, .9);
    if (s.skills.frost) {
     const radius = FROST_AURA.radius[s.skills.frost - 1];
-    this.groundFx.fillStyle(0x78ddef, .04).fillCircle(p.x, p.y, radius);
-    this.groundFx.lineStyle(1.5, 0xb7f4f5, .38).strokeCircle(p.x, p.y, radius);
+    renderFrostAura(this.groundFx, p.x, p.y, radius, this.clock);
    }
   }
   else { this.actors.trim(0); this.shots.trim(0); for (const label of this.labels) label.setVisible(false); }
@@ -358,31 +357,14 @@ export class ForestScene extends Phaser.Scene {
  }
  private renderHazards(s: RunState) {
   const ally = this.groundFx, foe = this.hazardFx;
-  for (const field of s.groundFields) {
-   const { x, radius } = field, y = field.groundY + s.scroll;
-   const fade = Math.min(1, field.remaining * 3), burn = field.kind === 'burn';
-   const rim = burn ? 0xffd17a : 0xb8f29c;
-   ally.fillStyle(burn ? 0xffa947 : 0x7ad678, (burn ? .09 : .08) * fade).fillCircle(x, y, radius);
-   ally.lineStyle(1.5, rim, .36 * fade);
-   this.strokeDashedCircle(ally, x, y, radius - 1);
-   if (burn) {
-    for (let i = 0; i < 7; i++) {
-     const angle = i * 2.399, reach = radius * (.22 + (i % 4) * .17);
-     const lift = 1 + 3 * (.5 + .5 * Math.sin(this.clock * 9 + i));
-     ally.fillStyle(i % 2 ? rim : 0xff9b4a, .45 * fade)
-      .fillRect(x + Math.cos(angle) * reach - 1, y + Math.sin(angle) * reach - lift, 2, 3);
-    }
-   } else {
-    ally.lineStyle(1.5, rim, .32 * fade);
-    for (let i = 0; i < 4; i++) {
-     const a = i * Math.PI / 2 + Math.PI / 4, dx = Math.cos(a), dy = Math.sin(a);
-     ally.lineBetween(x + dx * (radius - 9), y + dy * (radius - 9), x + dx * (radius - 3), y + dy * (radius - 3));
-    }
-   }
-  }
+  for (const field of s.groundFields) renderArcherField(ally, field, s.scroll, this.clock);
   for (const h of s.hazards) {
    const hostile = h.owner === 'enemy', color = hostile ? 0xd92e61 : 0x4fc3f7;
    const progress = h.fired ? 1 : clamp(1 - h.delay / (h.windup ?? .65), 0, 1);
+   if (!hostile && h.kind === 'rain') {
+    renderArrowRain(ally, this.fx, h, progress);
+    continue;
+   }
    if (this.miniEnemies && hostile && renderMiniBossHazard(foe, h, progress)) continue;
    const target = hostile ? foe : ally;
    if (hostile) {
@@ -540,8 +522,6 @@ export class ForestScene extends Phaser.Scene {
     }
    }
    else if (e.kind === 'ring') { g.strokeCircle(e.x, e.y, e.radius * (.7 + progress * .3)); g.lineStyle(1, e.color, f * .3).strokeCircle(e.x, e.y, e.radius * (.5 + progress * .3)); }
-   else if (e.kind === 'fire') { g.fillStyle(e.color, f * .22).fillCircle(e.x, e.y, e.radius * (.5 + progress * .5)); for (let i = 0; i < 15; i++) { const a = i * 2.4, r = e.radius * progress; g.fillStyle(i % 2 ? e.color : 0xffe1aa, f).fillRect(e.x + Math.cos(a) * r, e.y + Math.sin(a) * r, 4, 6); } }
-   else if (e.kind === 'lightning') { const x2 = e.x2 ?? e.x, y2 = e.y2 ?? e.y; g.lineStyle(5, e.color, f); g.beginPath().moveTo(e.x, e.y); for (let i = 1; i < 7; i++) g.lineTo(e.x + (x2 - e.x) * i / 7 + Math.sin(i * 27) * 10, e.y + (y2 - e.y) * i / 7 + Math.cos(i * 14) * 10); g.lineTo(x2, y2).strokePath(); g.fillStyle(0xf0ecff, f).fillCircle(x2, y2, 12 * f); }
    else { for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; g.fillStyle(e.color, f).fillRect(e.x + Math.cos(a) * e.radius * progress, e.y + Math.sin(a) * e.radius * progress, 3, 3); } }
   }
   this.lastEffect = s.effects.reduce((max, e) => Math.max(max, e.id), this.lastEffect); for (let i = labelIndex; i < this.labels.length; i++) this.labels[i].setVisible(false);

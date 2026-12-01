@@ -630,6 +630,7 @@ export class GameSimulation {
   const field = { x: impact.x, groundY: impact.y - this.state.scroll, radius, remaining: duration };
   if (spec.kind === 'snare') {
    this.state.groundFields.push({ ...field, ...spec });
+   this.onSound?.('snareImpact');
    this.damageEnemy(enemy, damage);
   } else {
    this.state.groundFields.push({ ...field, kind: 'burn', damage: damage * ARCHER_FIELDS.burnDamageScale });
@@ -830,7 +831,8 @@ export class GameSimulation {
   else if (id.startsWith('skill:')) {
    const key = id.slice(6);
    s.skills[key] = (s.skills[key] ?? 0) + 1;
-   if (key !== 'frost') {
+   if (key === 'frost') this.onSound?.('frost');
+   else {
     const remaining = this.skillTimers[key] ?? 0;
     this.skillTimers[key] = key === 'shield' ? Math.min(remaining, SHIELD_RECHARGE[s.skills[key] - 1] / this.haste) : 0;
    }

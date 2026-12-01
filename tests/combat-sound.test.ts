@@ -3,12 +3,25 @@ import { HEROES, SKILLS } from '../src/game/config';
 import { GameSimulation } from '../src/game/simulation';
 import { parseSave } from '../src/game/save';
 import type { CombatSound } from '../src/game/types';
-import { COMBAT_SOUNDS } from '../src/game/combat-sounds';
+import { COMBAT_SOUNDS, MINI_WORLD_CUES } from '../src/game/combat-sounds';
 
 it('has a distinct sound profile for every castable hero skill', () => {
- const profiles = Object.keys(SKILLS).filter(id => id !== 'frost').map(id => COMBAT_SOUNDS[id as CombatSound]);
- expect(profiles.every(Boolean)).toBe(true);
- expect(new Set(profiles.map(profile => JSON.stringify(profile))).size).toBe(profiles.length);
+ for (const cues of [COMBAT_SOUNDS, MINI_WORLD_CUES]) {
+  const profiles = Object.keys(SKILLS).map(id => cues[id as CombatSound]);
+  expect(profiles.every(Boolean)).toBe(true);
+  expect(new Set(profiles.map(profile => JSON.stringify(profile))).size).toBe(profiles.length);
+ }
+});
+
+it('plays frost when learned and does not repeat it while the aura is active', () => {
+ const sim = new GameSimulation('mage', parseSave(null), () => .5);
+ const cues: CombatSound[] = [];
+ sim.onSound = cue => cues.push(cue);
+ sim.gainXp(sim.state.xpNext);
+ sim.state.choices = [{ id: 'skill:frost' } as (typeof sim.state.choices)[number]];
+ expect(sim.chooseUpgrade('skill:frost')).toBe(true);
+ for (let i = 0; i < 20; i++) sim.update(.05);
+ expect(cues).toEqual(['frost']);
 });
 
 for (const {id: hero, skills} of Object.values(HEROES)) {
