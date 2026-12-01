@@ -35,7 +35,7 @@ test('common menus fit one small screen and refund buttons work without a reset'
   await page.getByRole('button', {name:'설정', exact:true}).tap();
   await noScroll();
   await page.getByRole('button', {name:'설정 완료'}).tap();
-  await page.getByRole('button', {name:'영구 강화'}).tap();
+  await page.getByRole('button', {name:'영웅 강화'}).tap();
   const shopPortrait = await page.locator('.shop-hero img').evaluate(async (image: HTMLImageElement) => {
    await image.decode();
    return { src: image.src, height: image.naturalHeight };
@@ -83,7 +83,7 @@ test('buys three watch charges and uses a touch charge that refills next run', a
   await expect(watch).toHaveText('0');
   await expect(watch).toBeDisabled();
   await returnToTitle();
-  await page.getByRole('button', {name:'영구 강화'}).tap();
+  await page.getByRole('button', {name:'영웅 강화'}).tap();
   const buy = page.locator('[data-action="buy"][data-id="timeStop"]');
   for (let i = 0; i < 3; i++) await buy.tap();
   await expect(buy).toBeDisabled();

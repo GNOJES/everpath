@@ -223,19 +223,14 @@ export class App {
   this.updateDiagnostics();
  }
  private renderTitle() {
-  const objective = this.miniPolish
-   ? `<div class="title-objective">${icon('watch')}<span><b>첫 목표</b> 10분에 등장하는 모르바 격파</span></div>`
-   : '<p class="title-footnote">10분 동안 생존하고 모르바를 처치하세요.</p>';
   this.overlay.innerHTML = `<div class="title-screen">
-   <div class="title-logo"><span class="title-version"></span><h1>EVERPATH</h1><div class="title-subtitle">푸른 숲 원정</div></div>
+   <div class="title-logo"><span class="title-version"></span><h1>EVERPATH</h1></div>
    <div class="title-actions">
-    ${this.miniPolish ? objective : ''}
     <button class="button primary embark-button" data-action="embark">${icon('compass')}<span>모험 시작</span>${icon('right')}</button>
     <div class="secondary-actions">
-     <button class="button secondary" data-action="shop">${icon('leaf')} 영구 강화 <span class="mini-coin">${this.store.data.gold.toLocaleString()}</span></button>
+     <button class="button secondary" data-action="shop">${icon('leaf')} 영웅 강화 <span class="mini-coin">${this.store.data.gold.toLocaleString()}</span></button>
      <button class="button secondary settings-button" data-action="settings" aria-label="설정">${icon('settings')}</button>
     </div>
-    ${this.miniPolish ? '' : objective}
    </div>
   </div>`;
   this.overlay.querySelector('.title-version')!.textContent = `ver. ${import.meta.env.VITE_BUILD_VERSION ?? 'dev'}`;
@@ -274,8 +269,8 @@ export class App {
  }
  private renderShop() {
   const { gold, upgrades, invested } = this.store.data;
-  this.overlay.innerHTML = `<div class="menu-panel shop-panel">${this.topbar('영구 강화', 'shop-back')}
-   <div class="gold-wallet"><div class="shop-hero">${portrait(this.hero)}<h2>성장의 제단</h2></div><strong aria-label="보유 골드">${icon('coin')} ${gold.toLocaleString()}</strong></div>
+  this.overlay.innerHTML = `<div class="menu-panel shop-panel">${this.topbar('영웅 강화', 'shop-back')}
+   <div class="gold-wallet"><div class="shop-hero">${portrait(this.hero)}<h2>보유 골드</h2></div><strong aria-label="보유 골드">${icon('coin')} ${gold.toLocaleString()}</strong></div>
    <div class="shop-list">${(Object.keys(PERMANENT) as PermanentId[]).map(id => {
     const item = PERMANENT[id], level = upgrades[id], max = permanentLimit(id), maxed = level >= max, cost = upgradeCost(level, id);
     const refund = this.store.upgradeRefund(id), bonus = Number((level * item.step * 100).toFixed(1));
@@ -294,7 +289,7 @@ export class App {
    }).join('')}</div>
    <p class="shrine-tip">− 환불 · + 구매 · 다음 원정부터 적용</p>
    <div class="menu-bottom">${this.refundConfirm ? `<div class="refund-section"><button class="button secondary" data-action="refund-confirm">전체 초기화 · ${invested.toLocaleString()} 골드 환불</button><button class="text-button" data-action="refund-cancel">취소 · 유지하기</button></div>` :
-    `<button class="text-button" data-action="refund-preview" ${invested === 0 ? 'disabled' : ''}>영구 강화 초기화 · 전액 환불</button>`}
+    `<button class="text-button" data-action="refund-preview" ${invested === 0 ? 'disabled' : ''}>영웅 강화 초기화 · 전액 환불</button>`}
     <button class="button primary" data-action="shop-back">${icon('back')} 원정 준비로 돌아가기</button>
    </div></div>`;
  }
@@ -525,7 +520,7 @@ export class App {
    <div class="result-grid"><div><strong>${r.level}</strong><span>도달 레벨</span></div><div><strong>${r.kills}</strong><span>처치한 적</span></div><div><strong>${r.bosses}</strong><span>처치한 보스</span></div></div>
    ${this.combatSummary(r)}<div class="result-reward"><span>${this.miniPolish ? '획득 골드' : '이번 원정의 보상'}</span><strong>${icon('coin')} +${r.gold}</strong></div>
    <div class="menu-bottom"><button class="button primary" data-action="retry">${icon('compass')} 숲 다시 도전 ${icon('right')}</button>
-    <div class="result-actions"><button class="button secondary" data-action="shop">성장의 제단으로</button><button class="button secondary" data-action="history">최근 원정 기록</button></div>
+    <div class="result-actions"><button class="button secondary" data-action="shop">영웅 강화</button><button class="button secondary" data-action="history">최근 원정 기록</button></div>
     <button class="text-button" data-action="title">타이틀로 돌아가기</button></div></div>`;
  }
 }

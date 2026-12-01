@@ -33,7 +33,7 @@ test('local storybook preview uses new art and shares the existing save', async 
  }
  storybook.forEach((source, index) => expect(source).not.toBe(original[index]));
  await page.goto('/?art=storybook');
- await page.getByRole('button', { name: /영구 강화/ }).click();
+ await page.getByRole('button', { name: /영웅 강화/ }).click();
  await expect(page.locator('[aria-label="보유 골드"]')).toContainText('375');
  await expect(page.locator('[data-permanent="attack"] [role="meter"]')).toHaveAttribute('aria-valuenow', '2');
 });
@@ -346,7 +346,13 @@ test('Mini World polish shows compact menus and a temporary guide on a small tou
    body:'<meta name="viewport" content="width=device-width, initial-scale=1"><div id="app"></div><script type="module">import "/src/style.css"; import {App} from "/src/ui/app.ts"; window.guideFixture = new App(document.querySelector("#app"));</script>',
   }));
   await page.goto('/mini-guide-check');
-  await expect(page.locator('.title-objective')).toContainText('10분에 등장하는 모르바');
+  await expect(page.getByRole('heading', {name:'EVERPATH'})).toBeVisible();
+  await expect(page.locator('.title-version')).toBeVisible();
+  await expect(page.locator('.title-screen')).not.toContainText(/푸른 숲 원정|첫 목표|모르바 격파/);
+  await expect(page.getByRole('button', {name:/영웅 강화/})).toBeVisible();
+  await page.getByRole('button', {name:/영웅 강화/}).tap();
+  await expect(page.locator('.shop-panel .modal-topbar')).toContainText('영웅 강화');
+  await page.locator('.shop-panel .modal-topbar [data-action="shop-back"]').tap();
   const noScroll = async () => {
    expect(await page.locator('.menu-panel').evaluate(panel => panel.scrollHeight - panel.clientHeight)).toBeLessThanOrEqual(1);
    expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(568);

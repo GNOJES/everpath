@@ -29,10 +29,10 @@ test('natural combat, level-up, game over, upgrade purchase and persistence', as
  }
  expect(sawLevel).toBe(true); await expect(page.locator('.result-panel')).toBeVisible();
  await expect(page.locator('.result-reward strong')).not.toContainText('+0'); await page.screenshot({ path: 'test-results/results-desktop.png' });
- await page.getByRole('button', { name: '성장의 제단으로' }).click(); const walletBefore = await page.locator('.gold-wallet strong').textContent();
+ await page.getByRole('button', { name: '영웅 강화' }).click(); const walletBefore = await page.locator('.gold-wallet strong').textContent();
  await page.locator('[data-action="buy"][data-id="attack"]').click(); await expect(page.locator('.shop-item').first()).toContainText('+6%');
  const walletAfter = await page.locator('.gold-wallet strong').textContent(); expect(walletAfter).not.toBe(walletBefore);
- await page.reload(); await page.getByRole('button', { name: '영구 강화' }).click(); await expect(page.locator('.shop-item').first()).toContainText('+6%'); await expect(page.locator('.gold-wallet strong')).toHaveText(walletAfter!);
+ await page.reload(); await page.getByRole('button', { name: '영웅 강화' }).click(); await expect(page.locator('.shop-item').first()).toContainText('+6%'); await expect(page.locator('.gold-wallet strong')).toHaveText(walletAfter!);
  await page.screenshot({ path: 'test-results/shop-desktop.png' }); expect(errors).toEqual([]);
 });
 
@@ -91,7 +91,7 @@ test('small phones keep menu actions inside the portrait and settings persist', 
  await context.close();
 });
 
-test('mobile screen edge remains usable during a long drag', async ({ browser }) => {
+test('mobile screen edge remains usable during a long drag', async ({ browser }, testInfo) => {
  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }); const page = await context.newPage();
  await page.goto('/?debug'); await embark(page);
  const touch = await context.newCDPSession(page), rect = (await page.locator('canvas').boundingBox())!;
@@ -100,7 +100,8 @@ test('mobile screen edge remains usable during a long drag', async ({ browser })
  await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 50, y, id: 1 }] });
  await expect(page.locator('#debug-stats')).toContainText('POS 22,515');
  await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
- await page.screenshot({ path: `docs/playtests/mobile-edge-${process.env.EDGE_CAPTURE ?? 'after'}.png` });
+ const capture = process.env.EDGE_CAPTURE;
+ await page.screenshot({ path: capture ? `docs/playtests/mobile-edge-${capture}.png` : testInfo.outputPath('mobile-edge.png') });
  await context.close();
 });
 

@@ -33,7 +33,7 @@ test('download, preview, cancel and restore into a fresh installation', async ({
   await fresh.getByRole('button',{name:'이 백업으로 복원'}).click();
   await expect(fresh.getByText('백업에서 저장 데이터를 복원했습니다.')).toBeVisible();
   await fresh.reload();
-  await expect(fresh.getByRole('button',{name:/영구 강화.*286/})).toBeVisible();
+  await expect(fresh.getByRole('button',{name:/영웅 강화.*286/})).toBeVisible();
   expect(await fresh.evaluate(()=>JSON.parse(localStorage.getItem('everpath.save.v1')!))).toEqual(expected);
  } finally { await dest.close(); }
 });
