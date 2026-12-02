@@ -54,6 +54,13 @@ export function renderSkillShot(g: Phaser.GameObjects.Graphics, shot: Projectile
     g.lineStyle(2, 0xea8640, .85).lineBetween(tx - dx * 9, ty - dy * 9, tx + dx * 4, ty + dy * 4);
    }
    break;
+  case 'ricochet':
+   g.lineStyle(2.5, 0x97deff, .95).lineBetween(x - dx * 20, y - dy * 20, x + dx * 5, y + dy * 5);
+   g.fillStyle(0xe6fcff, 1).fillTriangle(x + dx * 11, y + dy * 11, x - dy * 4, y + dx * 4, x + dy * 4, y - dx * 4);
+   for (const side of [-1, 1]) {
+    g.lineStyle(2, 0x52baf4, .95).lineBetween(x - dx * 14, y - dy * 14, x - dx * 22 + dy * side * 4, y - dy * 22 - dx * side * 4);
+   }
+   break;
   case 'pierce':
    g.fillStyle(0xae652d, .88).fillTriangle(x - dx * 57, y - dy * 57, x - dy * 5, y + dx * 5, x + dy * 5, y - dx * 5);
    g.fillStyle(0xfff0b3, .98).fillTriangle(x + dx * 13, y + dy * 13, x - dy * 6, y + dx * 6, x + dy * 6, y - dx * 6);
@@ -255,6 +262,15 @@ export function renderSkillEffect(g: Phaser.GameObjects.Graphics, effect: Effect
     g.lineBetween(x2 - marker - 6, y2, x2 - marker + 4, y2).lineBetween(x2 + marker - 4, y2, x2 + marker + 6, y2)
      .lineBetween(x2, y2 - marker - 6, x2, y2 - marker + 4).lineBetween(x2, y2 + marker - 4, x2, y2 + marker + 6);
     g.fillStyle(0xffd68d, alpha).fillTriangle(x2 - ox, y2 - oy, x2 + ox, y2 + oy, x2 + dx / length * 14, y2 + dy / length * 14);
+   }
+   break;
+  }
+  case 'ricochetImpact': {
+   const reach = radius * (.45 + progress);
+   g.lineStyle(2.5, color, alpha).strokeCircle(x, y, reach * .5);
+   for (let i = 0; i < 6; i++) {
+    const a = i * Math.PI / 3, dx = Math.cos(a), dy = Math.sin(a);
+    g.lineStyle(2, 0xe2ffff, alpha).lineBetween(x + dx * reach * .62, y + dy * reach * .62, x + dx * reach, y + dy * reach);
    }
    break;
   }

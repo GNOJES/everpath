@@ -1,0 +1,26 @@
+import type { growth } from './hero-balance';
+
+export const weaponRanks = 5;
+export const regularSkillRanks = 3;
+export const meteorAfterglow = .22;
+type Growth = typeof growth;
+
+export function weaponDamage(base: number, multiplier: number, rank: number, evolved: boolean, rules: Growth) {
+ return base * multiplier * (1 + (rank - 1) * rules.weaponDamageStep) * (evolved ? rules.weaponEvolutionDamage : 1);
+}
+
+export function weaponHaste(haste: number, rank: number, evolved: boolean, rules: Growth) {
+ return haste + (rank - 1) * rules.weaponHasteStep + (evolved ? rules.weaponEvolutionHaste : 0);
+}
+
+type Attack = { damage: number; cooldown: number; damagePerLevel?: number; hastePerLevel?: number };
+export function attackTiming(skill: Attack, rank: number, power: number, haste: number, rules: Growth) {
+ const level = Math.min(rank, regularSkillRanks);
+ const finalRank = rank === regularSkillRanks + 1;
+ const rankHaste = 1 + (level - 1) * (skill.hastePerLevel ?? rules.skillHasteStep);
+ return {
+  level, finalRank,
+  damage: power * skill.damage * (1 + (level - 1) * (skill.damagePerLevel ?? rules.skillDamageStep)) * (finalRank ? rules.finalSkillDamage : 1),
+  cooldown: skill.cooldown / haste / rankHaste / (finalRank ? rules.finalSkillHaste : 1),
+ };
+}

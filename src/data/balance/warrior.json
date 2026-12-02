@@ -1,0 +1,155 @@
+{
+  "hero": {
+    "name": "로완",
+    "title": "THE VANGUARD",
+    "role": "전사",
+    "description": "새벽의 검으로 적을 밀고, 다가오는 탄환을 자동으로 쳐냅니다.",
+    "weapon": "새벽의 검",
+    "upgradeDescription": "좁은 전방을 베고 일반 적을 밀어냅니다. 근처에 적이 없어도 날아오는 탄환을 쳐냅니다.",
+    "icon": "sword",
+    "color": "#efae35",
+    "hp": 285,
+    "speed": 168,
+    "weaponDamage": 17.8,
+    "skillPower": 5.2,
+    "cooldown": 1.1,
+    "range": 98,
+    "projectileSpeed": 320,
+    "bars": [
+      5,
+      3,
+      3
+    ],
+    "approach": "가까이 붙어 전방을 베고, 다가오는 탄환을 쳐내세요.",
+    "weaponLevelDescription": "피해·사거리·공격 빈도 증가. 검격 각도 확대 · 탄환 최대 {limit}발 방어."
+  },
+  "weapon": {
+    "halfAngle": 25,
+    "angleStep": 2,
+    "evolvedAngleBonus": 3,
+    "knockback": 15,
+    "blockLimit": [
+      1,
+      1,
+      2,
+      2,
+      3
+    ],
+    "evolvedBlockLimit": 4,
+    "cooldown": 0.65,
+    "lookahead": 0.2
+  },
+  "evolution": {
+    "name": "여명의 성검",
+    "passive": "power",
+    "description": "검격 거리가 {range}%, 피해가 {damage}% 증가합니다. 검격이 {angle}° 넓어지고 탄환을 최대 {block}발 쳐냅니다.",
+    "requiredPassiveLevel": 2
+  },
+  "skills": {
+    "whirl": {
+      "name": "휩쓸기",
+      "subtitle": "WHIRLWIND",
+      "description": "가장 가까운 적을 향해 전방 부채꼴을 베어 여러 적에게 피해를 줍니다.",
+      "icon": "whirl",
+      "color": "#dfc183",
+      "cooldown": 5,
+      "radius": 102,
+      "damageMultiplier": 3.2,
+      "effect": {
+        "halfAngle": 48,
+        "angleStep": 5
+      }
+    },
+    "blade": {
+      "name": "검기 발사",
+      "subtitle": "DAWNBLADE",
+      "description": "전방으로 관통 검기를 날립니다. 같은 검기에 연속 명중하면 뒤쪽 적이 받는 피해는 {loss}%씩 줄어듭니다.",
+      "icon": "blade",
+      "color": "#9fd9d0",
+      "cooldown": 4.4,
+      "damageMultiplier": 1.95,
+      "effect": {
+        "pierceBase": 4,
+        "pierceScale": 0.9,
+        "speed": 350,
+        "spread": 0.2,
+        "hitRadius": 11
+      }
+    },
+    "shield": {
+      "name": "수호의 방패",
+      "subtitle": "OAKHEART",
+      "description": "피격을 한 번 막는 방패를 두릅니다. 방패가 깨지면 재충전이 시작됩니다.",
+      "icon": "shield",
+      "color": "#8ce6ff",
+      "radius": 32,
+      "effect": {
+        "recharge": [
+          40,
+          30,
+          20
+        ]
+      },
+      "cardDescription": "피격 1회 차단. 방패가 깨지면 재충전 · 기본 {recharge}초."
+    },
+    "bash": {
+      "name": "방패 밀치기",
+      "subtitle": "SHIELD BASH",
+      "description": "전방의 적 여럿에게 피해를 줍니다. 살아남은 일반 적을 멀리 밀어냅니다.",
+      "icon": "bash",
+      "color": "#ffb35a",
+      "cooldown": 6.3,
+      "radius": 86,
+      "damageMultiplier": 1.3,
+      "effect": {
+        "halfAngle": 64,
+        "angleStep": 5,
+        "knockback": 300,
+        "knockbackStep": 20
+      }
+    },
+    "lunge": {
+      "name": "새벽 찌르기",
+      "subtitle": "DAWN THRUST",
+      "description": "범위 안에서 남은 체력이 가장 높은 적을 겨냥합니다. 찌르는 직선에 걸친 적 모두에게 피해를 줍니다.",
+      "icon": "lunge",
+      "color": "#ffda88",
+      "cooldown": 3.8,
+      "radius": 186,
+      "unlockLevel": 4,
+      "damageMultiplier": 5.2,
+      "effect": {
+        "width": 12,
+        "widthStep": 2
+      }
+    },
+    "quake": {
+      "name": "지면 강타",
+      "subtitle": "GROUND BREAK",
+      "description": "내 주변을 강타해 범위 피해를 줍니다. 살아남은 일반 적은 {duration}초간 이동 속도가 {slow}% 줄어듭니다.",
+      "icon": "quake",
+      "color": "#df9862",
+      "cooldown": 5.4,
+      "hastePerLevel": 0.3,
+      "radius": 126,
+      "unlockLevel": 6,
+      "damageMultiplier": 4.5,
+      "effect": {
+        "slow": 0.48,
+        "duration": 1.6
+      }
+    },
+    "sunder": {
+      "name": "갑주 가르기",
+      "subtitle": "SUNDER",
+      "description": "범위 안에서 남은 체력이 가장 높은 적 하나를 골라 큰 피해를 줍니다.",
+      "icon": "sunder",
+      "color": "#f19a63",
+      "cooldown": 5.2,
+      "hastePerLevel": 0.4,
+      "radius": 200,
+      "unlockLevel": 8,
+      "damageMultiplier": 19.4
+    }
+  }
+}

@@ -1,8 +1,10 @@
 import { ARCHER_FIELDS, BALANCE, BLAST_ARROW_AIM_RANGE, EVOLUTIONS, FROST_AURA, GRAVITY_WELL, HEROES, METEOR_SHOWER, PASSIVES, SHIELD_RECHARGE, SKILLS, warriorSweepAngle, skillRankLimit } from '../game/config';
+import { effects } from '../game/hero-balance';
 import { archerHitLimit, attackSkillStats, warriorBlockLimit } from '../game/skill-stats';
 import type { GameSimulation } from '../game/simulation';
 import type { PassiveId, SkillId, Upgrade } from '../game/types';
-import { icon } from './icons';
+import { escapeHtml } from './html';
+import { skillIcon } from './skill-icons';
 
 const number = (value: number) => Number(value.toFixed(2)).toString();
 const percent = (value: number) => `${number(value * 100)}%`;
@@ -18,11 +20,11 @@ function primaryStats(sim: GameSimulation, id: SkillId, rank: number): Stat[] {
  if (id === 'shield') return [{ label: '재충전', value: seconds(SHIELD_RECHARGE[rank - 1] / sim.haste) }];
  if (id === 'frost') {
   const slow = FROST_AURA.slow[rank - 1];
-  return [{ label: '일반 적 감속', value: percent(slow) }, { label: '중간보스 감속', value: percent(slow / 2) }];
+  return [{ label: '일반 적 감속', value: percent(slow) }, { label: '중간보스 감속', value: percent(slow * FROST_AURA.bossScale) }];
  }
  const { damage } = attackSkillStats(id, rank, sim.power, sim.haste);
  if (id === 'blastArrow') return [{ label: '폭발 피해', value: number(damage) }, { label: '장판 1회 피해', value: number(damage * ARCHER_FIELDS.burnDamageScale) }];
- if (id === 'meteor') return [{ label: '낙하당 피해', value: number(damage / METEOR_SHOWER.waves) }, { label: '3회 합계', value: number(damage) }];
+ if (id === 'meteor') return [{ label: '낙하당 피해', value: number(damage / METEOR_SHOWER.waves) }, { label: `${METEOR_SHOWER.waves}회 합계`, value: number(damage) }];
  const labels: Partial<Record<SkillId, string>> = {
   blade: '검기당 첫 피해', multishot: '화살당 피해', prism: '광선당 피해', ricochet: '첫 대상 피해', snare: '첫 명중 피해',
   sunder: '단일 피해', deadeye: '단일 피해', chain: '단일 피해', fire: '단일 피해',
@@ -69,19 +71,19 @@ function extraSkillValues(sim: GameSimulation, id: SkillId, rank: number): strin
  const interval = `재사용 ${seconds(cooldown)}`;
  switch (id) {
   case 'whirl': return [interval, `검격 거리 ${radius}`];
-  case 'blade': return [interval, `검기 ${level}개`, `검기당 최대 ${3 + level}명 명중`];
-  case 'bash': return [interval, `범위 ${radius}`, `밀어내는 거리 최대 ${300 + (level - 1) * 20}`];
+  case 'blade': return [interval, `검기 ${level}개`, `검기당 최대 ${effects.blade.pierceBase + level - 1}명 명중`];
+  case 'bash': return [interval, `범위 ${radius}`, `밀어내는 거리 최대 ${effects.bash.knockback + (level - 1) * effects.bash.knockbackStep}`];
   case 'lunge': return [interval, `찌르기 거리 ${radius}`];
   case 'quake': return [interval, `강타 반경 ${radius}`];
   case 'sunder': return [interval, `사거리 ${radius}`];
-  case 'multishot': return [interval, `화살 ${cfg.count + (level - 1) * 2}발`];
+  case 'multishot': return [interval, `화살 ${cfg.count + (level - 1) * effects.multishot.countStep}발`];
   case 'pierce': return [interval, '관통 횟수 제한 없음'];
   case 'rain': return [interval, `낙하 반경 ${number(radius)}`];
   case 'snare': return [interval, `덫 반경 ${ARCHER_FIELDS.snareRadius + (level - 1) * ARCHER_FIELDS.snareRadiusStep}`, `감속 ${percent(ARCHER_FIELDS.snareSlow[index])} · ${seconds(ARCHER_FIELDS.duration[index])}`];
   case 'ricochet': return [interval, `최대 ${cfg.count + index}명 명중`];
-  case 'blastArrow': return [interval, `반경 ${radius} · ${seconds(ARCHER_FIELDS.duration[index])} 지속`, `조준 거리 ${BLAST_ARROW_AIM_RANGE}`];
+  case 'blastArrow': return [interval, `반경 ${radius} · ${seconds(effects.blastArrow.duration[index])} 지속`, `조준 거리 ${BLAST_ARROW_AIM_RANGE}`];
   case 'deadeye': return [interval, `사거리 ${radius}`];
-  case 'chain': return [interval, `사거리 ${cfg.radius}`, ...(finalRank ? [`처치 시 재사용 ${seconds(cooldown / 2)}`] : [])];
+  case 'chain': return [interval, `사거리 ${cfg.radius}`, ...(finalRank ? [`처치 시 재사용 ${seconds(cooldown * effects.chain.killCooldownScale)}`] : [])];
   case 'fire': return [interval, `사거리 ${cfg.radius}`];
   case 'meteor': return [interval, `낙하 ${METEOR_SHOWER.waves}회`];
   case 'gravity': return [interval, `반경 ${GRAVITY_WELL.radius[index]}`, `중심 대상 거리 ${GRAVITY_WELL.minRange}~${GRAVITY_WELL.maxRange}`];
@@ -116,7 +118,7 @@ export function renderPauseSkills(sim: GameSimulation) {
   })),
  ];
  return `<ul class="pause-skills">${learned.map(skill => `<li><details name="pause-loadout">
-  <summary>${icon(skill.icon)}<span class="pause-skill-name"><strong>${skill.name}</strong><small>${skill.values[0]}</small></span><b>${skill.rank}</b><i aria-hidden="true"></i></summary>
-  <div class="pause-skill-detail"><p>${skill.description}</p><ul class="pause-skill-values">${skill.values.map(value => `<li>${value}</li>`).join('')}</ul></div>
+  <summary>${skillIcon(skill.icon)}<span class="pause-skill-name"><strong>${escapeHtml(skill.name)}</strong><small>${skill.values[0]}</small></span><b>${skill.rank}</b><i aria-hidden="true"></i></summary>
+  <div class="pause-skill-detail"><p>${escapeHtml(skill.description)}</p><ul class="pause-skill-values">${skill.values.map(value => `<li>${value}</li>`).join('')}</ul></div>
  </details></li>`).join('')}</ul>`;
 }

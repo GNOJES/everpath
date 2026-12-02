@@ -57,22 +57,30 @@ test('bosses descend into the field with their own bars before the final result'
  });
  await advanceTo(239.99);
  await page.clock.runFor(1680);
- expect(await visibleBosses()).toEqual(['mini-flower-ent', 'mini-flower-ent']);
- await page.screenshot({ path: 'test-results/selected-boss-04-ent.png' });
+ expect(await visibleBosses()).toEqual(['mini-grorm-wolf', 'mini-grorm-wolf']);
+ await page.screenshot({ path: 'test-results/selected-boss-04-wolves.png' });
  await page.evaluate(() => {
   const { sim } = (window as unknown as { bossTest: { sim: import('../src/game/simulation').GameSimulation } }).bossTest;
   sim.state.enemies = [];
  });
  await advanceTo(359.99);
  await page.clock.runFor(1680);
- const mixed = await page.evaluate(() => {
+ const solo = await page.evaluate(() => {
   const { sim } = (window as unknown as { bossTest: { sim: import('../src/game/simulation').GameSimulation } }).bossTest;
   return sim.state.enemies.filter(enemy => enemy.middleWave === 360 && !enemy.entryTarget).map(enemy => enemy.kind);
  });
- expect(mixed).toEqual(['boss', 'briar']);
- expect(await visibleBosses()).toEqual(['mini-briar-dragon', 'mini-grorm-boar']);
+ expect(solo).toEqual(['briar']);
+ expect(await visibleBosses()).toEqual(['mini-flower-ent']);
  await expect(page.locator('#hud #boss-fill, #hud #boss-hud')).toHaveCount(0);
- await page.screenshot({ path: 'test-results/grorm-briar-health.png' });
+ await page.screenshot({ path: 'test-results/selected-boss-06-ent.png' });
+ await page.evaluate(() => {
+  const { sim } = (window as unknown as { bossTest: { sim: import('../src/game/simulation').GameSimulation } }).bossTest;
+  sim.state.enemies = [];
+ });
+ await advanceTo(479.99);
+ await page.clock.runFor(1680);
+ expect(await visibleBosses()).toEqual(['mini-flower-ent', 'mini-flower-ent', 'mini-grorm-wolf', 'mini-grorm-wolf']);
+ await page.screenshot({ path: 'test-results/selected-boss-08-mixed.png' });
  await advanceTo(599.99);
  await page.clock.runFor(1680);
  expect(await visibleBosses()).toContain('mini-warden-hydra');

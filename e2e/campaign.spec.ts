@@ -111,6 +111,17 @@ test('skill upgrades fit a short phone and remain legible while pressed', async 
  }));
  await page.goto('/skill-choice-test');
  await page.getByRole('button', {name:'모험 시작'}).click();
+ const header = page.locator('.screen-select .modal-topbar');
+ expect(await header.getByText('영웅 선택').evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(20);
+ expect(await header.locator('.purse').evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(17);
+ const emblems = new Set<string>();
+ for (const hero of ['mage','archer','warrior']) {
+  await page.locator(`[data-hero="${hero}"]`).click();
+  const drawings = await page.locator('.starting-skills .skill-emblem').evaluateAll(icons => icons.map(svg => svg.innerHTML));
+  expect(drawings).toHaveLength(7);
+  drawings.forEach(drawing => emblems.add(drawing));
+ }
+ expect(emblems.size).toBe(21);
  const portraits = await page.locator('.hero-card img').evaluateAll(async elements => {
   const images = elements as HTMLImageElement[];
   await Promise.all(images.map(image => image.decode()));
@@ -148,6 +159,7 @@ test('skill upgrades fit a short phone and remain legible while pressed', async 
  }));
  expect(size.panel).toBeLessThanOrEqual(1);
  expect(size.page).toBeLessThanOrEqual(1);
+ const shieldIcon = await shield.locator('.skill-emblem').innerHTML();
  const bounds = (await shield.boundingBox())!;
  await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
  await page.mouse.down();
@@ -172,11 +184,12 @@ test('skill upgrades fit a short phone and remain legible while pressed', async 
  await expect(page.getByRole('heading', {name:'습득한 스킬'})).toBeVisible();
  await expect(page.locator('.pause-skills')).toContainText('방패 밀치기');
  await expect(page.locator('.pause-skills')).toContainText('수호의 방패');
- await expect(page.locator('.pause-objective')).toContainText('02:00');
- await expect(page.locator('.pause-objective')).toContainText('잿빛 늑대 그롬');
+ await expect(page.locator('.pause-objective')).toHaveCount(0);
  const details = page.locator('.pause-skills details');
  const defence = details.filter({ hasText: '수호의 방패' });
  const bash = details.filter({ hasText: '방패 밀치기' });
+ expect(await defence.locator('summary .skill-emblem').innerHTML()).toBe(shieldIcon);
+ expect(await bash.locator('summary .skill-emblem').innerHTML()).not.toBe(shieldIcon);
  await expect(defence.locator('summary small')).toHaveText('재충전 30초');
  await defence.locator('summary').click();
  await expect(defence).toHaveAttribute('open', '');

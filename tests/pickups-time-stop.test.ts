@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { PICKUPS, WORLD } from '../src/game/config';
 import { GameSimulation } from '../src/game/simulation';
 import { parseSave, SaveStore } from '../src/game/save';
@@ -18,49 +18,40 @@ describe('field pickups', () => {
  });
 
  it.each([
-  [120, 150, 1], [240, 100, 1.25], [360, 120, 1.4], [480, 80, 1.5],
- ])('awards milestone XP on the first kill of the %is wave and its chest on contact', (at, gold, xpScale) => {
-  const sim = new GameSimulation('warrior', parseSave(null), () => .5);
-  const s = sim.state;
-  s.elapsed = at - .02;
-  s.nextBoss = at;
-  s.xpNext = 100;
-  const cues: string[] = [];
-  sim.onSound = cue => cues.push(cue);
-  sim.update(.025);
-  const wave = s.enemies.filter(enemy => enemy.middleWave === at);
-  sim.damageEnemy(wave[0], 1e8);
-  expect(s.level).toBe(2);
-  expect(s.xp).toBe(Math.round(100 * xpScale) - 100);
-  expect(s.gold).toBe(0);
-  while (s.choices.length) sim.chooseUpgrade(s.choices[0].id);
-  const chest = s.pickups[0];
-  expect(chest).toMatchObject({kind: 'chest', gold});
-  s.player.x = chest.x; s.player.y = chest.groundY + s.scroll;
-  sim.update(.025);
-  expect(s.gold).toBe(gold);
-  expect(cues.filter(cue => cue === 'chestPickup')).toHaveLength(1);
-  expect(s.effects.some(effect => effect.kind === 'chestPickup')).toBe(true);
-  if (wave[1]) {
-   sim.damageEnemy(wave[1], 1e8);
-   expect(s.level).toBe(2);
-  }
- });
-
- it('grants more first-kill XP for Briar than Grorm in the same wave', () => {
-  const firstKillXp = (kind: 'boss' | 'briar') => {
-   const sim = new GameSimulation('mage', parseSave(null), () => .5);
+  [120, [150], [1000], 0],
+  [240, [110, 110], [350, 350], 650],
+  [360, [240], [1550], 0],
+  [480, [60, 120, 60, 120], [200, 375, 200, 375], 800],
+ ] as const)('splits the %is wave reward independently of kill order, and pays each chest on contact', (at, gold, xp, firstBonus) => {
+  for (const reverse of [false, true]) {
+   const sim = new GameSimulation('warrior', parseSave(null), () => .5);
    const s = sim.state;
-   s.elapsed = 359.99;
-   s.nextBoss = 360;
-   s.xpNext = 100;
+   s.elapsed = at - .02;
+   s.nextBoss = at;
+   s.xpNext = 1000;
+   s.xp = 990;
+   const gain = vi.spyOn(sim, 'gainXp');
+   const cues: string[] = [];
+   sim.onSound = cue => cues.push(cue);
    sim.update(.025);
-   sim.damageEnemy(s.enemies.find(enemy => enemy.kind === kind)!, 1e8);
-   expect(s.level).toBe(2);
-   return 100 + s.xp;
-  };
-  expect(firstKillXp('boss')).toBe(140);
-  expect(firstKillXp('briar')).toBe(175);
+   const wave = s.enemies.filter(enemy => enemy.middleWave === at);
+   if (reverse) wave.reverse();
+   wave.forEach((enemy, i) => {
+    sim.damageEnemy(enemy, enemy.hp);
+    const slot = reverse ? wave.length - 1 - i : i;
+    expect(gain).toHaveBeenLastCalledWith(xp[slot] + (i === 0 ? firstBonus : 0));
+    expect(s.pickups[i]).toMatchObject({kind: 'chest', gold: gold[slot]});
+    while (s.choices.length) sim.chooseUpgrade(s.choices[0].id);
+   });
+   expect(s.gold).toBe(0);
+   for (const chest of [...s.pickups]) {
+    s.player.x = chest.x; s.player.y = chest.groundY + s.scroll;
+    sim.update(.025);
+   }
+   expect(s.gold).toBe(gold.reduce((sum, amount) => sum + amount, 0));
+   expect(cues.filter(cue => cue === 'chestPickup')).toHaveLength(wave.length);
+   expect(s.effects.some(effect => effect.kind === 'chestPickup')).toBe(true);
+  }
  });
 
  it('grants the increased chances for both types of ground drops', () => {

@@ -242,7 +242,7 @@ test('Mini World enemy preview follows the existing attack and freeze states', a
   browser.observeEnemy = () => {
    const image = scene.children.list.find(child => {
     const sprite = child as Phaser.GameObjects.Image;
-    const bossKeys = { boss: 'mini-grorm-boar', briar: 'mini-briar-dragon', warden: 'mini-warden-hydra' };
+    const bossKeys = { boss: 'mini-grorm-wolf', briar: 'mini-flower-ent', warden: 'mini-warden-hydra' };
     const kind = target?.kind;
     const key = kind === 'boss' || kind === 'briar' || kind === 'warden' ? bossKeys[kind] : 'mini-enemy-motion';
     return sprite.texture?.key === key && sprite.visible && sprite.y > 0;
@@ -292,12 +292,12 @@ test('Mini World enemy preview follows the existing attack and freeze states', a
  expect(layerDepths.hero).toBeLessThan(layerDepths.fx);
 
  await setup('boss');
- await expect.poll(async () => (await observe()).texture, fresh).toBe('mini-grorm-boar');
+ await expect.poll(async () => (await observe()).texture, fresh).toBe('mini-grorm-wolf');
  await expect.poll(async () => (await observe()).phase, fresh).toBe('warn');
  await expect.poll(async () => (await observe()).phase, fresh).toBe('dash');
  await expect.poll(async () => (await observe()).marks, fresh).toEqual(['grormSlam']);
  await setup('briar');
- await expect.poll(async () => (await observe()).texture, fresh).toBe('mini-briar-dragon');
+ await expect.poll(async () => (await observe()).texture, fresh).toBe('mini-flower-ent');
  await expect.poll(async () => (await observe()).marks, fresh).toEqual(['briarImpact', 'briarImpact']);
  await setup('warden');
  await expect.poll(async () => (await observe()).texture, fresh).toBe('mini-warden-hydra');

@@ -1,0 +1,168 @@
+{
+  "hero": {
+    "name": "린",
+    "title": "THE WAYFARER",
+    "role": "궁수",
+    "description": "빠르고 약한 화살로 거리를 유지합니다. 활을 강화하면 적을 관통합니다.",
+    "weapon": "바람의 활",
+    "upgradeDescription": "사거리 안의 가장 가까운 적에게 직선 화살 한 발을 쏩니다. 강화하면 관통하며, 연속 명중할 때마다 피해가 {loss}% 줄어듭니다.",
+    "icon": "bow",
+    "color": "#f47153",
+    "hp": 235,
+    "speed": 190,
+    "weaponDamage": 9.6,
+    "skillPower": 6,
+    "cooldown": 0.78,
+    "range": 410,
+    "projectileSpeed": 390,
+    "bars": [
+      2,
+      5,
+      4
+    ],
+    "approach": "거리를 유지하세요. 활을 강화하면 줄지어 오는 적을 관통합니다.",
+    "weaponLevelDescription": "피해·사거리·공격 빈도 증가. 화살 한 발로 최대 {limit}명 명중."
+  },
+  "weapon": {
+    "hitLimit": [
+      1,
+      2,
+      3,
+      3,
+      4
+    ],
+    "evolvedHitLimit": 5,
+    "pierceScale": 0.94
+  },
+  "evolution": {
+    "name": "폭풍의 활",
+    "passive": "haste",
+    "description": "화살 한 발로 최대 {hits}명을 맞힙니다. 피해가 {damage}%, 조준 거리가 {range}% 증가합니다.",
+    "requiredPassiveLevel": 2
+  },
+  "skills": {
+    "multishot": {
+      "name": "다중 화살",
+      "subtitle": "WIND VOLLEY",
+      "description": "가까운 적을 향해 부채꼴로 화살을 쏩니다. 화살 한 발은 적 하나에 명중합니다.",
+      "icon": "multishot",
+      "color": "#f4795f",
+      "cooldown": 2.6,
+      "count": 3,
+      "damageMultiplier": 2,
+      "effect": {
+        "countStep": 2,
+        "speed": 350,
+        "spread": 0.2
+      }
+    },
+    "pierce": {
+      "name": "관통 화살",
+      "subtitle": "TRUEFLIGHT",
+      "description": "좁은 직선으로 강한 화살 한 발을 쏩니다. 경로의 모든 적을 같은 피해로 관통합니다.",
+      "icon": "pierce",
+      "color": "#f1cc82",
+      "cooldown": 7.4,
+      "radius": 3,
+      "damageMultiplier": 7.5,
+      "effect": {
+        "speed": 490
+      }
+    },
+    "rain": {
+      "name": "화살비",
+      "subtitle": "SKYFALL",
+      "description": "적이 모인 곳을 조준해 {delay}초 뒤 작은 원 안에 화살비를 한 번 쏟습니다.",
+      "icon": "rain",
+      "color": "#a5d7b5",
+      "cooldown": 3.75,
+      "radius": 34,
+      "radiusPerLevel": 5.333333333333333,
+      "damageMultiplier": 4.2,
+      "effect": {
+        "delay": 0.65
+      }
+    },
+    "snare": {
+      "name": "덫 화살",
+      "subtitle": "SNARE",
+      "description": "화살이 맞은 땅에 일반 적을 느리게 하는 덫을 깝니다. 겹친 곳에서는 가장 강한 덫만 적용됩니다.",
+      "icon": "snare",
+      "color": "#81bdaa",
+      "cooldown": 5.2,
+      "radius": 270,
+      "damageMultiplier": 2.1,
+      "effect": {
+        "radius": 62,
+        "radiusStep": 6,
+        "duration": [
+          3,
+          3.5,
+          4,
+          5
+        ],
+        "slow": [
+          0.48,
+          0.58,
+          0.68,
+          0.8
+        ],
+        "speed": 460
+      }
+    },
+    "ricochet": {
+      "name": "전격 화살",
+      "subtitle": "CHAIN ARROW",
+      "description": "가까운 적을 향해 화살을 쏩니다. 화살이 처음 맞은 곳에서 주변의 다른 적에게 전기가 튕깁니다. 한 번 튕길 때마다 직전 피해의 {retained}%를 줍니다.",
+      "icon": "ricochet",
+      "color": "#70d7ff",
+      "cooldown": 3.9,
+      "hastePerLevel": 0.3,
+      "radius": 310,
+      "count": 3,
+      "unlockLevel": 4,
+      "damageMultiplier": 3.6,
+      "effect": {
+        "bounceRange": 104,
+        "damageRetention": 0.9
+      }
+    },
+    "blastArrow": {
+      "name": "폭발 화살",
+      "subtitle": "BLAST ARROW",
+      "description": "화살이 맞으면 폭발하고 불 장판이 남습니다. 장판 안에서 {interval}초마다 피해를 받으며 겹친 곳에서는 가장 강한 피해만 적용됩니다.",
+      "icon": "blastArrow",
+      "color": "#ffa970",
+      "cooldown": 6,
+      "hastePerLevel": 0.15,
+      "radius": 52,
+      "radiusPerLevel": 29,
+      "unlockLevel": 6,
+      "damageMultiplier": 1.6,
+      "effect": {
+        "aimRange": 310,
+        "speed": 520,
+        "duration": [
+          3,
+          3.5,
+          4,
+          5
+        ],
+        "interval": 0.5,
+        "tickScale": 0.3
+      }
+    },
+    "deadeye": {
+      "name": "매의 눈",
+      "subtitle": "DEADEYE",
+      "description": "보스 → 정예 → 일반 적 순으로 한 명을 조준합니다. 같은 우선순위에서는 남은 체력이 가장 높은 적을 맞힙니다.",
+      "icon": "deadeye",
+      "color": "#ffdf95",
+      "cooldown": 4.5,
+      "hastePerLevel": 0.42,
+      "radius": 370,
+      "unlockLevel": 8,
+      "damageMultiplier": 15
+    }
+  }
+}

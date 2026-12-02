@@ -55,24 +55,21 @@ describe('campaign boundary cases',()=>{
 });
 
 describe('boss entry waves', () => {
- it('doubles the previous HP of each scheduled middle boss', () => {
-  const baseline = [
-   [120, [410 * 1.14]],
-   [240, [410 * .64, 410 * .64]],
-   [360, [410 * .86, 850 * .85]],
-   [480, [410 * .56, 850 * .59, 410 * .56, 850 * .59]],
+ it('spawns returning wolves and ents with modestly stronger individual stats at the actual encounter time', () => {
+  const expected = [
+   [120, [[1428, 30]]],
+   [240, [[1560, 32], [1560, 32]]],
+   [360, [[3280, 35]]],
+   [480, [[1710, 34], [3600, 37], [1710, 34], [3600, 37]]],
   ] as const;
-  for (const [at, health] of baseline) {
+  for (const [at, stats] of expected) {
    const sim = new GameSimulation('warrior', parseSave(null), () => .5);
    sim.state.elapsed = at - .025;
    sim.state.nextBoss = at;
    sim.update(.025);
    const wave = sim.state.enemies.filter(enemy => enemy.middleWave === at);
-   expect(wave).toHaveLength(health.length);
-   wave.forEach((enemy, slot) => {
-    expect(enemy.maxHp).toBeCloseTo(2 * health[slot] * (1 + at * .0044));
-    expect(enemy.hp).toBe(enemy.maxHp);
-   });
+   expect(wave.map(e => [Math.round(e.maxHp), Math.round(e.damage)])).toEqual(stats);
+   expect(wave.every(e => e.hp === e.maxHp)).toBe(true);
   }
  });
 
@@ -80,7 +77,7 @@ describe('boss entry waves', () => {
   const sim = new GameSimulation('warrior', parseSave(null), () => .5);
   const schedule = [
    [120, ['boss']], [240, ['boss', 'boss']],
-   [360, ['boss', 'briar']], [480, ['boss', 'briar', 'boss', 'briar']],
+   [360, ['briar']], [480, ['boss', 'briar', 'boss', 'briar']],
   ] as const;
   for (const [elapsed, kinds] of schedule) {
    sim.state.elapsed = elapsed - .01;
@@ -161,7 +158,7 @@ it('chooses fewer skeleton archers throughout the campaign', () => {
  }
 });
 
-it.each([[120, 660, .25], [240, 265, .62], [360, 660, .25], [480, 660, .25]])(
+it.each([[120, 660, .25], [240, 660, .25], [480, 660, .25]])(
  'uses the right charge timing for the boss from the %is wave',
  (wave, speed, duration) => {
   const sim = new GameSimulation('warrior', parseSave(null), () => .5);

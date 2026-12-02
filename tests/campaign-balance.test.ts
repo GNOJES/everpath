@@ -15,7 +15,7 @@ it('makes permanent progression improve normal-HP ten-minute boss outcomes',()=>
   expect(firstClears, hero).toBeGreaterThanOrEqual(4);
   expect(firstClears, hero).toBeLessThanOrEqual(15);
   expect(grown.filter(r=>r.status==='victory').length,hero).toBeGreaterThanOrEqual(3);
-  expect(grown.filter(r => r.middleBossKills[360] === 2).length, hero).toBeGreaterThan(base.filter(r => r.middleBossKills[360] === 2).length);
+  expect(grown.filter(r => r.middleBossKills[360] === 1).length, hero).toBeGreaterThan(base.filter(r => r.middleBossKills[360] === 1).length);
   expect(grown.reduce((n,r)=>n+r.survived,0),hero).toBeGreaterThan(base.reduce((n,r)=>n+r.survived,0));
  }
 },180000);

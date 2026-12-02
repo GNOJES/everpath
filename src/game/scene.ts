@@ -4,10 +4,10 @@ import shrub from './assets/kenney/shrub.png?no-inline';
 import sprout from './assets/kenney/sprout.png?no-inline';
 import clickSample from './assets/kenney/click-001.mp3?no-inline';
 import { createArt, preloadPack, type PreviewPack } from './art';
-import { bossChargeTiming, MIDDLE_BOSS_WAVES } from './encounters';
+import { MIDDLE_BOSS_WAVES } from './encounters';
 import { miniEnemyPose, miniEnemyTexture, renderMiniBossHazard, renderMiniBossTell } from './mini-enemies';
 import { storybookShot, storybookSlash } from './storybook-effects';
-import { WORLD as W, HEROES, ENEMIES, FROST_AURA, SKILLS, isBoss } from './config';
+import { BOSS_PATTERN, WORLD as W, HEROES, ENEMIES, FROST_AURA, SKILLS, isBoss } from './config';
 import { PlayerInput } from './input';
 import { GameSimulation } from './simulation';
 import { GameAudio } from './audio';
@@ -16,27 +16,18 @@ import { clamp } from './math';
 import { renderArcherField, renderArrowRain, renderFrostAura, renderMeteorShower, renderShield, renderSkillEffect, renderSkillShot, renderSwordCut } from './skill-effects';
 import type { InputObservation } from '../diagnostics/types';
 import type { Enemy, RunState, Vec } from './types';
-import briarDragonAtlas from './assets/preview-packs/mini/briar-dragon.png?no-inline';
 import wardenHydraAtlas from './assets/preview-packs/mini/warden-hydra.png?no-inline';
 import grormWolfAtlas from './assets/preview-packs/mini/grorm-wolf.png?no-inline';
 import flowerEntAtlas from './assets/preview-packs/mini/flower-ent.png?no-inline';
-import grormBoarAtlas from './assets/preview-packs/mini/grorm-boar.png?no-inline';
 import miniEnemyAtlas from './assets/preview-packs/mini/enemy-motion.png?no-inline';
 
 const heroScale = 2;
-const bossFoot = 40 / 56;
-const selectedBossFoot = 50 / 56;
+const bossFoot = 50 / 56;
 const bossSheets = {
- boss: { key: 'mini-grorm-boar', url: grormBoarAtlas, foot: bossFoot, head: 68 },
- briar: { key: 'mini-briar-dragon', url: briarDragonAtlas, foot: bossFoot, head: 64 },
- warden: { key: 'mini-warden-hydra', url: wardenHydraAtlas, foot: selectedBossFoot, head: 96 },
- wolf: { key: 'mini-grorm-wolf', url: grormWolfAtlas, foot: selectedBossFoot, head: 44 },
- ent: { key: 'mini-flower-ent', url: flowerEntAtlas, foot: selectedBossFoot, head: 76 },
+ boss: { key: 'mini-grorm-wolf', url: grormWolfAtlas, foot: bossFoot, head: 44 },
+ briar: { key: 'mini-flower-ent', url: flowerEntAtlas, foot: bossFoot, head: 76 },
+ warden: { key: 'mini-warden-hydra', url: wardenHydraAtlas, foot: bossFoot, head: 96 },
 };
-const earlyBossSheets = new Map<number, typeof bossSheets.wolf>([
- [MIDDLE_BOSS_WAVES[0].at, bossSheets.wolf],
- [MIDDLE_BOSS_WAVES[1].at, bossSheets.ent],
-]);
 // These trimmed silhouettes all share the same center line through the boots.
 const heroPivotX = 8.5;
 
@@ -239,9 +230,8 @@ export class ForestScene extends Phaser.Scene {
  protected miniActorPose(e: Enemy, s: RunState, useBossSheet = true) {
   const pose = miniEnemyPose(e, s.player, this.enemyClock, this.enemyAttacks.get(e));
   if (useBossSheet && (e.kind === 'boss' || e.kind === 'briar' || e.kind === 'warden')) {
-   const chosen = e.kind === 'boss' && e.middleWave !== undefined ? earlyBossSheets.get(e.middleWave) : undefined;
-   const sheet = chosen ?? bossSheets[e.kind];
-   if (sheet === bossSheets.wolf) {
+   const sheet = bossSheets[e.kind];
+   if (sheet === bossSheets.boss) {
     const aimX = e.phase === 'warn' || e.phase === 'dash' ? e.aim.x : (e.entryTarget ?? s.player).x - e.x;
     pose.flip = aimX < 0;
    }
@@ -298,7 +288,7 @@ export class ForestScene extends Phaser.Scene {
     this.hazardFx.fillStyle(0xd681b9, .2).fillPoints(cone, true);
     this.hazardFx.lineStyle(2, 0xffc8f2, .8).strokePoints(cone, true);
    } else if (e.kind === 'boss' && e.phase === 'warn') {
-    const { dashSpeed, dashDuration } = bossChargeTiming(e.middleWave);
+    const { dashSpeed, dashDuration } = BOSS_PATTERN;
     const travel = dashSpeed * dashDuration, side = { x: -e.aim.y * e.radius, y: e.aim.x * e.radius };
     const start = { x: e.x - e.aim.x * e.radius, y: e.y - e.aim.y * e.radius }, end = { x: e.x + e.aim.x * (travel + e.radius), y: e.y + e.aim.y * (travel + e.radius) };
     const lane = [new Phaser.Math.Vector2(start.x + side.x, start.y + side.y), new Phaser.Math.Vector2(end.x + side.x, end.y + side.y), new Phaser.Math.Vector2(end.x - side.x, end.y - side.y), new Phaser.Math.Vector2(start.x - side.x, start.y - side.y)];
@@ -346,7 +336,7 @@ export class ForestScene extends Phaser.Scene {
    image.setPosition(shot.x, shot.y).setDepth(1600).setRotation(angle).setScale(shot.kind === 'blade' ? 1.8 : 1.45).clearTint();
    if (shot.kind === 'enemy') return;
    if (shot.skillShot) {
-    image.setTint(shot.skillShot === 'blade' ? 0xa8ffea : 0xffd281);
+    image.setTint(shot.skillShot === 'ricochet' ? 0xb2eeff : shot.skillShot === 'blade' ? 0xa8ffea : 0xffd281);
     renderSkillShot(this.fx, shot, angle);
     return;
    }

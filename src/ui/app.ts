@@ -5,11 +5,13 @@ import Phaser from 'phaser';
 import { ForestScene } from '../game/scene';
 import { SaveStore, upgradeCost } from '../game/save';
 import { GameSimulation } from '../game/simulation';
-import { DEFAULT_SFX_VOLUME, HEROES, SKILLS, PERMANENT, WORLD, permanentLimit, EVOLUTIONS, CAMPAIGN } from '../game/config';
+import { DEFAULT_SFX_VOLUME, HEROES, SKILLS, PERMANENT, PASSIVES, BALANCE, WORLD, permanentLimit, EVOLUTIONS, CAMPAIGN } from '../game/config';
 import { MIDDLE_BOSS_WAVES } from '../game/encounters';
 import { isPreviewPack, portrait } from '../game/art';
 import { formatTime } from '../game/math';
+import { escapeHtml } from './html';
 import { icon } from './icons';
+import { skillIcon } from './skill-icons';
 import { renderPauseSkills, upgradeNumbers } from './pause-skills';
 import { DiagnosticsMonitor } from '../diagnostics/monitor';
 import { exportDiagnosticLog } from '../diagnostics/export';
@@ -19,9 +21,9 @@ type Screen = 'title' | 'select' | 'run' | 'result' | 'shop' | 'settings' | 'dia
 const battleMusicOptions = [[1, '미니 월드'], [2, '후렴 편곡'], [3, '예전 원곡']] as const;
 const bossHints: Record<number, string> = {
  120: '바닥 화살표가 가리키는 돌진 경로에서 옆으로 벗어나세요.',
- 240: '덩굴이 없는 쪽으로 돌진 경로를 벗어나세요.',
- 360: '돌진 경로와 발밑 포격 예고를 함께 살피세요.',
- 480: '돌진 경로와 발밑 포격 예고를 함께 살피세요.',
+ 240: '두 늑대의 돌진 경로를 살피고 옆으로 피하세요.',
+ 360: '덩굴과 발밑 포격 예고가 닿지 않는 곳으로 이동하세요.',
+ 480: '늑대의 돌진을 피하면서 정령의 덩굴과 포격 예고를 살피세요.',
 };
 export class App {
  private backupMessage = '';
@@ -246,27 +248,22 @@ export class App {
  }
  private renderSelect() {
   const selected = HEROES[this.hero];
-  const approach = {
-   warrior: '가까이 붙어 전방을 베고, 다가오는 탄환을 쳐내세요.',
-   archer: '거리를 유지하세요. 활을 강화하면 줄지어 오는 적을 관통합니다.',
-   mage: '유도탄으로 적을 하나씩 줄이고, 냉기 오라로 거리를 벌리세요.',
-  }[this.hero];
-  const evolution = `<p class="hero-clear-record">클리어 ${this.store.data.clears[this.hero]}회 · 무기 진화: ${EVOLUTIONS[this.hero].name}
-   <br>조건: 기본무기 5 + ${EVOLUTIONS[this.hero].passive === 'power' ? '강인한 일격' : '신속한 손놀림'} 2</p>`;
+  const evolution = `<p class="hero-clear-record">클리어 ${this.store.data.clears[this.hero]}회 · 무기 진화: ${escapeHtml(EVOLUTIONS[this.hero].name)}
+   <br>조건: 기본무기 ${BALANCE.weaponMax} + ${escapeHtml(PASSIVES[EVOLUTIONS[this.hero].passive].name)} ${EVOLUTIONS[this.hero].requiredPassiveLevel}</p>`;
   const skills = `<div class="starting-skills">${selected.skills.map(id => {
    const skill = SKILLS[id];
-   return `<span title="${skill.unlockLevel ? `Lv.${skill.unlockLevel}부터 · ` : ''}${skill.description}">${icon(skill.icon)} ${skill.name}</span>`;
+   return `<span title="${skill.unlockLevel ? `Lv.${skill.unlockLevel}부터 · ` : ''}${escapeHtml(skill.description)}">${skillIcon(skill.icon)} ${escapeHtml(skill.name)}</span>`;
   }).join('')}</div>`;
   this.overlay.innerHTML = `<div class="menu-panel">${this.topbar('영웅 선택', 'title')}
    <div class="menu-heading"><h2>누구와 떠날까요?</h2></div>
    <div class="hero-cards">${Object.values(HEROES).map(h => `<button class="hero-card ${this.hero === h.id ? 'selected' : ''}" data-action="hero" data-hero="${h.id}" aria-pressed="${this.hero === h.id}" style="--hero-color:${h.color}">
-    <span class="hero-role">${h.role}</span><div class="hero-portrait-scene">${portrait(h.id)}</div><strong>${h.name}</strong>
+    <span class="hero-role">${escapeHtml(h.role)}</span><div class="hero-portrait-scene">${portrait(h.id)}</div><strong>${escapeHtml(h.name)}</strong>
    </button>`).join('')}</div>
    <div class="hero-detail" style="--hero-color:${selected.color}">
-    <div class="hero-detail-title"><span class="skill-icon">${icon(selected.icon)}</span><div><h3>${selected.name} <small>· ${selected.role}</small></h3></div></div>
-    <p>${this.miniPolish ? approach : selected.description}</p>
+    <div class="hero-detail-title"><span class="skill-icon">${skillIcon(selected.icon)}</span><div><h3>${escapeHtml(selected.name)} <small>· ${escapeHtml(selected.role)}</small></h3></div></div>
+    <p>${escapeHtml(this.miniPolish ? selected.approach : selected.description)}</p>
     ${this.miniPolish ? '' : evolution}
-    <div class="hero-base-stats"><span>HP <b>${selected.hp}</b></span><span>이동 <b>${selected.speed}</b></span><span>무기 <b>${selected.weapon}</b></span></div>
+    <div class="hero-base-stats"><span>HP <b>${selected.hp}</b></span><span>이동 <b>${selected.speed}</b></span><span>무기 <b>${escapeHtml(selected.weapon)}</b></span></div>
     ${this.miniPolish ? `<details class="hero-notes"><summary>스킬과 무기 진화</summary>${skills}${evolution}</details>` : skills}
    </div>
    <div class="menu-bottom">
@@ -404,7 +401,7 @@ export class App {
  private renderRun() {
   const s = this.sim!.state;
   this.hud.innerHTML = `<div class="hud-first-row">
-   <span class="hud-hero">${portrait(s.hero)}<b>${HEROES[s.hero].name}</b><small id="hud-level">Lv.${s.level}</small></span>
+   <span class="hud-hero">${portrait(s.hero)}<b>${escapeHtml(HEROES[s.hero].name)}</b><small id="hud-level">Lv.${s.level}</small></span>
    <span class="hud-time"><strong id="hud-time">00:00</strong></span>
    <button class="pause-button" data-action="pause" aria-label="일시정지" ${s.status === 'gameover' || s.status === 'victory' ? 'disabled' : ''}>${icon('pause')}</button>
   </div><div class="hud-vitals">
@@ -435,15 +432,14 @@ export class App {
   const s = sim.state, hero = HEROES[s.hero];
   const livingBosses = s.enemies.filter(enemy => enemy.hp > 0 && enemy.middleWave !== undefined);
   const activeWave = MIDDLE_BOSS_WAVES.find(wave => livingBosses.some(enemy => enemy.middleWave === wave.at));
-  const nextWave = MIDDLE_BOSS_WAVES.find(wave => wave.at === s.nextBoss);
   const activeCount = activeWave ? livingBosses.filter(enemy => enemy.middleWave === activeWave.at).length : 0;
   const objective = s.finalSpawned ? { label: '최종 목표', text: '모르바 격파', time: `남은 시간 ${formatTime(Math.ceil(Math.max(0, CAMPAIGN.finalAt + CAMPAIGN.arenaLimit - s.elapsed)))}` }
    : activeWave ? { label: '교전 중', text: activeWave.title.replace(/ 등장$/, ''), time: `${activeCount}마리 남음` }
-   : { label: '다음 보스', text: nextWave?.title.replace(/ 등장$/, '') ?? '모르바', time: formatTime(nextWave?.at ?? CAMPAIGN.finalAt) };
-  const objectiveHint = bossHints[s.finalSpawned ? CAMPAIGN.finalAt : activeWave?.at ?? s.nextBoss]
+   : undefined;
+  const objectiveHint = (activeWave && !s.finalSpawned ? bossHints[activeWave.at] : undefined)
    ?? '바닥 예고와 탄막 사이의 빈 공간을 찾으세요.';
   this.overlay.innerHTML = `<section class="pause-panel" aria-labelledby="pause-title">
-   <header class="pause-heading">${portrait(s.hero)}<div><h2 id="pause-title">일시정지</h2><span>${hero.name} · Lv.${s.level}</span></div>
+   <header class="pause-heading">${portrait(s.hero)}<div><h2 id="pause-title">일시정지</h2><span>${escapeHtml(hero.name)} · Lv.${s.level}</span></div>
     <time datetime="PT${Math.floor(s.elapsed)}S" aria-label="원정 시간 ${formatTime(s.elapsed)}">${formatTime(s.elapsed)}</time>
    </header>
    <div class="pause-body">
@@ -452,8 +448,8 @@ export class App {
      <span>${icon('skull')} 처치 <b>${s.kills}</b></span><span>${icon('coin')} 골드 <b>${s.gold}G</b></span>
      ${this.store.data.upgrades.timeStop > 0 ? `<span>${icon('watch')} 회중시계 <b>${s.timeStopCharges}회</b></span>` : ''}
     </div>
-    <div class="pause-objective">${icon('compass')}<div><span>${objective.label}</span><strong>${objective.text}</strong></div><b>${objective.time}</b>
-     <p>${objectiveHint}</p></div>
+    ${objective ? `<div class="pause-objective">${icon('compass')}<div><span>${objective.label}</span><strong>${objective.text}</strong></div><b>${objective.time}</b>
+     <p>${objectiveHint}</p></div>` : ''}
     <div class="pause-speed" role="group" aria-label="게임 속도"><span>게임 속도</span>
      ${[1, 2].map(speed => `<button type="button" data-action="run-speed" data-speed="${speed}" aria-pressed="${sim.speedMultiplier === speed}">${speed}배속</button>`).join('')}
     </div>
@@ -482,13 +478,13 @@ export class App {
     const transition = kind === 'learn' ? 'Lv.1' : kind === 'improve' ? `<span>${choice.level}</span> → <b>${choice.level + 1}</b>` : '';
     return `
     <button class="upgrade-card" data-action="upgrade" data-id="${choice.id}" data-upgrade-kind="${kind}">
-     <span class="skill-icon">${icon(choice.icon)}</span>
+     <span class="skill-icon">${skillIcon(choice.icon)}</span>
      <span class="upgrade-copy">
       <span class="upgrade-card-heading">
-       <strong class="upgrade-name">${choice.name}</strong>
+       <strong class="upgrade-name">${escapeHtml(choice.name)}</strong>
        <span class="upgrade-badge">${badge}</span>
       </span>
-      <span class="upgrade-description">${choice.description}</span>
+      <span class="upgrade-description">${escapeHtml(choice.description)}</span>
       ${numbers ? `<span class="upgrade-numbers">${numbers}</span>` : ''}
       ${transition ? `<span class="upgrade-rank-row"><span class="upgrade-transition" aria-label="${kind === 'learn' ? '선택하면 1단계' : `현재 ${choice.level}단계, 선택하면 ${choice.level + 1}단계`}">${transition}</span>
        <span class="upgrade-levels" aria-hidden="true">${Array.from({ length: choice.max }, (_, index) =>
@@ -533,7 +529,7 @@ export class App {
   const index = this.historyPage * 3;
   const page = records.slice(index, index + 3);
   this.overlay.innerHTML = `<div class="menu-panel history-panel">${this.topbar('원정 기록', 'history-back')}<div class="menu-heading"><h2>최근 원정 기록</h2></div>
-   <div class="history-list">${page.length ? page.map(r => `<details class="history-record"><summary>${HEROES[r.hero].name} · ${r.cleared ? '클리어' : r.outcome === 'abandoned' ? '중도 종료' : '미완료'} · ${formatTime(r.time)}<br><small>처치 ${r.kills} · ${r.combat ? `놓침 ${r.combat.missed} (${r.combat.missRate.toFixed(1)}%)` : '상세 집계 미기록'} · 골드 ${r.gold}</small></summary><p>레벨 ${r.level} · 보스 ${r.bosses} · 숲 재도전 ${r.rank ?? 0}</p>${this.combatSummary(r)}</details>`).join('') : '<p>저장된 원정이 없습니다.</p>'}</div>
+   <div class="history-list">${page.length ? page.map(r => `<details class="history-record"><summary>${escapeHtml(HEROES[r.hero].name)} · ${r.cleared ? '클리어' : r.outcome === 'abandoned' ? '중도 종료' : '미완료'} · ${formatTime(r.time)}<br><small>처치 ${r.kills} · ${r.combat ? `놓침 ${r.combat.missed} (${r.combat.missRate.toFixed(1)}%)` : '상세 집계 미기록'} · 골드 ${r.gold}</small></summary><p>레벨 ${r.level} · 보스 ${r.bosses} · 숲 재도전 ${r.rank ?? 0}</p>${this.combatSummary(r)}</details>`).join('') : '<p>저장된 원정이 없습니다.</p>'}</div>
    <div class="menu-bottom">${records.length > 3 ? `<nav class="history-pages" aria-label="기록 페이지"><button class="icon-button" data-action="history-page" data-direction="-1" aria-label="최근 기록" ${index === 0 ? 'disabled' : ''}>${icon('back')}</button><span>${this.historyPage + 1} / ${Math.ceil(records.length / 3)}</span><button class="icon-button" data-action="history-page" data-direction="1" aria-label="이전 기록" ${index + 3 >= records.length ? 'disabled' : ''}>${icon('right')}</button></nav>` : ''}<button class="button secondary" data-action="history-back">이전 화면으로</button></div></div>`;
  }
  private renderResult() {

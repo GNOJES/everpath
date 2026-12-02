@@ -1,6 +1,5 @@
 import Phaser from 'phaser';
 import { BOSS_PATTERN, FLOWER_VINES, WORLD as W } from './config';
-import { bossChargeTiming } from './encounters';
 import { clamp } from './math';
 import type { Enemy, EnemyKind, Hazard, Vec } from './types';
 
@@ -24,7 +23,7 @@ export function miniEnemyPose(enemy: Enemy, player: Vec, clock: number, attackAt
  const direction = Math.abs(aim.x) > Math.abs(aim.y) ? 0 : aim.y >= 0 ? 1 : 2;
  const attackTime = attackAt === undefined ? Infinity : clock - attackAt;
  let column = Math.floor(clock * (kind === 'bat' ? 11 : 7) + enemy.seed) % 4;
- if (phase === 'dash') column = enemy.timer > bossChargeTiming(enemy.middleWave).dashDuration * .55 ? 5 : 6;
+ if (phase === 'dash') column = enemy.timer > BOSS_PATTERN.dashDuration * .55 ? 5 : 6;
  else if (attackTime < .33) column = 4 + Math.min(2, Math.floor(attackTime / .11));
  else if (phase === 'warn') column = 4;
  else if (phase === 'recover' || (kind === 'shaman' && !enemy.entryTarget && Math.hypot(aim.x, aim.y) < 200)) column = 0;
@@ -47,9 +46,9 @@ export function renderMiniBossTell(g: Graphics, e: Enemy, clearCharge = false) {
  else if (e.phase === 'chase' && (e.wardenAttack ?? 0) % 3 === 2 && e.timer < .55) renderRing(g, e);
 }
 
-function renderChargeLane(g: Graphics, {x, y, aim, radius, timer, middleWave}: Enemy, clearCharge: boolean) {
+function renderChargeLane(g: Graphics, {x, y, aim, radius, timer}: Enemy, clearCharge: boolean) {
  const { ink, light, fill } = telegraphs.grorm;
- const { dashSpeed, dashDuration } = bossChargeTiming(middleWave);
+ const { dashSpeed, dashDuration } = BOSS_PATTERN;
  const reach = dashSpeed * dashDuration + radius;
  const progress = clamp(1 - timer / BOSS_PATTERN.windup, 0, 1);
  const at = (along: number, across: number) => new Phaser.Math.Vector2(
@@ -104,14 +103,32 @@ function renderRing(g: Graphics, e: Enemy) {
 export function renderMiniBossHazard(g: Graphics, h: Hazard, progress: number) {
  if (h.kind === 'vines') {
   const { halfWidth, halfHeight } = FLOWER_VINES;
-  const w = h.horizontal ? halfHeight : halfWidth, height = h.horizontal ? halfWidth : halfHeight;
-  g.fillStyle(h.fired ? 0x376540 : 0x96cd79, h.fired ? .56 : .19 + .16 * progress).fillRect(h.x - w, h.y - height, 2 * w, 2 * height);
-  g.lineStyle(2, 0x36533f, .85).strokeRect(h.x - w, h.y - height, 2 * w, 2 * height);
-  for (let offset = -60; offset <= 60; offset += 20) {
-   const x = h.x + (h.horizontal ? offset : 0), y = h.y + (h.horizontal ? 0 : offset);
-   const size = h.fired ? 10 : 4 + progress * 3;
-   g.fillStyle(0x376540).fillTriangle(x - size, y + 4, x, y - size, x + size, y + 4);
-   g.fillStyle(0xffafd2).fillCircle(x, y + 1, h.fired ? 4 : 2);
+  const point = (along: number, across: number) => new Phaser.Math.Vector2(
+   h.x + (h.horizontal ? along : across), h.y + (h.horizontal ? across : along),
+  );
+  const amplitude = halfWidth * (h.fired ? .67 : .42 + .16 * progress);
+  const stem = (along: number, side: number) => {
+   const phase = along / halfHeight * Math.PI;
+   return amplitude * (side * .46 + .42 * Math.sin(phase * 1.6 + side) + .12 * Math.sin(phase * 3));
+  };
+  for (const side of [-1, 1]) {
+   const path = [];
+   for (let along = -halfHeight; along <= halfHeight; along += 6) path.push(point(along, stem(along, side)));
+   g.lineStyle(h.fired ? 6 : 4, 0x38543b, .9).strokePoints(path, false);
+   g.lineStyle(h.fired ? 3 : 2, h.fired ? 0x76b650 : 0xb4d784, .95).strokePoints(path, false);
+   for (const node of [-48, -9, 38]) {
+    const along = node + side * 6;
+    const base = point(along, stem(along, side));
+    const bud = point(along + 9, side * (halfWidth - 4));
+    g.lineStyle(2, 0x547a42, .9).lineBetween(base.x, base.y, bud.x, bud.y);
+    g.fillStyle(0x679847, 1).fillEllipse(base.x, base.y, h.horizontal ? 7 : 4, h.horizontal ? 4 : 7);
+    const radius = h.fired ? 3 : 2;
+    g.fillStyle(0xc35081, 1).fillCircle(bud.x, bud.y, radius + 1);
+    if (h.fired) {
+     g.fillStyle(0xffa9c4, 1).fillCircle(bud.x - 2, bud.y, radius).fillCircle(bud.x + 2, bud.y, radius);
+    }
+    g.fillStyle(0xffdf91, 1).fillCircle(bud.x, bud.y - 1, 1.5);
+   }
   }
   return true;
  }

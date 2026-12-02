@@ -16,6 +16,6 @@
 
 [CC0 1.0 원문](https://creativecommons.org/publicdomain/zero/1.0/)
 
-미니 월드 기본 원정에서 2분 보스는 [잿빛 늑대](mini/grorm-wolf.png), 4분 두 보스는 [꽃덩굴 정령](mini/flower-ent.png), 10분 모르바는 [늪지 히드라](mini/warden-hydra.png)다. 히드라는 처치 연출에도 같은 시트를 사용한다. [선택한 시안과 저작자 표기](../../../../docs/art/boss-selection/round-2/README.md#선택한-외형-적용).
+미니 월드 기본 원정에서 2·4분 보스는 [잿빛 늑대](mini/grorm-wolf.png), 6분 보스는 [꽃덩굴 정령](mini/flower-ent.png), 10분 모르바는 [늪지 히드라](mini/warden-hydra.png)다. 히드라는 처치 연출에도 같은 시트를 사용한다. [선택한 시안과 저작자 표기](../../../../docs/art/boss-selection/round-2/README.md#선택한-외형-적용).
 
-6·8분은 [멧돼지 그롬](mini/grorm-boar.png)과 [붉은 용 바르크](mini/briar-dragon.png)를 표시한다. 이전 10분 [해골 소환사 시트](mini/warden-necromancer.png)는 비교를 위해 보존한다. 56px 시트의 7열은 이동과 공격, 3행은 측면·정면·후면 슬롯이다. [이전 시안 제작 기록](../../../../dev/grorm/README.md).
+8분에는 늑대와 정령이 두 마리씩 등장한다. 멧돼지와 붉은 용 시트는 이전 시안이다. 이전 10분 [해골 소환사 시트](mini/warden-necromancer.png)는 비교를 위해 보존한다. 56px 시트의 7열은 이동과 공격, 3행은 측면·정면·후면 슬롯이다. [이전 시안 제작 기록](../../../../dev/grorm/README.md).

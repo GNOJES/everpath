@@ -425,7 +425,7 @@ it('adds an outer quake hit that slows regular enemies without slowing a boss', 
 
 it.each([
  ['warrior', 'lunge', 'lance'], ['warrior', 'quake', 'quake'], ['warrior', 'sunder', 'sunder'],
- ['archer', 'ricochet', 'ricochet'], ['archer', 'blastArrow', 'blast'], ['archer', 'deadeye', 'deadeye'],
+ ['archer', 'ricochet', 'ricochetImpact'], ['archer', 'blastArrow', 'blast'], ['archer', 'deadeye', 'deadeye'],
  ['mage', 'gravity', 'gravity'], ['mage', 'prism', 'prism'], ['mage', 'runeCross', 'runeCross'],
 ] as const)('%s %s damages an enemy and emits its own effect', (hero, skill, effect) => {
  const sim = new GameSimulation(hero, parseSave(null), () => .5);
@@ -435,7 +435,7 @@ it.each([
  sim.state.skills[skill] = 1;
  sim.state.timeStopRemaining = 1;
  sim.update(.05);
- if (skill === 'blastArrow') sim.update(.05);
+ if (skill === 'blastArrow' || skill === 'ricochet') sim.update(.05);
  expect(target.hp).toBeLessThan(1000);
  expect(sim.state.effects.some(entry => entry.kind === effect)).toBe(true);
 });
@@ -488,9 +488,59 @@ it.each([[1,3], [2,4], [3,5], [4,6]])('gives lightning arrow rank %i its own cha
  const line = Array.from({length: 7}, (_, index) => sim.spawnEnemy('slime', player.x, player.y - 50 - index * 45)!);
  for (const mob of line) mob.hp = mob.maxHp = 1000;
  sim.update(.05);
+ expect(line.every(mob => mob.hp === 1000)).toBe(true);
+ sim.update(.05);
  const damage = line.map(mob => mob.maxHp - mob.hp);
  expect(damage.filter(value => value > 0)).toHaveLength(hits);
  for (let i = 1; i < hits; i++) expect(damage[i]).toBeCloseTo(damage[i - 1] * .9);
+});
+
+it('starts the lightning at the first collision along the flight path, even when a different enemy was aimed at', () => {
+ const sim = new GameSimulation('archer', parseSave(null), () => .5);
+ const { player, skills } = sim.state;
+ skills.ricochet = 1;
+ sim.state.timeStopRemaining = 1;
+ const aim = sim.spawnEnemy('slime', player.x, player.y - 120)!;
+ const cues: string[] = [];
+ sim.onSound = cue => cues.push(cue);
+ sim.update(.05);
+ const shot = sim.state.projectiles.find(p => p.skillShot === 'ricochet')!;
+ expect(shot).toMatchObject({ kind: 'arrow', x: player.x });
+ expect(shot.y).toBeLessThan(player.y);
+ expect(cues).toEqual(['ricochet']);
+ expect(sim.state.effects).toHaveLength(0);
+
+ // Reversed insertion order puts both new bodies inside the same swept frame.
+ const far = sim.spawnEnemy('slime', player.x, shot.y - 30)!;
+ const near = sim.spawnEnemy('slime', player.x, shot.y - 25)!;
+ const contactY = near.y + near.radius + shot.radius;
+ for (const mob of [aim, far, near]) mob.hp = mob.maxHp = 1000;
+ sim.update(.05);
+ expect(near.hp).toBeLessThan(far.hp);
+ expect(far.hp).toBeLessThan(aim.hp);
+ expect(cues).toEqual(['ricochet', 'ricochetImpact']);
+ const arcs = sim.state.effects.filter(e => e.kind === 'ricochet');
+ expect(arcs).toHaveLength(2);
+ expect(arcs[0]).toMatchObject({ x: player.x, x2: far.x, y2: far.y });
+ expect(arcs[0].y).toBeCloseTo(contactY);
+ expect(arcs[1]).toMatchObject({ x: far.x, y: far.y, x2: aim.x, y2: aim.y });
+});
+
+it('lets a dodged lightning arrow expire at its range without discharging', () => {
+ const sim = new GameSimulation('archer', parseSave(null), () => .5);
+ const { player, skills } = sim.state;
+ skills.ricochet = 1;
+ sim.state.timeStopRemaining = 2;
+ const aim = sim.spawnEnemy('slime', player.x, player.y - 200)!;
+ const beyond = sim.spawnEnemy('slime', player.x, player.y - 425)!;
+ const cues: string[] = [];
+ sim.onSound = cue => cues.push(cue);
+ sim.update(.05);
+ aim.x += 100;
+ frames(sim, 1.1);
+ expect(cues).toEqual(['ricochet']);
+ expect(sim.state.projectiles.some(p => p.skillShot === 'ricochet')).toBe(false);
+ expect(beyond.hp).toBe(beyond.maxHp);
 });
 
 it('creates a ground trap on projectile impact and slows a regular enemy entering it later', () => {

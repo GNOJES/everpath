@@ -1,0 +1,43 @@
+{
+  "weaponDamageStep": 0.13,
+  "weaponHasteStep": 0.08,
+  "weaponRangeStep": 0.06,
+  "weaponEvolutionDamage": 1.15,
+  "skillHasteStep": 0.12,
+  "skillDamageStep": 0.4,
+  "skillRadiusStep": 16,
+  "powerStep": 0.15,
+  "hasteStep": 0.1,
+  "speedStep": 0.18,
+  "vitalityHeal": 120,
+  "weaponEvolutionRange": 1.25,
+  "weaponEvolutionHaste": 0.25,
+  "finalSkillDamage": 1.32,
+  "finalSkillHaste": 1.18,
+  "passives": {
+    "power": {
+      "name": "강인한 일격",
+      "subtitle": "MIGHT",
+      "icon": "power",
+      "description": "단계당 모든 공격 피해 +{bonus}%."
+    },
+    "haste": {
+      "name": "신속한 손놀림",
+      "subtitle": "HASTE",
+      "icon": "haste",
+      "description": "단계당 공격 가속 +{bonus}%p. 기본 공격과 스킬을 더 자주 사용합니다."
+    },
+    "vitality": {
+      "name": "생명의 뿌리",
+      "subtitle": "VITALITY",
+      "icon": "vitality",
+      "description": "선택 즉시 잃은 체력을 최대 {heal} 회복합니다."
+    },
+    "speed": {
+      "name": "가벼운 발걸음",
+      "subtitle": "SWIFTNESS",
+      "icon": "speed",
+      "description": "단계당 기본 이동 속도 기준 +{bonus}%."
+    }
+  }
+}

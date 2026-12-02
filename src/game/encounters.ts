@@ -1,4 +1,4 @@
-import { BALANCE, BOSS_PATTERN, CAMPAIGN, PICKUPS } from './config';
+import { BALANCE, CAMPAIGN, PICKUPS } from './config';
 import { clamp } from './math';
 import type { EnemyKind } from './types';
 export const openingProgress = (seconds: number) => clamp(seconds / 120, 0, 1);
@@ -11,17 +11,21 @@ export function spawnInterval(seconds: number): number {
  return normal / (1 - approach * 2 / 3);
 }
 
+// HP and damage already include the growth up to the scheduled minute (challenge rank 0).
+const openingWolf = { kind: 'boss', hp: 1428, damage: 30, xpBars: 1, gold: PICKUPS.firstChestGold } as const;
+const pairedWolf = { kind: 'boss', hp: 1560, damage: 32, xpBars: .35, gold: 110 } as const;
+const loneEnt = { kind: 'briar', hp: 3280, damage: 35, xpBars: 1.55, gold: 240 } as const;
+const lateWolf = { kind: 'boss', hp: 1710, damage: 34, xpBars: .20, gold: 60 } as const;
+const lateEnt = { kind: 'briar', hp: 3600, damage: 37, xpBars: .375, gold: 120 } as const;
 export const MIDDLE_BOSS_WAVES = [
- { at: 120, enemies: [{ kind: 'boss', x: .5, hp: 1.14 }], damageScale: 1, xpScale: 1, firstKillXp: 1, chestGold: PICKUPS.firstChestGold, title: '잿빛 늑대 그롬 등장' },
- { at: 240, enemies: [{ kind: 'boss', x: .25, hp: .64 }, { kind: 'boss', x: .75, hp: .64 }], damageScale: .82, xpScale: .64, firstKillXp: 1.25, chestGold: 100, title: '꽃덩굴 정령 두 마리 등장' },
- { at: 360, enemies: [{ kind: 'boss', x: .25, hp: .86 }, { kind: 'briar', x: .75, hp: .85 }], damageScale: .82, xpScale: .8, firstKillXp: 1.4, chestGold: 120, title: '그롬과 바르크 등장' },
- { at: 480, enemies: [{ kind: 'boss', x: .17, hp: .56 }, { kind: 'briar', x: .39, hp: .59 }, { kind: 'boss', x: .61, hp: .56 }, { kind: 'briar', x: .83, hp: .59 }], damageScale: .65, xpScale: .56, firstKillXp: 1.5, chestGold: 80, title: '그롬 둘과 바르크 둘 등장' },
+ { at: 120, firstKillBonus: 0, enemies: [{ ...openingWolf, x: .5 }], title: '잿빛 늑대 그롬 등장' },
+ { at: 240, firstKillBonus: .65, enemies: [{ ...pairedWolf, x: .25 }, { ...pairedWolf, x: .75 }], title: '잿빛 늑대 두 마리 등장' },
+ { at: 360, firstKillBonus: 0, enemies: [{ ...loneEnt, x: .5 }], title: '꽃덩굴 정령 바르크 등장' },
+ { at: 480, firstKillBonus: .8, enemies: [{ ...lateWolf, x: .17 }, { ...lateEnt, x: .39 }, { ...lateWolf, x: .61 }, { ...lateEnt, x: .83 }], title: '잿빛 늑대 둘과 꽃덩굴 정령 둘 등장' },
 ] as const;
 
-const flowerEntCharge = { dashSpeed: 265, dashDuration: .62 };
-export function bossChargeTiming(middleWave?: number) {
- return middleWave === MIDDLE_BOSS_WAVES[1].at ? flowerEntCharge : BOSS_PATTERN;
-}
+// Give four simultaneous bosses longer openings after attacks.
+export const MIXED_WAVE_RECOVERY = { wolf: .8, ent: 1.6 };
 
 export const FOREST_ENCOUNTERS: { from: number; mix: [EnemyKind, number][] }[] = [
  { from: 0, mix: [['slime', 1]] },
@@ -41,9 +45,9 @@ export function chooseEnemyKind(seconds: number, random: () => number): EnemyKin
 export const FOREST_PHASES = [
  { from: 0, name: '숲의 입구', hint: '이동과 무기 강화 · 떨어진 아이템은 접근해서 획득' },
  { from: 120, name: '가시의 오솔길', hint: '잿빛 늑대 그롬 등장 · 돌진 예고를 피하세요' },
- { from: 240, name: '갑주의 행진', hint: '꽃덩굴 정령 두 마리 등장 · 갑주병 출현' },
- { from: 360, name: '황혼의 포위', hint: '그롬과 바르크 등장 · 포격 예고를 피하세요' },
- { from: 480, name: '뿌리의 심장', hint: '그롬 둘과 바르크 둘 등장 · 10:00 모르바 출현' },
+ { from: 240, name: '갑주의 행진', hint: '잿빛 늑대 두 마리 등장 · 갑주병 출현' },
+ { from: 360, name: '황혼의 포위', hint: '꽃덩굴 정령 바르크 등장 · 포격과 덩굴 예고를 피하세요' },
+ { from: 480, name: '뿌리의 심장', hint: '잿빛 늑대 둘과 꽃덩굴 정령 둘 등장 · 10:00 모르바 출현' },
  { from: 600, name: '모르바의 결계', hint: '100초 안에 모르바를 처치하세요 · 소규모 증원' },
 ];
 export const encounterPhase = (seconds: number) => [...FOREST_PHASES].reverse().find(p => seconds >= p.from) ?? FOREST_PHASES[0];

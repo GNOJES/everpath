@@ -40,56 +40,52 @@ SLASH_COLORS = {
     'b': HILT_BRONZE,
 }
 
-# Crisp pixel sword poses matching Sword.png palette
+# The blade keeps one straight ridge from the point to the gold crossguard.
+SWORD_UPRIGHT = [
+    '..o...',
+    '..io..',
+    '.oiwo.',
+    '.oiwo.',
+    '.oiwo.',
+    '.oiwo.',
+    '.oiwo.',
+    '.oiwo.',
+    '.oiwo.',
+    '.oiwo.',
+    '.oiwo.',
+    '.oiwo.',
+    'oggggo',
+    '..bo..',
+    '..bo..',
+    '..go..',
+    '..oo..',
+]
+
 SWORD_UP_RIGHT_TILT = [
-    '......oo..',
-    '.....oigo.',
-    '....oiwlo.',
-    '...oiwmo..',
-    '..oiwmo...',
-    '..olmdo...',
-    '.olmo.....',
-    '.ogo......',
-    'obg.......',
-    '.o........',
+    '.........o',
+    '........io',
+    '.......iwo',
+    '......iwo.',
+    '.....iwo..',
+    '....iwo...',
+    '.g.iwo....',
+    '..gwo.....',
+    '..bg......',
+    '.bo.g.....',
 ]
-
-SWORD_UP_LEFT_TILT = [
-    '..oo......',
-    '.ogio.....',
-    '.olwio....',
-    '..omwio...',
-    '...omwio..',
-    '...odmlo..',
-    '.....omlo.',
-    '......ogo.',
-    '.......gbo',
-    '........o.',
-]
-
+SWORD_UP_LEFT_TILT = [row[::-1] for row in SWORD_UP_RIGHT_TILT]
 SWORD_SLASH_DIAG_DOWN_RIGHT = [
-    'oo........',
-    'ogoo......',
-    'obblo.....',
-    '..olwmo...',
-    '...omwlo..',
-    '....omwio.',
-    '.....odwio',
-    '......odwo',
-    '.......ooo',
+    'ob..g....',
+    '.bggo....',
+    '..gio....',
+    '.g.iwo...',
+    '....iwo..',
+    '.....iwo.',
+    '......iwo',
+    '.......io',
+    '........o',
 ]
-
-SWORD_SLASH_DIAG_DOWN_LEFT = [
-    '........oo',
-    '......oogo',
-    '.....olbbo',
-    '...omwlo..',
-    '..olwmo...',
-    '.oiwmo....',
-    'oiwdo.....',
-    'owdo......',
-    'ooo.......',
-]
+SWORD_SLASH_DIAG_DOWN_LEFT = [row[::-1] for row in SWORD_SLASH_DIAG_DOWN_RIGHT]
 
 
 def recolor(image: Image.Image) -> Image.Image:
@@ -120,7 +116,7 @@ def build_idle(sheet: Image.Image, sword: Image.Image) -> Image.Image:
 
 def build_motion_sheet(sheet: Image.Image, sword: Image.Image) -> Image.Image:
     motion = Image.new('RGBA', (280, 120), (0, 0, 0, 0))
-    # Flip vertically first so blade curve aims upward-right when rotated to point right.
+    # Rotate the same blade for the horizontal thrust.
     sword_right = sword.transpose(Image.Transpose.FLIP_LEFT_RIGHT).transpose(Image.Transpose.ROTATE_270)
 
     def put_cell(row_idx: int, col_idx: int, cell: Image.Image) -> None:
@@ -274,7 +270,8 @@ def main() -> None:
     args = parser.parse_args()
 
     sheet = recolor(Image.open(SOURCE / 'Knight-SpriteSheet.png').convert('RGBA'))
-    sword = recolor(Image.open(SOURCE / 'Sword.png').convert('RGBA'))
+    sword = Image.new('RGBA', (len(SWORD_UPRIGHT[0]), len(SWORD_UPRIGHT)))
+    draw_pixels(sword, 0, 0, SWORD_UPRIGHT, SLASH_COLORS)
 
     idle = build_idle(sheet, sword)
     motion = build_motion_sheet(sheet, sword)

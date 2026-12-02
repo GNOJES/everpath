@@ -1,0 +1,150 @@
+{
+  "hero": {
+    "name": "엘라",
+    "title": "THE ARCANIST",
+    "role": "마법사",
+    "description": "유도탄으로 견제하고, 재사용 시간이 긴 강력한 주문으로 적을 제압합니다.",
+    "weapon": "별빛 지팡이",
+    "upgradeDescription": "가장 가까운 적 하나를 추적하는 마력탄을 발사합니다.",
+    "icon": "staff",
+    "color": "#7583e8",
+    "hp": 190,
+    "speed": 177,
+    "weaponDamage": 17.6,
+    "skillPower": 7.4,
+    "cooldown": 1,
+    "range": 280,
+    "projectileSpeed": 350,
+    "bars": [
+      2,
+      3,
+      5
+    ],
+    "approach": "유도탄으로 적을 하나씩 줄이고, 냉기 오라로 거리를 벌리세요.",
+    "weaponLevelDescription": "피해·사거리·공격 빈도 증가."
+  },
+  "weapon": {
+    "retargetRange": 260,
+    "turnRate": 6
+  },
+  "evolution": {
+    "name": "천체의 지팡이",
+    "passive": "power",
+    "description": "유도탄으로 적 하나를 추적합니다. 피해가 {damage}%, 조준 거리가 {range}% 증가합니다.",
+    "requiredPassiveLevel": 2
+  },
+  "skills": {
+    "chain": {
+      "name": "집중 낙뢰",
+      "subtitle": "STORMTHREAD",
+      "description": "범위 안에서 가장 가까운 적 하나를 즉시 내리칩니다. 4단계에서 처치하면 다음 발동까지의 시간이 기본의 {cooldownPercent}%가 됩니다.",
+      "icon": "chain",
+      "color": "#a4c8f3",
+      "cooldown": 3.3,
+      "hastePerLevel": 0.28,
+      "radius": 360,
+      "damageMultiplier": 9,
+      "effect": {
+        "killCooldownScale": 0.5
+      }
+    },
+    "fire": {
+      "name": "화염 낙인",
+      "subtitle": "EMBERBLOOM",
+      "description": "범위 안의 가장 가까운 정예에게 즉시 큰 피해를 줍니다. 정예가 없으면 가장 가까운 적 하나를 맞힙니다.",
+      "icon": "fire",
+      "color": "#f0a376",
+      "cooldown": 5.2,
+      "hastePerLevel": 0.24,
+      "radius": 350,
+      "damageMultiplier": 16
+    },
+    "frost": {
+      "name": "냉기 오라",
+      "subtitle": "WINTERVEIL",
+      "description": "나를 따라다니는 오라 안의 적을 계속 느리게 합니다. 중간보스는 감속 효과의 {bossPercent}%를 받으며 최종 보스 모르바는 영향을 받지 않습니다.",
+      "icon": "frost",
+      "color": "#a6dcd9",
+      "effect": {
+        "radius": [
+          110,
+          122,
+          134,
+          146
+        ],
+        "slow": [
+          0.4,
+          0.5,
+          0.6,
+          0.7
+        ],
+        "bossScale": 0.5
+      },
+      "cardDescription": "상시 오라 반경 {radius}. 일반 적 {slow}%, 중간보스 {bossSlow}% 감속."
+    },
+    "meteor": {
+      "name": "별똥별",
+      "subtitle": "FALLING STAR",
+      "description": "{duration}초 동안 {interval}초마다 별똥별이 떨어집니다. 낙하할 때마다 화면 안의 모든 적이 피해를 받습니다.",
+      "icon": "meteor",
+      "color": "#fdba72",
+      "cooldown": 15,
+      "hastePerLevel": 0.2,
+      "damageMultiplier": 3,
+      "effect": {
+        "waves": 3,
+        "interval": 0.5
+      }
+    },
+    "gravity": {
+      "name": "중력장",
+      "subtitle": "GRAVITY WELL",
+      "description": "일정 거리 안의 가장 먼 일반 적에 중력장을 엽니다. 주변에 작은 피해를 주고 일반 적을 중앙으로 끌어당깁니다.",
+      "icon": "gravity",
+      "color": "#c0abff",
+      "cooldown": 4.8,
+      "unlockLevel": 4,
+      "damageMultiplier": 1.5,
+      "effect": {
+        "minRange": 150,
+        "maxRange": 350,
+        "nearGuard": 120,
+        "radius": [
+          80,
+          110,
+          140,
+          165
+        ],
+        "maxPull": 36,
+        "pullScale": 0.55
+      }
+    },
+    "prism": {
+      "name": "프리즘 광선",
+      "subtitle": "PRISM",
+      "description": "가까운 적 여러 명에게 광선을 하나씩 쏩니다. 각 광선은 별개의 적을 같은 피해로 맞힙니다.",
+      "icon": "prism",
+      "color": "#b6f4f5",
+      "cooldown": 6.2,
+      "radius": 300,
+      "count": 3,
+      "unlockLevel": 6,
+      "damageMultiplier": 6.2
+    },
+    "runeCross": {
+      "name": "십자 룬",
+      "subtitle": "CROSS RUNE",
+      "description": "가장 가까운 적 위치에 십자형 룬을 폭발시킵니다. 가로·세로 줄에 있는 적 모두에게 피해를 줍니다.",
+      "icon": "runeCross",
+      "color": "#f5beff",
+      "cooldown": 9,
+      "radius": 96,
+      "unlockLevel": 8,
+      "damageMultiplier": 8,
+      "effect": {
+        "width": 14,
+        "widthStep": 3
+      }
+    }
+  }
+}

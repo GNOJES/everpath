@@ -1,4 +1,5 @@
 import { BALANCE, HEROES, PASSIVES, SKILLS, EVOLUTIONS, FROST_AURA, SHIELD_RECHARGE, ATTACK_SKILL_UPGRADE, skillRankLimit } from './config';
+import { effects, cardDescriptions, describe } from './hero-balance';
 import { archerHitLimit, warriorBlockLimit } from './skill-stats';
 import type { RunState, Upgrade, PassiveId } from './types';
 const reserveChoices: Upgrade[] = [
@@ -9,12 +10,11 @@ const reserveChoices: Upgrade[] = [
 export function availableUpgrades(run: RunState): Upgrade[] {
  const hero = HEROES[run.hero], options: Upgrade[] = [];
  const evolution = EVOLUTIONS[run.hero];
- if (!run.evolved && run.weaponLevel >= BALANCE.weaponMax && run.passives[evolution.passive] >= 2) options.push({ id: 'evolve', name: evolution.name, subtitle: 'WEAPON EVOLUTION', description: evolution.description, icon: hero.icon, level: 0, max: 1, color: hero.color });
+ if (!run.evolved && run.weaponLevel >= BALANCE.weaponMax && run.passives[evolution.passive] >= evolution.requiredPassiveLevel) options.push({ id: 'evolve', name: evolution.name, subtitle: 'WEAPON EVOLUTION', description: evolution.description, icon: hero.icon, level: 0, max: 1, color: hero.color });
  if (run.weaponLevel < BALANCE.weaponMax) {
   const next = run.weaponLevel + 1;
-  let description = '피해·사거리·공격 빈도 증가.';
-  if (run.hero === 'warrior') description += ` 검격 각도 확대 · 탄환 최대 ${warriorBlockLimit(next, false)}발 방어.`;
-  if (run.hero === 'archer') description += ` 화살 한 발로 최대 ${archerHitLimit(next, false)}명 명중.`;
+  const limit = run.hero === 'warrior' ? warriorBlockLimit(next, false) : archerHitLimit(next, false);
+  const description = describe(hero.weaponLevelDescription, {limit});
   options.push({ id: 'weapon', name: hero.weapon, subtitle: 'WEAPON UPGRADE', description, icon: hero.icon, level: run.weaponLevel, max: BALANCE.weaponMax, color: hero.color });
  }
  for (const id of hero.skills) {
@@ -23,18 +23,18 @@ export function availableUpgrades(run: RunState): Upgrade[] {
   let description = skill.description;
   if (id === 'shield') {
    const recharge = level ? `${SHIELD_RECHARGE[level - 1]} → ${SHIELD_RECHARGE[level]}` : SHIELD_RECHARGE[0];
-   description = `피격 1회 차단. 방패가 깨지면 재충전 · 기본 ${recharge}초.`;
+   description = describe(cardDescriptions.shield, {recharge});
   } else if (id === 'frost') {
    const slow = Math.round(FROST_AURA.slow[level] * 100);
    const radius = level ? `${FROST_AURA.radius[level - 1]} → ${FROST_AURA.radius[level]}` : FROST_AURA.radius[0];
-   description = `상시 오라 반경 ${radius}. 일반 적 ${slow}%, 중간보스 ${slow / 2}% 감속.`;
+   description = describe(cardDescriptions.frost, {radius, slow, bossSlow: Number((FROST_AURA.slow[level] * FROST_AURA.bossScale * 100).toFixed(2))});
   } else if (level === BALANCE.skillMax) {
    description = ATTACK_SKILL_UPGRADE.description;
-   if (id === 'chain') description += ' 처치 시 다음 낙뢰 대기 시간 절반.';
-   if (id === 'ricochet') description += ' 최대 명중 대상 5 → 6명.';
-   if (id === 'snare') description += ' 덫 4 → 5초, 감속 68 → 80%.';
-   if (id === 'blastArrow') description += ' 불 장판 4 → 5초.';
-   if (id === 'gravity') description += ' 중력장 반경 140 → 165.';
+   if (id === 'chain') description += ` 처치 시 다음 낙뢰 대기 시간 ${effects.chain.killCooldownScale * 100}%.`;
+   if (id === 'ricochet') description += ` 최대 명중 대상 ${skill.count + level - 1} → ${skill.count + level}명.`;
+   if (id === 'snare') description += ` 덫 ${effects.snare.duration[level - 1]} → ${effects.snare.duration[level]}초, 감속 ${Math.round(effects.snare.slow[level - 1] * 100)} → ${Math.round(effects.snare.slow[level] * 100)}%.`;
+   if (id === 'blastArrow') description += ` 불 장판 ${effects.blastArrow.duration[level - 1]} → ${effects.blastArrow.duration[level]}초.`;
+   if (id === 'gravity') description += ` 중력장 반경 ${effects.gravity.radius[level - 1]} → ${effects.gravity.radius[level]}.`;
   }
   options.push({ id: `skill:${id}`, ...skill, level, max, description });
  }

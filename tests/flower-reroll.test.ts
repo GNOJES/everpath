@@ -55,47 +55,57 @@ it('keeps guaranteed recovery and evolution, and saves charges when there is no 
  expect(s.rerolls).toBe(1);
 });
 
-function flowerRun(hero: HeroId, playerX = 216) {
+function stagedWave(hero: HeroId, at: number, playerX = 216) {
  const sim = new GameSimulation(hero, parseSave(null), () => .5);
  Object.assign(sim, {spawnTimer:999, attackTimer:999});
- const s = sim.state; s.elapsed = 239.99; s.nextBoss = 240; sim.update(.02);
+ const s = sim.state; s.elapsed = at - .02; s.nextBoss = at; sim.update(.02);
  Object.assign(s.player, {x:playerX, y:450});
- s.enemies.forEach((e,i) => Object.assign(e, {entryTarget:undefined, x:playerX + i * 95, y:330, timer:i * 1.45}));
+ s.enemies.forEach((e,i) => Object.assign(e, {entryTarget:undefined, x:playerX + i * 12, y:260, timer:0}));
  return sim;
 }
 
-it.each(['warrior','archer','mage'] as const)('%s can dodge the paired vines and charge from the middle or edge', hero => {
+function soloVineCast(hero: HeroId, playerX = 216) {
+ const sim = stagedWave(hero, 360, playerX);
+ const s = sim.state, [ent] = s.enemies;
+ sim.update(.02);
+ expect(s.hazards.map(h => h.impactSound)).toEqual(['briarImpact', 'briarImpact']);
+ s.hazards = [];
+ Object.assign(ent, {phase:'chase', timer:0});
+ return sim;
+}
+
+it.each(['warrior','archer','mage'] as const)('%s can evade the solo flower ent vines from the middle or edge', hero => {
  for (const x of [32,216,400]) {
-  const sim = flowerRun(hero,x), s = sim.state;
+  const sim = soloVineCast(hero,x), s = sim.state;
   sim.update(1/60);
   const wall = s.hazards.find(h => h.kind === 'vines')!;
   expect(wall.fired).toBe(false);
   const open = x < 216 ? 1 : -1;
   expect(Math.sign(wall.x - x)).toBe(-open);
-  for(let i=0;i<210;i++) sim.update(1/60,{x:i>=30 && i<76 ? open : 0,y:0});
+  for(let i=0;i<180;i++) sim.update(1/60,{x:i>=30 && i<76 ? open : 0,y:0});
   expect(s.player.hp).toBe(s.player.maxHp);
  }
 });
 
-it('alternates chargers and reverts to a solo charge after one ent dies', () => {
- const sim = flowerRun('warrior'), s = sim.state;
- const [left,right] = s.enemies;
- s.player.invincible = 999;
- const chargers: number[] = [];
- for(let i=0;i<1000;i++){
-  const phases = s.enemies.map(e => e.phase);
+it('keeps vines with the flower ents at eight minutes and both wolves charging at four', () => {
+ const wolves = stagedWave('warrior', 240);
+ wolves.update(.02);
+ expect(wolves.state.enemies.map(e => e.phase)).toEqual(['warn','warn']);
+ expect(wolves.state.hazards).toHaveLength(0);
+ const sim = stagedWave('warrior', 480), s = sim.state;
+ const ents = s.enemies.filter(e => e.kind === 'briar');
+ const attacks: [number, string][] = [];
+ sim.onEnemyAttack = e => attacks.push([e.id, s.hazards.at(-1)!.kind]);
+ for (let i = 0; i < 2; i++) {
+  for (const ent of ents) Object.assign(ent, {phase:'chase', timer:0});
   sim.update(.02);
-  s.enemies.forEach((e,j) => { if(e.phase === 'warn' && phases[j] !== 'warn') chargers.push(e.id); });
  }
- expect(chargers.slice(0,3)).toEqual([left.id,right.id,left.id]);
- right.hp=0; left.phase='chase'; left.timer=0; s.hazards=[];
- sim.update(.02);
- expect(left.phase).toBe('warn');
- expect(s.hazards).toHaveLength(0);
+ expect(attacks).toEqual([[ents[0].id,'slam'],[ents[1].id,'vines'],[ents[0].id,'vines'],[ents[1].id,'slam']]);
+ expect(s.enemies.filter(e => e.kind === 'boss').every(e => e.phase === 'warn')).toBe(true);
 });
 
 it('vines warn before dealing a single hit, respect time stop, then expire', () => {
- const sim = flowerRun('mage'), s=sim.state;
+ const sim = soloVineCast('mage'), s=sim.state;
  sim.update(.02);
  const vine = s.hazards[0]; const hp=s.player.hp;
  s.player.x=vine.x; s.player.y=vine.y+FLOWER_VINES.halfHeight-2;

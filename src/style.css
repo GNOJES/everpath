@@ -57,6 +57,9 @@
 .button,.button.secondary,.text-button,.shop-item h3,.backup-controls h3,.settings-controls h3,.settings-sliders label>span{font-size:15px}
 .title-logo{margin-top:16%}.title-actions{margin-top:auto}
 .modal-topbar>span:not(.purse){font-size:13px;letter-spacing:0}
+.screen-select .modal-topbar>span:not(.purse){font-size:clamp(20px,5.6cqw,26px);line-height:1.15}
+.screen-select .purse{font:750 clamp(17px,4.8cqw,22px)/1.15 system-ui;font-variant-numeric:tabular-nums}
+.screen-select .purse .icon{width:1em;height:1em}
 .menu-heading h2,.overlay h2{font-size:clamp(22px,6cqw,31px)}
 .hero-card strong,.hero-detail-title h3,.upgrade-copy strong{font-size:17px}
 .hero-detail-title h3 small,.upgrade-description{font-size:13px}
@@ -231,7 +234,7 @@ html,body{overscroll-behavior-y:none}
 .upgrade-card:active{background:#dce8ff;border-color:#365fb2;box-shadow:inset 0 0 0 1px #365fb2}
 .upgrade-card:focus-visible{outline:2px solid #315bea;outline-offset:2px}
 .upgrade-card>.skill-icon{width:30px;height:30px;border-radius:6px;border-color:#a7b9dc;color:#254b91;background:#e3edff}
-.upgrade-card>.skill-icon>.icon{width:18px;height:18px}
+.upgrade-card>.skill-icon>.icon{width:24px;height:24px}
 .upgrade-copy{gap:3px}
 .upgrade-card-heading{display:flex;align-items:center;justify-content:space-between;gap:4px;min-width:0}
 .upgrade-badge{flex:none;white-space:nowrap;padding:2px 5px;border-radius:4px;background:#e7ecf4;color:#344663;font-size:11px;font-weight:800}
@@ -299,7 +302,7 @@ html,body{overscroll-behavior-y:none}
 .pause-skills details{border:1px solid var(--mini-line,#b8c9e3);border-radius:5px;background:var(--mini-tile,#edf3ff)}
 .pause-skills summary{display:flex;align-items:center;gap:7px;min-height:42px;padding:3px 8px;list-style:none;font-size:13px;word-break:keep-all;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 .pause-skills summary::-webkit-details-marker{display:none}
-.pause-skills summary .icon{width:15px;height:15px;flex:none}
+.pause-skills summary .icon{width:24px;height:24px;flex:none}
 .pause-skills summary b{margin-left:auto;font-size:11px;white-space:nowrap}
 .pause-skills summary i{width:7px;height:7px;margin:0 2px 3px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
 .pause-skills details[open] summary i{transform:rotate(225deg);margin-block:3px 0}
