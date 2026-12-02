@@ -2,6 +2,37 @@ import { describe, it, expect } from 'vitest';
 import { availableUpgrades, rollUpgrades } from '../src/game/progression';
 import { createRun, GameSimulation } from '../src/game/simulation';
 import { parseSave } from '../src/game/save';
+import { HEROES } from '../src/game/config';
+
+it.each([
+ ['warrior', 'shield'], ['archer', 'snare'], ['mage', 'frost'],
+] as const)('locks all unlearned attacks for this %s expedition', (hero, utility) => {
+ const save = parseSave(null);
+ save.upgrades.reroll = 3;
+ const sim = new GameSimulation(hero, save, () => .56);
+ const run = sim.state;
+ const attacks = HEROES[hero].skills.filter(id => id !== utility);
+ const [first, second, third, ...remaining] = attacks;
+ run.skills = { [first]: 2, [second]: 1, [third]: 1 };
+ run.level = 3;
+ sim.gainXp(run.xpNext);
+ const fourth = remaining.find(id => run.choices.some(choice => choice.id === 'skill:' + id))!;
+ expect(sim.chooseUpgrade('skill:' + fourth)).toBe(true);
+ run.level = 8;
+ const ids = () => availableUpgrades(run).map(option => option.id);
+ const blockedIds = remaining.filter(id => id !== fourth);
+ expect(blockedIds).toHaveLength(3);
+ for (const id of blockedIds) expect(ids()).not.toContain('skill:' + id);
+ expect(ids()).toEqual(expect.arrayContaining([first, second, third, fourth, utility].map(id => 'skill:' + id)));
+ expect(ids()).toEqual(expect.arrayContaining(['weapon', 'passive:power']));
+ sim.gainXp(run.xpNext);
+ expect(sim.rerollChoices()).toBe(true);
+ for (const blocked of blockedIds) expect(sim.chooseUpgrade('skill:' + blocked)).toBe(false);
+ expect(run.choices).toHaveLength(3);
+ const next = createRun(hero, save);
+ next.level = 8;
+ expect(availableUpgrades(next).filter(option => option.id.startsWith('skill:'))).toHaveLength(8);
+});
 describe('upgrade choices', () => {
  it('offers only the selected hero skills and unique choices', () => {
   const run = createRun('archer', parseSave(null)); const pool = availableUpgrades(run);
@@ -9,7 +40,7 @@ describe('upgrade choices', () => {
   const rolled = rollUpgrades(run, () => .1); expect(rolled).toHaveLength(3); expect(new Set(rolled.map(x => x.id)).size).toBe(3);
  });
  it('excludes capped upgrades and handles an empty pool', () => {
-  const run = createRun('warrior', parseSave(null)); run.weaponLevel = 5; run.evolved = true; run.skills = { whirl: 4, blade: 4, shield: 3, bash: 4 }; run.passives = { power: 5, haste: 5, vitality: 5, speed: 5 };
+  const run = createRun('warrior', parseSave(null)); run.weaponLevel = 5; run.evolved = true; run.skills = { whirl: 4, blade: 4, shield: 3, bash: 4, lunge: 4 }; run.passives = { power: 5, haste: 5, vitality: 5, speed: 5 };
   expect(availableUpgrades(run)).toHaveLength(0);
   expect(rollUpgrades(run, () => 0).map(x => x.id)).toEqual(['reserve:gold', 'reserve:hp', 'reserve:speed']);
   run.skills.shield = 2;
@@ -34,20 +65,12 @@ it('offers a fixed-heal vitality card only when injured and guarantees it below 
  expect(new Set(picks.map(x => x.id)).size).toBe(picks.length);
 });
 
-it.each([
- ['warrior', 'lunge', 'quake', 'sunder'],
- ['archer', 'ricochet', 'blastArrow', 'deadeye'],
- ['mage', 'gravity', 'prism', 'runeCross'],
-] as const)('unlocks three additional %s skills through run levels', (hero, early, middle, late) => {
+it.each(['warrior', 'archer', 'mage'] as const)('offers all eight %s skills from the first level-up', hero => {
  const run = createRun(hero, parseSave(null));
- for (const [level, expected] of [[3, []], [4, [early]], [6, [early, middle]], [8, [early, middle, late]]] as const) {
-  run.level = level;
-  const options = availableUpgrades(run).filter(option => [early, middle, late].some(id => option.id === `skill:${id}`));
-  expect(options.map(option => option.id)).toEqual(expected.map(id => `skill:${id}`));
-  const rolled = rollUpgrades(run, () => 0);
-  expect(rolled).toHaveLength(3);
-  if (expected.length) expect(rolled.map(option => option.id)).toContain(`skill:${expected.at(-1)}`);
- }
+ run.level = 2;
+ const options = availableUpgrades(run).filter(option => option.id.startsWith('skill:'));
+ expect(options.map(option => option.id)).toEqual(HEROES[hero].skills.map(id => 'skill:' + id));
+ expect(options).toHaveLength(8);
 });
 
 it('offers the same offensive skill at rank four and caps the shield at rank three', () => {

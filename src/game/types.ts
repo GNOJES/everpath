@@ -11,14 +11,14 @@ export interface Upgrade { id: string; name: string; subtitle: string; descripti
 export interface Player extends Vec { hp: number; maxHp: number; speed: number; invincible: number; shield: number; facing: number }
 export interface Enemy extends Vec { id: number; kind: EnemyKind; hp: number; maxHp: number; speed: number; damage: number; radius: number; elite: boolean; timer: number; phase: 'chase' | 'warn' | 'dash' | 'recover'; aim: Vec; hitFlash: number; seed: number; entryTarget?: Vec; paired?: boolean; flowerSupport?: boolean; middleWave?: number; reinforcement?: boolean; wardenAttack?: number; slowedUntil?: number }
 export type SkillShot = 'blade' | 'volley' | 'pierce' | 'snare' | 'blast' | 'ricochet';
-export type SkillId = 'whirl' | 'blade' | 'shield' | 'bash' | 'lunge' | 'quake' | 'sunder'
+export type SkillId = 'twinCut' | 'forkShot' | 'duskSeal' | 'whirl' | 'blade' | 'shield' | 'bash' | 'lunge' | 'quake' | 'sunder'
  | 'multishot' | 'pierce' | 'rain' | 'snare' | 'ricochet' | 'blastArrow' | 'deadeye'
  | 'chain' | 'fire' | 'frost' | 'meteor' | 'gravity' | 'prism' | 'runeCross';
 export type CombatSound = SkillId | 'shieldBlock' | 'rainImpact' | 'snareImpact' | 'ricochetImpact' | 'blastImpact' | 'meteorImpact' | 'timeStop' | 'chestPickup'
  | 'coinPickup' | 'healPickup' | 'evolve' | 'shamanCast' | 'shamanImpact'
  | 'grormWarn' | 'grormVolley' | 'grormDash' | 'grormSlam' | 'grormDefeat'
  | 'briarWarn' | 'briarImpact' | 'wardenRoots' | 'wardenAim' | 'wardenFan' | 'wardenRing' | 'wardenSlam' | 'defeat' | 'victory';
-export type SkillEffect = 'whirl' | 'shieldRaise' | 'shieldBreak' | 'bash' | 'bashImpact' | 'lance' | 'quake' | 'sunder' | 'ricochet' | 'ricochetImpact' | 'blast' | 'deadeye' | 'gravity' | 'prism' | 'runeCross' | 'evolve';
+export type SkillEffect = 'twinCut' | 'forkShot' | 'duskSeal' | 'whirl' | 'shieldRaise' | 'shieldBreak' | 'bash' | 'bashImpact' | 'lance' | 'quake' | 'sunder' | 'ricochet' | 'ricochetImpact' | 'blast' | 'deadeye' | 'gravity' | 'prism' | 'runeCross' | 'evolve';
 export interface MeteorShower { elapsed: number; waves: number; damage: number }
 export type FieldShot = { radius: number; duration: number } & ({ kind: 'snare'; slow: number } | { kind: 'burn' });
 export interface Projectile extends Vec { id: number; vx: number; vy: number; radius: number; damage: number; life: number; kind: 'arrow' | 'magic' | 'blade' | 'enemy'; pierce: number; hit: Set<number>; target?: number; pierceScale?: number; skillShot?: SkillShot; field?: FieldShot; sprite?: 'enemy-arrow' | 'grorm-orb' | 'warden-thorn' }
@@ -38,4 +38,4 @@ export type CombatFeedback =
  | { kind: 'chestCollected'; pickup: Pickup; amount: number };
 export interface RunState { runId: string; hero: HeroId; status: 'running' | 'paused' | 'upgrade' | 'gameover' | 'victory'; elapsed: number; rank: number; evolved: boolean; finalSpawned: boolean; rerolls: number; timeStopCharges: number; timeStopRemaining: number; pickups: Pickup[]; scroll: number; player: Player; enemies: Enemy[]; projectiles: Projectile[]; effects: Effect[]; hazards: Hazard[]; groundFields: GroundField[]; meteorShower?: MeteorShower; level: number; xp: number; xpNext: number; kills: number; spawned: number; escaped: number; withdrawn: number; bosses: number; gold: number; weaponLevel: number; skills: Record<string, number>; passives: Record<PassiveId, number>; choices: Upgrade[]; nextBoss: number }
 export interface HeroConfig { weaponLevelDescription: string; approach: string; id: HeroId; name: string; title: string; role: string; description: string; weapon: string; upgradeDescription: string; icon: string; color: string; hp: number; speed: number; weaponDamage: number; skillPower: number; cooldown: number; range: number; projectileSpeed: number; skills: SkillId[]; bars: [number, number, number] }
-export interface SkillConfig { name: string; subtitle: string; description: string; icon: string; color: string; cooldown: number; damage: number; radius: number; count: number; damagePerLevel?: number; hastePerLevel?: number; radiusPerLevel?: number; unlockLevel?: number; maxRank?: number }
+export interface SkillConfig { name: string; subtitle: string; description: string; icon: string; color: string; cooldown: number; damage: number; radius: number; count: number; damagePerLevel?: number; hastePerLevel?: number; radiusPerLevel?: number; maxRank?: number }

@@ -2,6 +2,11 @@ import { BALANCE, HEROES, PASSIVES, SKILLS, EVOLUTIONS, FROST_AURA, SHIELD_RECHA
 import { effects, cardDescriptions, describe } from './hero-balance';
 import { archerHitLimit, warriorBlockLimit } from './skill-stats';
 import type { RunState, Upgrade, PassiveId } from './types';
+export const attackSkillLimit = 4;
+const utilitySkills = new Set(['shield', 'snare', 'frost']);
+export function learnedAttackCount(run: RunState): number {
+ return HEROES[run.hero].skills.filter(id => !utilitySkills.has(id) && run.skills[id] > 0).length;
+}
 const reserveChoices: Upgrade[] = [
  { id: 'reserve:gold', name: '골드', subtitle: '', description: '원정 골드 +8', icon: 'coin', level: 0, max: 0, color: '#a36a28' },
  { id: 'reserve:hp', name: '최대 체력', subtitle: '', description: '이번 원정의 최대 체력 +4', icon: 'heart', level: 0, max: 0, color: '#ae4b56' },
@@ -17,9 +22,11 @@ export function availableUpgrades(run: RunState): Upgrade[] {
   const description = describe(hero.weaponLevelDescription, {limit});
   options.push({ id: 'weapon', name: hero.weapon, subtitle: 'WEAPON UPGRADE', description, icon: hero.icon, level: run.weaponLevel, max: BALANCE.weaponMax, color: hero.color });
  }
+ const attacksFull = learnedAttackCount(run) >= attackSkillLimit;
  for (const id of hero.skills) {
   const skill = SKILLS[id], level = run.skills[id] ?? 0, max = skillRankLimit(skill);
-  if (run.level < (skill.unlockLevel ?? 1) || level >= max) continue;
+  if (level >= max) continue;
+  if (attacksFull && level === 0 && !utilitySkills.has(id)) continue;
   let description = skill.description;
   if (id === 'shield') {
    const recharge = level ? `${SHIELD_RECHARGE[level - 1]} → ${SHIELD_RECHARGE[level]}` : SHIELD_RECHARGE[0];
@@ -56,16 +63,12 @@ export function rollUpgrades(run: RunState, random: () => number, previous: Upgr
  const previousIds = new Set(previous.map(option => option.id));
  const repeats = pool.filter(option => previousIds.has(option.id));
  const fresh = pool.filter(option => !previousIds.has(option.id));
- const unlockLevel = (option: Upgrade) => SKILLS[option.id.slice(6)]?.unlockLevel;
  const isFinalSkillRank = (option: Upgrade) => option.id.startsWith('skill:') && option.level === BALANCE.skillMax;
- const regular = fresh.filter(option => !isFinalSkillRank(option) && !unlockLevel(option));
- const advanced = fresh.filter(option => !isFinalSkillRank(option) && unlockLevel(option));
+ const regular = fresh.filter(option => !isFinalSkillRank(option));
  const finalRanks = fresh.filter(isFinalSkillRank);
- const featured = advanced.find(option => unlockLevel(option) === run.level)
-  ?? (advanced.length && run.level >= 9 && run.level % 3 === 0 ? advanced[(run.level / 3 - 3) % advanced.length] : undefined)
-  ?? (finalRanks.length ? finalRanks[run.level % finalRanks.length] : undefined);
+ const featured = finalRanks.length ? finalRanks[run.level % finalRanks.length] : undefined;
  if (featured) result.push(featured);
- for (const candidates of [regular, advanced.filter(option => option !== featured), finalRanks.filter(option => option !== featured), repeats]) {
+ for (const candidates of [regular, finalRanks.filter(option => option !== featured), repeats]) {
   while (result.length < 3 && candidates.length) result.push(...candidates.splice(Math.min(candidates.length - 1, Math.floor(random() * candidates.length)), 1));
  }
  return [...result, ...reserveChoices].slice(0, 3);

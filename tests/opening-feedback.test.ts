@@ -78,6 +78,7 @@ describe('text-free opening feedback', () => {
   const events: CombatFeedback[] = [];
   const sim = new GameSimulation('warrior', parseSave(null), () => .5);
   sim.onFeedback = event => events.push(event);
+  Object.assign(sim, { spawnTimer: 999 }); // Isolate the chest from regular-enemy kill gold.
   sim.state.elapsed = 119.99;
   sim.update(.02);
   const grorm = sim.state.enemies.find(e => e.middleWave === 120)!;

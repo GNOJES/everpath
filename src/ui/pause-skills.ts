@@ -27,6 +27,7 @@ function primaryStats(sim: GameSimulation, id: SkillId, rank: number): Stat[] {
  if (id === 'meteor') return [{ label: '낙하당 피해', value: number(damage / METEOR_SHOWER.waves) }, { label: `${METEOR_SHOWER.waves}회 합계`, value: number(damage) }];
  const labels: Partial<Record<SkillId, string>> = {
   blade: '검기당 첫 피해', multishot: '화살당 피해', prism: '광선당 피해', ricochet: '첫 대상 피해', snare: '첫 명중 피해',
+  twinCut: '타격당 피해', forkShot: '화살당 피해', duskSeal: '단일 피해',
   sunder: '단일 피해', deadeye: '단일 피해', chain: '단일 피해', fire: '단일 피해',
  };
  return [{ label: labels[id] ?? '적마다 피해', value: number(damage) }];
@@ -75,6 +76,9 @@ function extraSkillValues(sim: GameSimulation, id: SkillId, rank: number): strin
   case 'bash': return [interval, `범위 ${radius}`, `밀어내는 거리 최대 ${effects.bash.knockback + (level - 1) * effects.bash.knockbackStep}`];
   case 'lunge': return [interval, `찌르기 거리 ${radius}`];
   case 'quake': return [interval, `강타 반경 ${radius}`];
+  case 'twinCut': return [interval, '동일 대상 2타', `사거리 ${radius}`];
+  case 'forkShot': return [interval, `최대 ${cfg.count}명 명중`, `사거리 ${radius}`];
+  case 'duskSeal':
   case 'sunder': return [interval, `사거리 ${radius}`];
   case 'multishot': return [interval, `화살 ${cfg.count + (level - 1) * effects.multishot.countStep}발`];
   case 'pierce': return [interval, '관통 횟수 제한 없음'];

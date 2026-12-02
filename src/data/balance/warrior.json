@@ -116,7 +116,6 @@
       "color": "#ffda88",
       "cooldown": 3.8,
       "radius": 186,
-      "unlockLevel": 4,
       "damageMultiplier": 5.2,
       "effect": {
         "width": 12,
@@ -132,7 +131,6 @@
       "cooldown": 5.4,
       "hastePerLevel": 0.3,
       "radius": 126,
-      "unlockLevel": 6,
       "damageMultiplier": 4.5,
       "effect": {
         "slow": 0.48,
@@ -148,8 +146,17 @@
       "cooldown": 5.2,
       "hastePerLevel": 0.4,
       "radius": 200,
-      "unlockLevel": 8,
       "damageMultiplier": 19.4
+    },
+    "twinCut": {
+      "name": "쌍월 베기",
+      "subtitle": "TWIN CRESCENT",
+      "description": "가장 가까운 적 하나를 근접 거리에서 연달아 두 번 벱니다.",
+      "icon": "twinCut",
+      "color": "#ffbf84",
+      "cooldown": 3.1,
+      "radius": 76,
+      "damageMultiplier": 5.7
     }
   }
 }

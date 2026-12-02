@@ -103,7 +103,6 @@
       "icon": "gravity",
       "color": "#c0abff",
       "cooldown": 4.8,
-      "unlockLevel": 4,
       "damageMultiplier": 1.5,
       "effect": {
         "minRange": 150,
@@ -128,7 +127,6 @@
       "cooldown": 6.2,
       "radius": 300,
       "count": 3,
-      "unlockLevel": 6,
       "damageMultiplier": 6.2
     },
     "runeCross": {
@@ -139,12 +137,21 @@
       "color": "#f5beff",
       "cooldown": 9,
       "radius": 96,
-      "unlockLevel": 8,
       "damageMultiplier": 8,
       "effect": {
         "width": 14,
         "widthStep": 3
       }
+    },
+    "duskSeal": {
+      "name": "황혼 인장",
+      "subtitle": "DUSK SEAL",
+      "description": "범위 안에서 남은 체력이 가장 낮은 적 하나에게 인장을 터뜨립니다.",
+      "icon": "duskSeal",
+      "color": "#de8aff",
+      "cooldown": 3.4,
+      "radius": 285,
+      "damageMultiplier": 7.6
     }
   }
 }

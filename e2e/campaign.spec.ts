@@ -118,10 +118,10 @@ test('skill upgrades fit a short phone and remain legible while pressed', async 
  for (const hero of ['mage','archer','warrior']) {
   await page.locator(`[data-hero="${hero}"]`).click();
   const drawings = await page.locator('.starting-skills .skill-emblem').evaluateAll(icons => icons.map(svg => svg.innerHTML));
-  expect(drawings).toHaveLength(7);
+  expect(drawings).toHaveLength(8);
   drawings.forEach(drawing => emblems.add(drawing));
  }
- expect(emblems.size).toBe(21);
+ expect(emblems.size).toBe(24);
  const portraits = await page.locator('.hero-card img').evaluateAll(async elements => {
   const images = elements as HTMLImageElement[];
   await Promise.all(images.map(image => image.decode()));
@@ -141,6 +141,7 @@ test('skill upgrades fit a short phone and remain legible while pressed', async 
  const panel = page.locator('.upgrade-panel');
  await expect(panel.locator('.upgrade-card')).toHaveCount(3);
  await expect(panel.locator('.upgrade-heading img')).toHaveAttribute('src', portraits[0].src);
+ await expect(panel.locator('.upgrade-capacity')).toContainText('공격기 1/4');
  const weapon = panel.locator('[data-id="weapon"]');
  await expect(weapon.locator('.upgrade-numbers')).toHaveText('적마다 피해 17.8 → 20.11');
  await expect(panel.locator('[data-id="skill:whirl"] .upgrade-numbers')).toHaveText('적마다 피해 16.64');

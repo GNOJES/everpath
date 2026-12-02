@@ -192,6 +192,28 @@ export function renderSkillEffect(g: Phaser.GameObjects.Graphics, effect: Effect
  const progress = 1 - opacity;
  const alpha = Math.min(1, opacity * 1.6);
  switch (kind) {
+  case 'twinCut': {
+   const reach = radius * (.6 + progress);
+   g.lineStyle(4, color, alpha).beginPath().arc(x - 4, y, reach, -.95, 1.2).strokePath();
+   if (progress > .16) g.lineStyle(3, 0xffedc5, alpha).beginPath().arc(x + 4, y, reach, 2.1, 4.2).strokePath();
+   break;
+  }
+  case 'forkShot': {
+   const t = Math.min(1, progress * 4);
+   const dx = x2 - x, dy = y2 - y, length = Math.hypot(dx, dy) || 1;
+   const tx = x + dx * t, ty = y + dy * t;
+   g.lineStyle(2, color, alpha).lineBetween(tx - dx * .24, ty - dy * .24, tx, ty);
+   const ux = dx / length, uy = dy / length;
+   g.fillStyle(0xe3ffe2, alpha).fillTriangle(tx, ty, tx - 9*ux + 4*uy, ty - 9*uy - 4*ux, tx - 9*ux - 4*uy, ty - 9*uy + 4*ux);
+   break;
+  }
+  case 'duskSeal': {
+   const reach = radius * (1.1 - .75 * progress);
+   g.lineStyle(2, color, alpha).strokeCircle(x, y, reach);
+   g.lineStyle(3, 0xffccff, alpha).beginPath().moveTo(x,y-reach).lineTo(x+reach*.55,y)
+    .lineTo(x,y+reach).lineTo(x-reach*.55,y).closePath().strokePath();
+   break;
+  }
   case 'whirl':
    renderSwordCut(g, effect, opacity);
    break;

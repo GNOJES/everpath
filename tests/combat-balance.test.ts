@@ -1,3 +1,4 @@
+import { attackSkillStats } from '../src/game/skill-stats';
 import { describe, it, expect } from 'vitest';
 import { GameSimulation } from '../src/game/simulation';
 import { BOSS_PATTERN, HEROES, SKILLS } from '../src/game/config';
@@ -756,3 +757,25 @@ it('keeps single-target and area spells distinct with the same damage rules', ()
   expect(sim.state.player.maxHp).toBe(baseMax);
   expect(sim.state.player.hp).toBe(160);
  });
+
+it.each([
+ ['warrior', 'twinCut'], ['archer', 'forkShot'], ['mage', 'duskSeal'],
+] as const)('%s new attack hits its intended targets at all four ranks', (hero, skill) => {
+ for (const rank of [1, 2, 3, 4]) {
+  const sim = new GameSimulation(hero, parseSave(null), () => .5);
+  Object.assign(sim, { spawnTimer: 999, attackTimer: 999 });
+  const p = sim.state.player;
+  const enemies = [35, 55, 72, 490].map((dy, i) => {
+   const enemy = sim.spawnEnemy('brute', p.x, p.y - dy)!;
+   enemy.hp = enemy.maxHp = 2000 - 200 * i;
+   return enemy;
+  });
+  sim.state.skills[skill] = rank;
+  sim.state.timeStopRemaining = 1;
+  sim.update(.01);
+  const damage = attackSkillStats(skill, rank, sim.power, sim.haste).damage;
+  const hits = hero === 'warrior' ? [2,0,0,0] : hero === 'archer' ? [1,1,0,0] : [0,0,1,0];
+  enemies.forEach((enemy, i) => expect(enemy.maxHp - enemy.hp).toBeCloseTo(damage * hits[i]));
+  expect(sim.state.effects.some(effect => effect.kind === skill)).toBe(true);
+ }
+});

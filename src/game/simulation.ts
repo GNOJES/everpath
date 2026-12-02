@@ -475,6 +475,26 @@ export class GameSimulation {
    s.meteorShower = { elapsed: 0, waves: 0, damage: damage / METEOR_SHOWER.waves };
    return true;
   }
+  if (id === 'forkShot') {
+   const struck = new Set<number>();
+   for (let i = 0; i < cfg.count; i++) {
+    const marked = this.nearest(p, radius, struck);
+    if (!marked) break;
+    struck.add(marked.id);
+    this.effect(id, p, 0x86edaa, 6, .21, 0, undefined, marked);
+    this.damageEnemy(marked, damage);
+   }
+   return struck.size > 0;
+  }
+  if (id === 'twinCut' || id === 'duskSeal') {
+   const marked = id === 'twinCut' ? this.nearest(p, radius, new Set<number>(), true)
+    : this.priorityTarget(p, radius, enemy => -enemy.hp);
+   if (!marked) return false;
+   this.effect(id, marked, id === 'twinCut' ? 0xffb668 : 0xce78ff, 21, .36);
+   if (id === 'twinCut') this.damageEnemy(marked, damage, 0);
+   this.damageEnemy(marked, damage);
+   return true;
+  }
   if (!target) return false;
   if (id === 'lunge') {
    const close = this.priorityTarget(p, radius);

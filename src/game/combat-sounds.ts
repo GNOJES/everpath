@@ -5,6 +5,9 @@ type Noise = [center: number, seconds: number, gain: number, delay?: number, end
 interface SoundProfile { tones: Tone[]; noise?: Noise; tail?: Noise }
 
 export const COMBAT_SOUNDS: Record<CombatSound, SoundProfile> = {
+ twinCut: { tones: [[430, 180, .08, .055, 'triangle'], [590, 245, .10, .064, 'triangle', .07]], noise: [1800, .12, .12] },
+ forkShot: { tones: [[520, 170, .06, .06, 'triangle'], [710, 215, .065, .05, 'triangle', .035]], noise: [3800, .07, .09] },
+ duskSeal: { tones: [[560, 260, .19, .075, 'sine'], [837, 390, .17, .042, 'sine', .035]] },
  // Steel, shields and impact.
  whirl: { tones: [[265, 95, .17, .055, 'triangle']], noise: [1700, .19, .16] },
  blade: { tones: [[195, 465, .16, .06, 'triangle'], [740, 330, .14, .038, 'sine', .045]], noise: [3600, .1, .08] },
@@ -70,6 +73,9 @@ export const STORYBOOK_CUES: Partial<Record<CombatSound, SoundProfile>> = {
 };
 
 export const MINI_WORLD_CUES: Partial<Record<CombatSound, SoundProfile>> = {
+ twinCut: { tones: [[760, 420, .086, .034, 'triangle', .07]], noise: [1100, .095, .16, 0, 3200], tail: [2600, .12, .16, .075, 680] },
+ forkShot: { tones: [[403, 190, .07, .06, 'triangle'], [587, 260, .062, .055, 'triangle', .036]], noise: [3400, .085, .12, 0, 1420] },
+ duskSeal: { tones: [[762, 380, .21, .075, 'sine'], [1143, 574, .18, .045, 'sine', .038]], tail: [1750, .15, .065, .045, 690] },
  // Swept air for blades, short resonances for metal, staggered debris for the ground.
  whirl: { tones: [], noise: [760, .21, .22, 0, 2650, .055], tail: [2200, .15, .15, .082, 540, .026] },
  blade: { tones: [[1450, 990, .17, .017, 'sine', .032]], noise: [2850, .21, .19, 0, 660, .029] },

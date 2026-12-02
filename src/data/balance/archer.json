@@ -120,7 +120,6 @@
       "hastePerLevel": 0.3,
       "radius": 310,
       "count": 3,
-      "unlockLevel": 4,
       "damageMultiplier": 3.6,
       "effect": {
         "bounceRange": 104,
@@ -137,7 +136,6 @@
       "hastePerLevel": 0.15,
       "radius": 52,
       "radiusPerLevel": 29,
-      "unlockLevel": 6,
       "damageMultiplier": 1.6,
       "effect": {
         "aimRange": 310,
@@ -161,8 +159,20 @@
       "cooldown": 4.5,
       "hastePerLevel": 0.42,
       "radius": 370,
-      "unlockLevel": 8,
       "damageMultiplier": 15
+    },
+    "forkShot": {
+      "name": "갈래 사격",
+      "subtitle": "FORKED SHOT",
+      "description": "가까운 적부터 최대 {targets}명에게 한 발씩 속사합니다. 적이 하나면 한 발만 명중합니다.",
+      "icon": "forkShot",
+      "color": "#96f3a1",
+      "cooldown": 3.6,
+      "radius": 345,
+      "damageMultiplier": 6.8,
+      "damagePerLevel": 0.7,
+      "hastePerLevel": 0.18,
+      "count": 2
     }
   }
 }
