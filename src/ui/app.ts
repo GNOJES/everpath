@@ -249,10 +249,10 @@ export class App {
  private renderSelect() {
   const selected = HEROES[this.hero];
   const evolution = `<p class="hero-clear-record">클리어 ${this.store.data.clears[this.hero]}회 · 무기 진화: ${escapeHtml(EVOLUTIONS[this.hero].name)}
-   <br>조건: 기본무기 ${BALANCE.weaponMax} + ${escapeHtml(PASSIVES[EVOLUTIONS[this.hero].passive].name)} ${EVOLUTIONS[this.hero].requiredPassiveLevel}</p>`;
+   <br>조건: 원정 Lv.${BALANCE.evolutionUnlockLevel} · 기본무기 ${BALANCE.weaponMax} + ${escapeHtml(PASSIVES[EVOLUTIONS[this.hero].passive].name)} ${EVOLUTIONS[this.hero].requiredPassiveLevel}</p>`;
   const skills = `<div class="starting-skills">${selected.skills.map(id => {
    const skill = SKILLS[id];
-   return `<span title="${escapeHtml(skill.description)}">${skillIcon(skill.icon)} ${escapeHtml(skill.name)}</span>`;
+   return `<span title="${skill.unlockLevel && skill.unlockLevel > 2 ? `원정 Lv.${skill.unlockLevel}부터 · ` : ''}${escapeHtml(skill.description)}">${skillIcon(skill.icon)} ${escapeHtml(skill.name)}</span>`;
   }).join('')}</div>`;
   this.overlay.innerHTML = `<div class="menu-panel">${this.topbar('영웅 선택', 'title')}
    <div class="menu-heading"><h2>누구와 떠날까요?</h2></div>

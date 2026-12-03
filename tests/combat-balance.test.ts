@@ -544,57 +544,21 @@ it('lets a dodged lightning arrow expire at its range without discharging', () =
  expect(beyond.hp).toBe(beyond.maxHp);
 });
 
-it('creates a ground trap on projectile impact and slows a regular enemy entering it later', () => {
- const sim = new GameSimulation('archer', parseSave(null), () => .5);
- const { player } = sim.state;
- sim.state.skills.snare = 1;
- const target = sim.spawnEnemy('brute', player.x, player.y - 140)!;
- target.speed = 0;
- sim.update(.05);
- expect(target.hp).toBe(target.maxHp);
- expect(sim.state.groundFields).toHaveLength(0);
- frames(sim, .25);
- const trap = sim.state.groundFields.find(field => field.kind === 'snare')!;
- expect(trap).toBeDefined();
- const y = trap.groundY + sim.state.scroll;
- const entrant = sim.spawnEnemy('slime', trap.x, y)!;
- const boss = sim.spawnEnemy('boss', trap.x, y)!;
- entrant.speed = boss.speed = 100;
- const start = sim.state.scroll;
- sim.update(.05);
- expect(entrant.y - y).toBeCloseTo((100 * .52 + 2.8) * .05);
- expect(boss.y - y).toBeCloseTo(100 * .05);
- expect(trap.groundY + sim.state.scroll - y).toBeCloseTo(sim.state.scroll - start);
-});
-
-it.each([['snare', 'snare'], ['blastArrow', 'burn']] as const)('holds a mastered %s field for five seconds', (skill, kind) => {
+it('holds a mastered explosion field for five seconds', () => {
  const sim = new GameSimulation('archer', parseSave(null), () => .5);
  const { player, skills } = sim.state;
  const target = sim.spawnEnemy('brute', player.x, player.y - 32)!;
  target.speed = 0;
  target.hp = target.maxHp = 1000;
- skills[skill] = 4;
+ skills.blastArrow = 4;
  sim.update(.05);
- const field = sim.state.groundFields.find(entry => entry.kind === kind)!;
+ const field = sim.state.groundFields[0];
  expect(field.remaining).toBe(5);
- if (field.kind === 'snare') expect(field.slow).toBe(.8);
- delete skills[skill];
+ delete skills.blastArrow;
  frames(sim, 4.9);
  expect(sim.state.groundFields).toContain(field);
  frames(sim, .15);
  expect(sim.state.groundFields).not.toContain(field);
-});
-
-it('uses the strongest overlapping trap once, including the mastered 80% slow', () => {
- const sim = new GameSimulation('archer', parseSave(null), () => .5);
- const { player, groundFields } = sim.state;
- const mob = sim.spawnEnemy('brute', player.x, player.y - 150)!;
- mob.speed = 100;
- const y = mob.y;
- const field = { kind: 'snare' as const, x: mob.x, groundY: y, radius: 65, remaining: 5 };
- groundFields.push({...field, slow: .48}, {...field, slow: .8});
- sim.update(.05);
- expect(mob.y - y).toBeCloseTo((100 * .2 + 2.8) * .05);
 });
 
 it('deals one burn tick per half second in overlapping fields with different strengths and start times', () => {
@@ -836,4 +800,106 @@ it.each(['ground','charge','slam','projectile'] as const)('does not evade direct
  sim.state.passives.speed = 3;
  sim.damagePlayer(12, cause, sim.state.player);
  expect(sim.state.player.hp).toBe(sim.state.player.maxHp - 12);
+});
+
+it('evolved mage shards scatter and all return to a lone surviving target', () => {
+ const sim = new GameSimulation('mage', parseSave(null), () => .5);
+ const {player} = sim.state;
+ const target = sim.spawnEnemy('brute', player.x, player.y - 110)!;
+ target.hp = target.maxHp = 10000;
+ sim.state.weaponLevel = 5;
+ sim.state.evolved = true;
+ sim.state.timeStopRemaining = 3;
+ Object.assign(sim, {spawnTimer:999, attackTimer:0});
+ sim.update(.025);
+ Object.assign(sim, {attackTimer:999});
+ for (let i = 0; i < 100; i++) sim.update(.025);
+ expect(target.maxHp - target.hp).toBeCloseTo(sim.damage * 2);
+});
+
+it('evolved archer reaches enemies beyond the former fifth-hit cap', () => {
+ const sim = new GameSimulation('archer', parseSave(null), () => .5);
+ const {player} = sim.state;
+ sim.state.evolved = true;
+ sim.state.weaponLevel = 5;
+ sim.state.timeStopRemaining = 3;
+ Object.assign(sim, {spawnTimer:999, attackTimer:0});
+ const targets = Array.from({length:7}, (_, i) => {
+  const target = sim.spawnEnemy('brute', player.x, player.y - 40 * (i + 1))!;
+  target.hp = target.maxHp = 10000;
+  return target;
+ });
+ sim.update(.025);
+ Object.assign(sim, {attackTimer:999});
+ for (let i = 0; i < 35; i++) sim.update(.025);
+ expect(targets.every(target => target.hp < target.maxHp)).toBe(true);
+});
+
+it('evolved warrior launches a short piercing blade instead of damaging at cast time', () => {
+ const sim = new GameSimulation('warrior', parseSave(null), () => .5);
+ sim.state.weaponLevel = 5;
+ sim.state.evolved = true;
+ sim.state.timeStopRemaining = 2;
+ Object.assign(sim, {spawnTimer:999, attackTimer:0});
+ const p = sim.state.player;
+ const targets = [45,135,225].map(distance => {
+  const enemy = sim.spawnEnemy('brute',p.x,p.y-distance)!;
+  enemy.hp = enemy.maxHp = 10000;
+  return enemy;
+ });
+ sim.update(.025);
+ expect(sim.state.projectiles.some(shot => shot.evolution === 'blade')).toBe(true);
+ expect(targets[0].hp).toBe(10000);
+ Object.assign(sim,{attackTimer:999});
+ for (let i=0; i<30; i++) sim.update(.025);
+ expect(targets.map(enemy=>Math.round(enemy.maxHp-enemy.hp))).toEqual([Math.round(sim.damage),Math.round(sim.damage),0]);
+});
+
+it.each([['skeleton','enemy-arrow'], ['boss','grorm-orb']] as const)(
+ 'wind ward rank one gives time to dodge a real %s shot',
+ (kind, sprite) => {
+  const trial = (rank: number, moveAfter = Infinity) => {
+   const sim = new GameSimulation('archer', parseSave(null), () => .5);
+   Object.assign(sim, {spawnTimer:999, attackTimer:999});
+   sim.state.skills.windWard = rank;
+   const {player} = sim.state;
+   const enemy = sim.spawnEnemy(kind, player.x, player.y - (kind === 'boss' ? 160 : 110))!;
+   enemy.speed = 0;
+   enemy.timer = 0;
+   const dt = 1 / 120;
+   let firstHit = Infinity;
+   const boundary = 1.55;
+   for (let frame = 0; frame < boundary / dt; frame++) {
+    sim.update(dt, {x:sim.state.elapsed >= moveAfter ? 1 : 0,y:0});
+    if (frame === 0) {
+     expect(sim.state.projectiles.some(shot=>shot.sprite === sprite)).toBe(true);
+     enemy.timer = 999;
+    }
+    if (player.hp < player.maxHp) { firstHit = sim.state.elapsed; break; }
+   }
+   return firstHit;
+  };
+  const normal = trial(0), slowed = trial(1);
+  expect(Number.isFinite(normal)).toBe(true);
+  expect(Number.isFinite(slowed)).toBe(true);
+  expect(slowed - normal).toBeGreaterThan(.3);
+  expect(trial(1, normal + .025)).toBe(Infinity);
+ }
+);
+
+it('slows only the portion of a projectile step inside wind ward and restores speed outside', () => {
+ const sim = new GameSimulation('archer', parseSave(null), () => .5);
+ Object.assign(sim,{spawnTimer:999,attackTimer:999});
+ const {player,projectiles} = sim.state;
+ sim.state.skills.windWard = 1;
+ const shot = {id:1, x:player.x-121, y:player.y, vx:100, vy:0, radius:4, damage:10, life:1,
+  kind:'enemy' as const, hit:new Set<number>(), pierce:1};
+ projectiles.push(shot);
+ sim.update(.04);
+ expect(shot.x).toBeCloseTo(player.x-118.5);
+ expect(shot.life).toBeCloseTo(.975);
+ player.y += 150;
+ sim.update(.04);
+ expect(shot.x).toBeCloseTo(player.x-114.5);
+ expect(shot.life).toBeCloseTo(.935);
 });

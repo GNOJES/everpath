@@ -45,7 +45,7 @@ it('rerolls three candidates without granting a level, and refills only on a new
 it('keeps guaranteed evolution, and saves charges when there is no alternative', () => {
  const save = parseSave(null); save.upgrades.reroll = 2;
  const sim = new GameSimulation('mage', save, () => .5);
- const s = sim.state; s.level = 12; s.weaponLevel = 5; s.passives.power = 2; s.player.hp = 1;
+ const s = sim.state; s.level = 19; s.weaponLevel = 5; s.passives.vitality = 3; s.player.hp = 1;
  sim.gainXp(s.xpNext);
  expect(sim.rerollChoices()).toBe(true);
  expect(s.choices.map(c => c.id)).toContain('evolve');

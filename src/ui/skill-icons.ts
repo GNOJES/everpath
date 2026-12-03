@@ -20,7 +20,7 @@ const emblems: Record<SkillId | PassiveId | 'sword' | 'bow' | 'staff', Emblem> =
  multishot: ['#5b3c29', '<path stroke="#ffdaa0" stroke-width="1.8" d="m11 20-6-12m7 10V4m1 15 6-11"/><path fill="#f6a255" d="M3 5l5 3-4 2zm9-3 3 5H9zm9 3-1 6-4-3z"/>'],
  pierce: ['#533b2e', '<path fill="#ca873f" d="M1 22 13 7l5 1 1 5z"/><path fill="#ffeb9b" d="m10 8 12-6-5 13z"/><path stroke="#fff7ce" d="M5 18 20 4"/>'],
  rain: ['#394e3c', '<ellipse cx="12" cy="18" rx="9" ry="3" fill="#7f9959"/><path stroke="#fff1ba" d="m3 5 4 11m2-14 5 13m2-10 4 11"/><path fill="#e8b476" d="m4 14 5-2-1 6zm7-1 5-2-1 6zm6 1 5-2-1 6z"/>'],
- snare: ['#254c3d', '<ellipse cx="12" cy="16" rx="9" ry="5" stroke="#9bd57c"/><path stroke="#b0edbe" d="m7 12-1-4 4 3m4 0 4-3-1 5m-9 6 2-3 2 3"/><path fill="#ffdf98" d="m11 15 6-11 3-1-1 4z"/>'],
+ windWard: ['#204f49', '<circle cx="12" cy="12" r="9" stroke="#a5ffdb"/><path stroke="#e3fff0" stroke-width="1.5" stroke-linecap="round" d="M6 10h9q3 0 3-2m-12 5h11m-8 3h5q3 0 3 2"/>'],
  ricochet: ['#234d70', '<path stroke="#f8d6a3" stroke-width="2" d="m3 20 6-8m-4 2 4-2-1 4"/><path stroke="#75eaff" stroke-width="2" d="m10 11 4-7-1 9 7-5-3 10"/><circle fill="#ddfbff" cx="17" cy="19" r="2"/>'],
  blastArrow: ['#733a32', '<path fill="#ef8151" d="m2 3 13 7-3-1 2-6 2 6 5-2-2 6 4 4-6 1-3 5-3-6-6 1 3-5z"/><path fill="#ffdf8d" d="m5 6 12 7-3 4z"/><circle fill="#fff4be" cx="15" cy="15" r="2"/>'],
  deadeye: ['#60412e', '<circle stroke="#ffca70" cx="14" cy="10" r="6"/><path stroke="#fbe7a3" d="M14 2v4m4 4h4m-8 4v4M6 10h4"/><path stroke="#fff2d3" stroke-width="2" d="m2 22 12-12"/>'],

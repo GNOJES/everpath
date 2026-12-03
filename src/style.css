@@ -537,3 +537,29 @@ html,body{overscroll-behavior-y:none}
  .shop-panel .gold-wallet{padding-block:3px}
  .shop-panel .menu-bottom{padding-top:0;gap:2px}
 }
+
+.overlay .upgrade-card[data-upgrade-kind="evolve"] {
+ position:relative;
+ overflow:hidden;
+ isolation:isolate;
+ border-color:#b47a26;
+ background:linear-gradient(115deg,#fff8de,#ffe7ae);
+ box-shadow:inset 0 0 0 1px #fff4cf,0 0 10px #f3b84070;
+}
+.overlay .upgrade-card[data-upgrade-kind="evolve"]:active { background:#ffe1a0; }
+.overlay .upgrade-card[data-upgrade-kind="evolve"]::before {
+ content:"";
+ position:absolute;
+ inset:0;
+ z-index:-1;
+ pointer-events:none;
+ background:linear-gradient(105deg,transparent 30%,#fffdf2cf 50%,transparent 70%);
+ transform:translateX(-100%);
+ animation:upgrade-evolution-shine 2.1s ease-out infinite;
+}
+@keyframes upgrade-evolution-shine {
+ 45%,100% { transform:translateX(100%); }
+}
+@media(prefers-reduced-motion:reduce) {
+ .overlay .upgrade-card[data-upgrade-kind="evolve"]::before { animation:none; }
+}

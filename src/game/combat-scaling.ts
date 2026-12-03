@@ -6,7 +6,7 @@ export const meteorAfterglow = .22;
 type Growth = typeof growth;
 
 export function weaponDamage(base: number, multiplier: number, rank: number, evolved: boolean, rules: Growth) {
- return base * multiplier * (1 + (rank - 1) * rules.weaponDamageStep) * (evolved ? rules.weaponEvolutionDamage : 1);
+ return base * multiplier * (1 + (rank - 1) * rules.weaponDamageStep + rules.weaponLateDamageBonus[rank - 1]) * (evolved ? rules.weaponEvolutionDamage : 1);
 }
 
 export function weaponHaste(haste: number, rank: number, evolved: boolean, rules: Growth) {

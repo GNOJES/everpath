@@ -7,15 +7,15 @@ import { createArt, preloadPack, type PreviewPack } from './art';
 import { MIDDLE_BOSS_WAVES } from './encounters';
 import { miniEnemyPose, miniEnemyTexture, renderMiniBossHazard, renderMiniBossTell } from './mini-enemies';
 import { storybookShot, storybookSlash } from './storybook-effects';
-import { BOSS_PATTERN, WORLD as W, HEROES, ENEMIES, FROST_AURA, SKILLS, isBoss } from './config';
+import { BOSS_PATTERN, WORLD as W, HEROES, ENEMIES, FROST_AURA, WIND_WARD, SKILLS, isBoss } from './config';
 import { PlayerInput } from './input';
 import { GameSimulation } from './simulation';
 import { GameAudio } from './audio';
 import { OpeningFeedback } from './opening-feedback';
 import { clamp } from './math';
-import { renderArcherField, renderArrowRain, renderFrostAura, renderMeteorShower, renderShield, renderSkillEffect, renderSkillShot, renderSwordCut } from './skill-effects';
+import { renderArcherField, renderArrowRain, renderFrostAura, renderMeteorShower, renderShield, renderSkillEffect, renderSkillShot, renderSwordCut, renderWindWard } from './skill-effects';
 import type { InputObservation } from '../diagnostics/types';
-import type { Enemy, RunState, Vec } from './types';
+import type { Projectile, Enemy, RunState, Vec } from './types';
 import wardenHydraAtlas from './assets/preview-packs/mini/warden-hydra.png?no-inline';
 import grormWolfAtlas from './assets/preview-packs/mini/grorm-wolf.png?no-inline';
 import flowerEntAtlas from './assets/preview-packs/mini/flower-ent.png?no-inline';
@@ -186,6 +186,7 @@ export class ForestScene extends Phaser.Scene {
    this.opening?.draw(this.fx, s, this.clock + this.endFxTime);
    if (s.meteorShower && !defeated) renderMeteorShower(this.fx, s.meteorShower.elapsed);
    if (p.shield) renderShield(this.fx, p.x, p.y - 12, SKILLS.shield.radius, .9);
+   if (s.skills.windWard) renderWindWard(this.groundFx, p.x, p.y, WIND_WARD.radius[s.skills.windWard - 1], this.clock);
    if (s.skills.frost) {
     const radius = FROST_AURA.radius[s.skills.frost - 1];
     renderFrostAura(this.groundFx, p.x, p.y, radius, this.clock);
@@ -329,12 +330,43 @@ export class ForestScene extends Phaser.Scene {
   this.fx.fillStyle(final ? 0xcaa1ff : boss.kind === 'briar' ? 0x7ee5c6 : 0xffab4f, 1).fillRect(x, y, fill, 7);
   this.fx.fillStyle(0xffffff, .48).fillRect(x, y, fill, 2);
  }
+ private renderEvolvedShot(shot: Projectile, angle: number) {
+  const {x,y,evolution} = shot;
+  const dx = Math.cos(angle), dy = Math.sin(angle);
+  const g = this.fx;
+  if (evolution === 'blade') {
+   g.lineStyle(8, 0x087c78, .72).beginPath().arc(x - dx * 7, y - dy * 7, 20, angle - 1.15, angle + 1.15).strokePath();
+   g.lineStyle(3, 0xa0fff2, 1).beginPath().arc(x - dx * 7, y - dy * 7, 20, angle - 1.15, angle + 1.15).strokePath();
+   g.lineStyle(2, 0x6be9d1, .6).lineBetween(x, y, x - dx * 30, y - dy * 30);
+  } else if (evolution === 'arrow') {
+   g.lineStyle(5, 0x46b77e, .65).lineBetween(x - dx * 39, y - dy * 39, x, y);
+   g.lineStyle(2, 0xf2ffe0, 1).lineBetween(x - dx * 27, y - dy * 27, x, y);
+   g.fillStyle(0xf2ffe0, 1).fillTriangle(x + dx * 8, y + dy * 8, x - dx * 5 + dy * 5, y - dy * 5 - dx * 5, x - dx * 5 - dy * 5, y - dy * 5 + dx * 5);
+  } else {
+   const radius = evolution === 'shard' ? 5 : 9;
+   g.lineStyle(radius, 0xdd3b9f, .52).lineBetween(x - dx * radius * 3, y - dy * radius * 3, x, y);
+   g.fillStyle(0xfa77ca, .9).fillCircle(x,y,radius);
+   g.fillStyle(0xffe1f7, 1).fillCircle(x,y,radius * .52);
+  }
+ }
  private renderShots(s: RunState) {
   s.projectiles.forEach((shot, i) => {
    const image = this.shots.at(i, shot.sprite ?? shot.kind);
    const angle = Math.atan2(shot.vy, shot.vx);
    image.setPosition(shot.x, shot.y).setDepth(1600).setRotation(angle).setScale(shot.kind === 'blade' ? 1.8 : 1.45).clearTint();
-   if (shot.kind === 'enemy') return;
+   if (shot.kind === 'enemy') {
+    const rank = s.skills.windWard;
+    if (rank && WIND_WARD.slow[rank - 1] > 0 && Math.hypot(shot.x - s.player.x, shot.y - s.player.y) <= WIND_WARD.radius[rank - 1]) {
+     const dx = Math.cos(angle), dy = Math.sin(angle);
+     this.fx.lineStyle(2, 0xacffdb, .64).lineBetween(shot.x - 14 * dx, shot.y - 14 * dy, shot.x, shot.y);
+    }
+    return;
+   }
+   if (shot.evolution) {
+    this.renderEvolvedShot(shot, angle);
+    image.setVisible(false);
+    return;
+   }
    if (shot.skillShot) {
     image.setTint(shot.skillShot === 'ricochet' ? 0xb2eeff : shot.skillShot === 'blade' ? 0xa8ffea : 0xffd281);
     renderSkillShot(this.fx, shot, angle);

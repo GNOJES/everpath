@@ -66,17 +66,6 @@ export function renderSkillShot(g: Phaser.GameObjects.Graphics, shot: Projectile
    g.fillStyle(0xfff0b3, .98).fillTriangle(x + dx * 13, y + dy * 13, x - dy * 6, y + dx * 6, x + dy * 6, y - dx * 6);
    g.lineStyle(1.8, 0xfff8d1, .92).lineBetween(x - dx * 44, y - dy * 44, x, y);
    break;
-  case 'snare':
-   g.lineStyle(4, 0x156962, .88).lineBetween(x - dx * 21, y - dy * 21, x, y);
-   for (const side of [-1, 1]) {
-    g.lineStyle(2, 0xb8e59b, .95).strokePoints([
-     new Phaser.Math.Vector2(x - dx * 17, y - dy * 17),
-     new Phaser.Math.Vector2(x - dx * 9 + dy * side * 5, y - dy * 9 - dx * side * 5),
-     new Phaser.Math.Vector2(x + dx * 6, y + dy * 6),
-    ]);
-   }
-   g.fillStyle(0xffefae, 1).fillCircle(x, y, 3);
-   break;
   case 'blast':
    g.fillStyle(0x8c312e, .8).fillCircle(x, y, 9);
    g.fillStyle(0xff962e, .95).fillCircle(x, y, 6);
@@ -107,24 +96,24 @@ export function renderArrowRain(ground: Phaser.GameObjects.Graphics, air: Phaser
 export function renderArcherField(g: Phaser.GameObjects.Graphics, field: GroundField, scroll: number, clock: number) {
  const { x, radius } = field;
  const y = field.groundY + scroll, fade = Math.min(1, field.remaining * 3);
- const burn = field.kind === 'burn';
- g.fillStyle(burn ? 0xf59c50 : 0x629b55, .09 * fade).fillCircle(x, y, radius);
+ g.fillStyle(0xf59c50, .09 * fade).fillCircle(x, y, radius);
  for (let i = 0; i < 8; i++) {
-  const a = i * Math.PI / 4;
-  g.lineStyle(1.6, burn ? 0xffba67 : 0x2a7060, .61 * fade).beginPath()
-   .arc(x, y, radius - 1, a, a + .52).strokePath();
-  const dx = Math.cos(a), dy = Math.sin(a);
-  if (burn) {
-   const reach = radius * (.29 + (i % 3) * .25);
-   const height = 4 + (Math.sin(clock * 7 + i * 1.88) + 1) * 3;
-   const px = x + dx * reach, py = y + dy * reach;
-   g.fillStyle(0xba572d, fade * .64).fillTriangle(px - 3, py + 1, px + 3, py + 1, px + 1, py - height);
-   g.fillStyle(0xffcc72, fade).fillRect(px - 1, py - height * .52, 2, height * .48);
-  } else {
-   const px = x + dx * (radius - 7), py = y + dy * (radius - 7);
-   g.lineStyle(2, 0x8aa55b, fade * .73).lineBetween(px + dy * 4, py - dx * 4, px - dx * 5, py - dy * 5)
-    .lineBetween(px - dx * 5, py - dy * 5, px - dy * 4, py + dx * 4);
-  }
+  const angle = i * Math.PI / 4;
+  g.lineStyle(1.6, 0xffba67, .61 * fade).beginPath()
+   .arc(x, y, radius - 1, angle, angle + .52).strokePath();
+  const reach = radius * (.29 + (i % 3) * .25);
+  const height = 4 + (Math.sin(clock * 7 + i * 1.88) + 1) * 3;
+  const px = x + Math.cos(angle) * reach, py = y + Math.sin(angle) * reach;
+  g.fillStyle(0xba572d, fade * .64).fillTriangle(px - 3, py + 1, px + 3, py + 1, px + 1, py - height);
+  g.fillStyle(0xffcc72, fade).fillRect(px - 1, py - height * .52, 2, height * .48);
+ }
+}
+
+export function renderWindWard(g: Phaser.GameObjects.Graphics, x: number, y: number, radius: number, clock: number) {
+ g.lineStyle(1.5, 0x83e8c2, .42).strokeCircle(x, y, radius);
+ for (let i = 0; i < 4; i++) {
+  const angle = clock * .4 + i * Math.PI / 2;
+  g.lineStyle(2.5, 0xc4ffe5, .58).beginPath().arc(x, y, radius, angle, angle + .32).strokePath();
  }
 }
 

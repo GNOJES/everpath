@@ -2,7 +2,7 @@ import warrior from '../data/balance/warrior.json';
 import archer from '../data/balance/archer.json';
 import mage from '../data/balance/mage.json';
 import shared from '../data/balance/growth.json';
-import type { HeroConfig, HeroId, SkillId, SkillConfig } from './types';
+import type { HeroConfig, HeroId, SkillId, SkillConfig, PassiveId } from './types';
 
 const { passives, ...growth } = shared;
 export { growth };
@@ -13,7 +13,7 @@ export const effects = {
  whirl: warrior.skills.whirl.effect, blade: warrior.skills.blade.effect, bash: warrior.skills.bash.effect,
  shield: warrior.skills.shield.effect, lunge: warrior.skills.lunge.effect, quake: warrior.skills.quake.effect,
  multishot: archer.skills.multishot.effect, pierce: archer.skills.pierce.effect, rain: archer.skills.rain.effect,
- snare: archer.skills.snare.effect, ricochet: archer.skills.ricochet.effect, blastArrow: archer.skills.blastArrow.effect,
+ windWard: archer.skills.windWard.effect, ricochet: archer.skills.ricochet.effect, blastArrow: archer.skills.blastArrow.effect,
  frost: mage.skills.frost.effect, chain: mage.skills.chain.effect, meteor: mage.skills.meteor.effect,
  gravity: mage.skills.gravity.effect, runeCross: mage.skills.runeCross.effect,
 };
@@ -43,9 +43,9 @@ export const HEROES = { warrior: hero('warrior'), archer: hero('archer'), mage: 
 export const EVOLUTIONS = Object.fromEntries(Object.entries(books).map(([id, book]) => [id, {
  ...book.evolution, description: describe(book.evolution.description, {
   range: pct(growth.weaponEvolutionRange - 1), damage: pct(growth.weaponEvolutionDamage - 1),
-  angle: warrior.weapon.evolvedAngleBonus * 2, block: warrior.weapon.evolvedBlockLimit, hits: archer.weapon.evolvedHitLimit,
+  block: warrior.weapon.evolvedBlockLimit,
  }),
-}])) as Record<HeroId, {name: string; passive: 'power' | 'haste'; requiredPassiveLevel: number; description: string}>;
+}])) as Record<HeroId, {name: string; passive: PassiveId; requiredPassiveLevel: number; description: string}>;
 
 // The game keeps its established SkillConfig API. Special abilities derive their
 // base values from their rank tables so authors only edit each number once.
@@ -60,12 +60,13 @@ export const SKILLS: Record<string, SkillConfig> = Object.fromEntries(
    count: 'count' in row ? row.count : id === 'meteor' ? effects.meteor.waves : id === 'frost' ? 0 : 1,
   };
   if (id === 'frost') skill.maxRank = effects.frost.radius.length;
+  if (id === 'windWard') skill.maxRank = effects.windWard.radius.length;
   return [id, skill];
  }),
 );
 
 export const cardDescriptions = { shield: warrior.skills.shield.cardDescription, frost: mage.skills.frost.cardDescription };
-export const PASSIVES = {
+export const PASSIVES: Record<keyof typeof passives, (typeof passives)[keyof typeof passives] & { unlockLevel?: number }> = {
  power: { ...passives.power, description: describe(passives.power.description, {bonus: pct(growth.powerStep)}) },
  haste: { ...passives.haste, description: describe(passives.haste.description, {bonus: pct(growth.hasteStep)}) },
  speed: { ...passives.speed, description: describe(passives.speed.description, {bonus: pct(growth.speedStep), evasion: growth.speedEvasion.map(pct).join("% / ") }) },

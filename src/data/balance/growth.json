@@ -1,17 +1,42 @@
 {
+  "weaponUnlockLevels": [
+    1,
+    1,
+    1,
+    10,
+    15
+  ],
+  "evolutionUnlockLevel": 20,
   "weaponDamageStep": 0.13,
   "weaponHasteStep": 0.08,
   "weaponRangeStep": 0.06,
-  "weaponEvolutionDamage": 1.15,
+  "weaponLateDamageBonus": [0, 0, 0, 0.05, 0.12],
+  "weaponEvolutionDamage": 1.3,
   "skillHasteStep": 0.12,
   "skillDamageStep": 0.4,
   "skillRadiusStep": 16,
   "powerStep": 0.15,
   "hasteStep": 0.1,
   "speedStep": 0.15,
-  "speedEvasion": [0.05, 0.10, 0.15],
-  "vitalityMaxHp": [30, 40, 50, 60, 70],
-  "vitalityInterval": [5, 4, 3, 2, 1],
+  "speedEvasion": [
+    0.05,
+    0.1,
+    0.15
+  ],
+  "vitalityMaxHp": [
+    30,
+    40,
+    50,
+    60,
+    70
+  ],
+  "vitalityInterval": [
+    5,
+    4,
+    3,
+    2,
+    1
+  ],
   "weaponEvolutionRange": 1.25,
   "weaponEvolutionHaste": 0.25,
   "finalSkillDamage": 1.32,
@@ -33,7 +58,7 @@
       "name": "생명의 뿌리",
       "subtitle": "VITALITY",
       "icon": "vitality",
-      "description": "최대 체력과 현재 체력이 같은 양만큼 늘어납니다. 이후 일정 시간마다 체력을 1 회복합니다."
+      "description": "최대 체력이 증가합니다. 이후 일정 시간마다 체력을 1 회복합니다."
     },
     "speed": {
       "name": "가벼운 발걸음",

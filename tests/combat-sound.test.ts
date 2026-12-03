@@ -25,7 +25,7 @@ it('plays frost when learned and does not repeat it while the aura is active', (
 });
 
 for (const {id: hero, skills} of Object.values(HEROES)) {
- it.each(skills.filter(id => id !== 'frost'))('%s emits exactly one cue when it is cast', id => {
+ it.each(skills.filter(id => id !== 'frost' && id !== 'windWard'))('%s emits exactly one cue when it is cast', id => {
   const sim = new GameSimulation(hero, parseSave(null), () => .5);
   const cues: CombatSound[] = [];
   sim.onSound = cue => cues.push(cue);

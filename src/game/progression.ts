@@ -3,7 +3,7 @@ import { effects, cardDescriptions, describe } from './hero-balance';
 import { archerHitLimit, warriorBlockLimit } from './skill-stats';
 import type { RunState, Upgrade, PassiveId } from './types';
 const attackSkillLimit = 4;
-const utilitySkills = new Set(['shield', 'snare', 'frost']);
+const utilitySkills = new Set(['shield', 'windWard', 'frost']);
 function learnedAttackCount(run: RunState): number {
  return HEROES[run.hero].skills.filter(id => !utilitySkills.has(id) && run.skills[id] > 0).length;
 }
@@ -15,8 +15,8 @@ const reserveChoices: Upgrade[] = [
 export function availableUpgrades(run: RunState): Upgrade[] {
  const hero = HEROES[run.hero], options: Upgrade[] = [];
  const evolution = EVOLUTIONS[run.hero];
- if (!run.evolved && run.weaponLevel >= BALANCE.weaponMax && run.passives[evolution.passive] >= evolution.requiredPassiveLevel) options.push({ id: 'evolve', name: evolution.name, subtitle: 'WEAPON EVOLUTION', description: evolution.description, icon: hero.icon, level: 0, max: 1, color: hero.color });
- if (run.weaponLevel < BALANCE.weaponMax) {
+ if (!run.evolved && run.level >= BALANCE.evolutionUnlockLevel && run.weaponLevel >= BALANCE.weaponMax && run.passives[evolution.passive] >= evolution.requiredPassiveLevel) options.push({ id: 'evolve', name: evolution.name, subtitle: 'WEAPON EVOLUTION', description: evolution.description, icon: hero.icon, level: 0, max: 1, color: hero.color });
+ if (run.weaponLevel < BALANCE.weaponMax && run.level >= BALANCE.weaponUnlockLevels[run.weaponLevel]) {
   const next = run.weaponLevel + 1;
   const limit = run.hero === 'warrior' ? warriorBlockLimit(next, false) : archerHitLimit(next, false);
   const description = describe(hero.weaponLevelDescription, {limit});
@@ -25,7 +25,7 @@ export function availableUpgrades(run: RunState): Upgrade[] {
  const attacksFull = learnedAttackCount(run) >= attackSkillLimit;
  for (const id of hero.skills) {
   const skill = SKILLS[id], level = run.skills[id] ?? 0, max = skillRankLimit(skill);
-  if (level >= max) continue;
+  if (level >= max || (level === 0 && run.level < (skill.unlockLevel ?? 1))) continue;
   if (attacksFull && level === 0 && !utilitySkills.has(id)) continue;
   let description = skill.description;
   if (id === 'shield') {
@@ -35,11 +35,10 @@ export function availableUpgrades(run: RunState): Upgrade[] {
    const slow = Math.round(FROST_AURA.slow[level] * 100);
    const radius = level ? `${FROST_AURA.radius[level - 1]} → ${FROST_AURA.radius[level]}` : FROST_AURA.radius[0];
    description = describe(cardDescriptions.frost, {radius, slow, bossSlow: Number((FROST_AURA.slow[level] * FROST_AURA.bossScale * 100).toFixed(2))});
-  } else if (level === BALANCE.skillMax) {
+  } else if (skill.damage > 0 && level === BALANCE.skillMax) {
    description = ATTACK_SKILL_UPGRADE.description;
    if (id === 'chain') description += ` 처치 시 다음 낙뢰 대기 시간 ${effects.chain.killCooldownScale * 100}%.`;
    if (id === 'ricochet') description += ` 최대 명중 대상 ${skill.count + level - 1} → ${skill.count + level}명.`;
-   if (id === 'snare') description += ` 덫 ${effects.snare.duration[level - 1]} → ${effects.snare.duration[level]}초, 감속 ${Math.round(effects.snare.slow[level - 1] * 100)} → ${Math.round(effects.snare.slow[level] * 100)}%.`;
    if (id === 'blastArrow') description += ` 불 장판 ${effects.blastArrow.duration[level - 1]} → ${effects.blastArrow.duration[level]}초.`;
    if (id === 'gravity') description += ` 중력장 반경 ${effects.gravity.radius[level - 1]} → ${effects.gravity.radius[level]}.`;
   }
@@ -47,7 +46,8 @@ export function availableUpgrades(run: RunState): Upgrade[] {
  }
  for (const id of Object.keys(PASSIVES) as PassiveId[]) {
   const max = id === 'speed' ? BALANCE.speedMax : BALANCE.passiveMax;
-  if (run.passives[id] < max) options.push({ id: `passive:${id}`, ...PASSIVES[id], level: run.passives[id], max, color: '#c7c2a0' });
+  const passive = PASSIVES[id], level = run.passives[id];
+  if (level < max && (level > 0 || run.level >= (passive.unlockLevel ?? 1))) options.push({ id: `passive:${id}`, ...passive, level, max, color: '#c7c2a0' });
  }
  return options;
 }

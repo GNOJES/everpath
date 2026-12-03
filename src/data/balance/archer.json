@@ -31,14 +31,13 @@
       3,
       4
     ],
-    "evolvedHitLimit": 5,
     "pierceScale": 0.94
   },
   "evolution": {
     "name": "폭풍의 활",
     "passive": "haste",
-    "description": "화살 한 발로 최대 {hits}명을 맞힙니다. 피해가 {damage}%, 조준 거리가 {range}% 증가합니다.",
-    "requiredPassiveLevel": 2
+    "description": "은록색 화살이 횟수 제한 없이 관통합니다. 피해 +{damage}%, 조준 거리 +{range}%.",
+    "requiredPassiveLevel": 3
   },
   "skills": {
     "multishot": {
@@ -83,31 +82,15 @@
         "delay": 0.65
       }
     },
-    "snare": {
-      "name": "덫 화살",
-      "subtitle": "SNARE",
-      "description": "화살이 맞은 땅에 일반 적을 느리게 하는 덫을 깝니다. 겹친 곳에서는 가장 강한 덫만 적용됩니다.",
-      "icon": "snare",
-      "color": "#81bdaa",
-      "cooldown": 5.2,
-      "radius": 270,
-      "damageMultiplier": 2.1,
+    "windWard": {
+      "name": "바람의 결계",
+      "subtitle": "WIND WARD",
+      "description": "나를 따라다니는 결계 안에서 적 탄환이 느려집니다.",
+      "icon": "windWard",
+      "color": "#84ebcb",
       "effect": {
-        "radius": 62,
-        "radiusStep": 6,
-        "duration": [
-          3,
-          3.5,
-          4,
-          5
-        ],
-        "slow": [
-          0.48,
-          0.58,
-          0.68,
-          0.8
-        ],
-        "speed": 460
+        "radius": [120, 150, 180, 210],
+        "slow": [0.5, 0.6, 0.7, 0.8]
       }
     },
     "ricochet": {

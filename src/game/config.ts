@@ -8,6 +8,7 @@ export const WORLD = { width: 432, height: 768, scrollSpeed: 42, enemyDrift: 2.8
 export const BALANCE = { ...growth, firstSpawn: 0, spawnInterval: .96, minSpawnInterval: .39, spawnRateRamp: .0032, initialXp: 16, xpGrowth: 1.18, xpIncrement: 4, weaponMax: weaponRanks, skillMax: regularSkillRanks, passiveMax: 5, speedMax: 3, permanentMax: 20, baseCost: 24, costGrowth: 1.5, eliteAfter: 80, goldPerKill: 1, regularXpScale: 1.42, bossGold: 40, bossXp: 40, enemyHpGrowth: .0044, enemySpeedGrowth: .0008, maxEnemySpeedScale: 1.8 };
 export const SHIELD_RECHARGE = effects.shield.recharge;
 export const FROST_AURA = effects.frost;
+export const WIND_WARD = effects.windWard;
 export const METEOR_SHOWER = { ...effects.meteor, afterglow: meteorAfterglow };
 export const GRAVITY_WELL = effects.gravity;
 export const ENEMIES = enemyBalance.units;
@@ -29,8 +30,7 @@ export const permanentLimit = (id: PermanentId) => id === 'timeStop' ? TIME_STOP
 export const WARRIOR_PARRY = weaponRules.warrior;
 export const BLAST_ARROW_AIM_RANGE = effects.blastArrow.aimRange;
 export const ARCHER_FIELDS = {
- duration: effects.snare.duration, snareSlow: effects.snare.slow, snareRadius: effects.snare.radius,
- snareRadiusStep: effects.snare.radiusStep, burnInterval: effects.blastArrow.interval, burnDamageScale: effects.blastArrow.tickScale,
+ burnInterval: effects.blastArrow.interval, burnDamageScale: effects.blastArrow.tickScale,
 };
 export const ATTACK_SKILL_UPGRADE = {
  rank: BALANCE.skillMax + 1, damage: growth.finalSkillDamage, haste: growth.finalSkillHaste,

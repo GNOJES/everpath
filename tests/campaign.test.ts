@@ -28,9 +28,14 @@ describe('ten minute objective',()=>{
   const store=new SaveStore({getItem:()=>null,setItem:()=>{}});const result={runId:'win',hero:'archer' as const,time:620,level:20,kills:1000,bosses:3,gold:300,cleared:true,rank:0};
   store.settle(result);store.settle(result);expect(store.data.clears.archer).toBe(1);expect(store.data.challengeUnlocked).toBe(1);
  });
- for(const [hero,passive] of [['warrior','power'],['archer','haste'],['mage','power']] as const)it(`${hero} evolution needs a fully raised weapon and matching passive`,()=>{
+ for(const [hero,passive] of [['warrior','power'],['archer','haste'],['mage','vitality']] as const)it(`${hero} evolution needs expedition level 20, a fully raised weapon and its matching passive`,()=>{
   const sim=new GameSimulation(hero,parseSave(null));expect(availableUpgrades(sim.state).some(c=>c.id==='evolve')).toBe(false);
-  sim.state.weaponLevel=5;sim.state.passives[passive]=2;expect(availableUpgrades(sim.state).some(c=>c.id==='evolve')).toBe(true);
+  sim.state.weaponLevel=5;sim.state.passives[passive]=3;sim.state.level=19;
+  expect(availableUpgrades(sim.state).some(c=>c.id==='evolve')).toBe(false);
+  sim.state.level=20;sim.state.passives[passive]=2;
+  expect(availableUpgrades(sim.state).some(c=>c.id==='evolve')).toBe(false);
+  sim.state.passives[passive]=3;
+  expect(availableUpgrades(sim.state).some(c=>c.id==='evolve')).toBe(true);
   sim.state.status='upgrade';sim.state.choices=availableUpgrades(sim.state);expect(sim.chooseUpgrade('evolve')).toBe(true);expect(sim.state.evolved).toBe(true);expect(availableUpgrades(sim.state).some(c=>c.id==='evolve')).toBe(false);
  });
 });
@@ -49,7 +54,7 @@ describe('campaign boundary cases',()=>{
   const s=parseSave(null);s.challengeUnlocked=2;expect(new GameSimulation('mage',s,Math.random,3).state.rank).toBe(2);
  });
  it('guarantees a legal evolution in the next offered choice',()=>{
-  const sim=new GameSimulation('warrior',parseSave(null),()=>.99);sim.state.weaponLevel=5;sim.state.passives.power=2;sim.gainXp(20);
+  const sim=new GameSimulation('warrior',parseSave(null),()=>.99);sim.state.level=19;sim.state.weaponLevel=5;sim.state.passives.power=3;sim.gainXp(20);
   expect(sim.state.choices.some(c=>c.id==='evolve')).toBe(true);expect(new Set(sim.state.choices.map(c=>c.id)).size).toBe(sim.state.choices.length);
  });
 });

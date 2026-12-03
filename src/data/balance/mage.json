@@ -29,9 +29,9 @@
   },
   "evolution": {
     "name": "천체의 지팡이",
-    "passive": "power",
-    "description": "유도탄으로 적 하나를 추적합니다. 피해가 {damage}%, 조준 거리가 {range}% 증가합니다.",
-    "requiredPassiveLevel": 2
+    "passive": "vitality",
+    "description": "분홍빛 유도탄이 명중하면 3발로 흩어져 다시 날아갑니다. 파편 한 발은 첫 명중 피해의 1/3을 줍니다. 피해 +{damage}%, 조준 거리 +{range}%.",
+    "requiredPassiveLevel": 3
   },
   "skills": {
     "chain": {

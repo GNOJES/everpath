@@ -80,7 +80,7 @@ describe('combat and run lifecycle', () => {
 });
 
 describe('skills, bosses and bounded encounters', () => {
- for (const [hero, skills] of [ ['warrior', ['whirl', 'blade', 'shield', 'bash']], ['archer', ['multishot', 'pierce', 'rain', 'snare']], ['mage', ['chain', 'fire', 'meteor']] ] as const) {
+ for (const [hero, skills] of [ ['warrior', ['whirl', 'blade', 'shield', 'bash']], ['archer', ['multishot', 'pierce', 'rain']], ['mage', ['chain', 'fire', 'meteor']] ] as const) {
   for (const id of skills) it(`${hero} casts ${id} automatically`, () => {
    const sim = new GameSimulation(hero, parseSave(null), () => .5); sim.state.skills[id] = 3;
    const enemy = sim.spawnEnemy('slime', 216, 450)!; enemy.hp = enemy.maxHp = 1000;
@@ -89,7 +89,6 @@ describe('skills, bosses and bounded encounters', () => {
    else if (id === 'blade') expect(sim.state.projectiles.filter(p => p.kind === 'blade')).toHaveLength(3);
    else if (id === 'multishot') expect(sim.state.projectiles.filter(p => p.kind === 'arrow')).toHaveLength(7);
    else if (id === 'pierce') { expect(sim.state.projectiles).toHaveLength(1); expect(sim.state.projectiles[0].pierce).toBeGreaterThan(3); }
-   else if (id === 'snare') expect(sim.state.projectiles.some(shot => shot.skillShot === 'snare')).toBe(true);
    else if (id === 'meteor') expect(sim.state.meteorShower).toMatchObject({ waves: 0 });
    else if (id === 'rain') { expect(sim.state.hazards).toHaveLength(1); expect(sim.state.hazards[0].kind).toBe('rain'); }
    else expect(enemy.hp).toBeLessThan(before);
@@ -233,8 +232,9 @@ it('tags shaman hazards, Grorm/Warden shots, and emits evolution cue and pillar 
  expect(thorns).toHaveLength(5);
  expect(thorns.every(p => p.sprite === ('warden-thorn' as string))).toBe(true);
 
+ sim.state.level = 19;
  sim.state.weaponLevel = 5;
- sim.state.passives.power = 2;
+ sim.state.passives.vitality = 3;
  sim.gainXp(sim.state.xpNext);
  expect(sim.chooseUpgrade('evolve')).toBe(true);
  expect(cues).toContain('evolve');

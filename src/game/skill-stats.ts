@@ -17,5 +17,5 @@ export function warriorBlockLimit(level: number, evolved: boolean) {
 }
 
 export function archerHitLimit(level: number, evolved: boolean) {
- return evolved ? weaponRules.archer.evolvedHitLimit : weaponRules.archer.hitLimit[level - 1];
+ return evolved ? Infinity : weaponRules.archer.hitLimit[level - 1];
 }

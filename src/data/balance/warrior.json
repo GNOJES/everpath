@@ -42,8 +42,8 @@
   "evolution": {
     "name": "여명의 성검",
     "passive": "power",
-    "description": "검격 거리가 {range}%, 피해가 {damage}% 증가합니다. 검격이 {angle}° 넓어지고 탄환을 최대 {block}발 쳐냅니다.",
-    "requiredPassiveLevel": 2
+    "description": "청록색 검기가 전방으로 짧게 날아가 경로의 적을 관통합니다. 근접 검격으로 탄환을 최대 {block}발 막습니다. 피해 +{damage}%, 사거리 +{range}%.",
+    "requiredPassiveLevel": 3
   },
   "skills": {
     "whirl": {

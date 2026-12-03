@@ -215,6 +215,25 @@ test('skill upgrades fit a short phone and remain legible while pressed', async 
  await normal.click();
  await expect(normal).toHaveAttribute('aria-pressed','true');
  expect(await page.locator('.pause-panel').evaluate(el=>el.scrollHeight-el.clientHeight)).toBeLessThanOrEqual(1);
+ await page.emulateMedia({reducedMotion:'no-preference'});
+ await page.getByRole('button', {name:'모험 계속하기'}).click();
+ await page.evaluate(() => {
+  const {sim} = (window as unknown as {skillTest:{sim:import('../src/game/simulation').GameSimulation}}).skillTest;
+  // The earlier fixture gave out cards without enqueuing a level-up.
+  Object.assign(sim, {pendingChoices:0});
+  sim.state.level = 19;
+  sim.state.weaponLevel = 5;
+  sim.state.passives.power = 3;
+  sim.gainXp(sim.state.xpNext);
+ });
+ const evolution = panel.locator('[data-upgrade-kind="evolve"]');
+ await expect(evolution).toBeVisible();
+ await expect(evolution.locator('.upgrade-badge')).toHaveText('진화');
+ expect(await evolution.evaluate(el=>getComputedStyle(el,'::before').animationName)).toBe('upgrade-evolution-shine');
+ await page.emulateMedia({reducedMotion:'reduce'});
+ expect(await evolution.evaluate(el=>getComputedStyle(el,'::before').animationName)).toBe('none');
+ expect(await panel.evaluate(el=>el.scrollHeight-el.clientHeight)).toBeLessThanOrEqual(1);
+
 });
 
 test('pause loadout opens on touch and keeps resume in reach on a short phone', async ({ browser }, testInfo) => {
@@ -246,7 +265,7 @@ test('pause loadout opens on touch and keeps resume in reach on a short phone', 
   await page.screenshot({ path: testInfo.outputPath('pause-overview-mobile.png') });
   const weapon = panel.locator('summary').filter({ hasText: '천체의 지팡이' });
   await weapon.tap();
-  await expect(weapon.locator('..').locator('.pause-skill-values')).toContainText('첫 명중 피해 39.99');
+  await expect(weapon.locator('..').locator('.pause-skill-values')).toContainText('첫 명중 피해 48.78');
   const aura = panel.locator('summary').filter({ hasText: '냉기 오라' });
   await aura.tap();
   await expect(aura.locator('..').locator('.pause-skill-values')).toContainText('중간보스 감속 35%');

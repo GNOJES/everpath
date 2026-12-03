@@ -5,7 +5,7 @@ import { parseSave } from '../src/game/save';
 import { HEROES } from '../src/game/config';
 
 it.each([
- ['warrior', 'shield'], ['archer', 'snare'], ['mage', 'frost'],
+ ['warrior', 'shield'], ['archer', 'windWard'], ['mage', 'frost'],
 ] as const)('locks all unlearned attacks for this %s expedition', (hero, utility) => {
  const save = parseSave(null);
  save.upgrades.reroll = 3;
@@ -86,4 +86,15 @@ it('offers a fourth aura rank that describes only the movement debuff', () => {
  expect(option?.description).not.toMatch(/피해|발동 빈도/);
  run.skills.frost = 4;
  expect(availableUpgrades(run).some(upgrade => upgrade.id === 'skill:frost')).toBe(false);
+});
+
+it.each([[1, 2], [2, 2], [3, 10], [4, 15]])('gates weapon rank %i upgrade at expedition level %i', (rank, unlock) => {
+ const run = createRun('warrior', parseSave(null));
+ run.weaponLevel = rank;
+ if (unlock > 2) {
+  run.level = unlock - 1;
+  expect(availableUpgrades(run).map(option => option.id)).not.toContain('weapon');
+ }
+ run.level = unlock;
+ expect(availableUpgrades(run).map(option => option.id)).toContain('weapon');
 });
