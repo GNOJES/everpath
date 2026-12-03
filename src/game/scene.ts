@@ -485,7 +485,8 @@ export class ForestScene extends Phaser.Scene {
     const text = this.opening ? this.opening.formatWorldText(e.text) : (e.text ?? '');
     const chestGold = Boolean(this.opening && e.text?.startsWith('중간보스 보물 · '));
     const evolveText = Boolean(e.text?.startsWith('★ '));
-    label.setColor(chestGold || evolveText ? '#ffea94' : '#fff0cd').setFontSize(chestGold ? 21 : evolveText ? 19 : 17)
+    const color = e.text === '회피' ? '#ff595e' : chestGold || evolveText ? '#ffea94' : '#fff0cd';
+    label.setColor(color).setFontSize(chestGold ? 21 : evolveText ? 19 : 17)
      .setText(text).setPosition(e.x, e.y - progress * 27).setAlpha(Math.min(1, f * 2)).setVisible(true);
     continue;
    }

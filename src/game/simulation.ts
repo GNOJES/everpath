@@ -26,6 +26,7 @@ export class GameSimulation {
  private middleWaveXpBase = new Map<number, number>();
  private nextShamanAt = 0;
  private parryTimer = 0;
+ private vitalityTime = 0;
  private burnExposure = new WeakMap<Enemy, number>();
  private serial = 0; private spawnTimer = B.firstSpawn; private attackTimer = .1; private skillTimers: Record<string, number> = {}; private pendingChoices = 0; private goldRaw = 0;
  constructor(hero: HeroId, private save: SaveData, private random: () => number = Math.random, rank = 0) { this.save = structuredClone(save); this.state = createRun(hero, this.save, Math.floor(clamp(rank, 0, save.challengeUnlocked))); }
@@ -69,6 +70,14 @@ export class GameSimulation {
   const input = normalize(direction.x, direction.y); p.x = clamp(p.x + input.x * p.speed * dt, W.margin, W.width - W.margin); p.y = clamp(p.y + input.y * p.speed * dt, W.minY, W.height - W.margin);
   if (input.x || input.y) p.facing = Math.atan2(input.y, input.x);
   if (!frozen) {
+   if (s.passives.vitality > 0) {
+    const interval = B.vitalityInterval[s.passives.vitality - 1];
+    this.vitalityTime += dt;
+    if (this.vitalityTime >= interval - 1e-9) {
+     this.vitalityTime = Math.max(0, this.vitalityTime - interval);
+     p.hp = Math.min(p.maxHp, p.hp + 1);
+    }
+   }
    s.elapsed += dt; s.scroll += W.scrollSpeed * dt;
    if (s.elapsed >= CAMPAIGN.finalAt && !s.finalSpawned) {
     s.finalSpawned = true;
@@ -361,7 +370,7 @@ export class GameSimulation {
   const vulnerable = this.state.player.invincible <= 0;
   let damage = enemy.damage;
   if (enemy.kind === 'warden' && enemy.phase === 'recover') damage *= .65;
-  this.damagePlayer(damage, enemy.kind === 'boss' && enemy.phase === 'dash' ? 'charge' : 'contact', enemy);
+  this.damagePlayer(damage, enemy.kind === 'boss' && enemy.phase === 'dash' ? 'charge' : 'contact', enemy, !isBoss(enemy.kind));
   if (vulnerable && this.state.player.invincible > 0 && !isBoss(enemy.kind) && enemy.kind !== 'skeleton' && enemy.kind !== 'shaman') {
    this.onEnemyAttack?.(enemy);
   }
@@ -647,7 +656,7 @@ export class GameSimulation {
    const lengthSquared = dx * dx + dy * dy;
    if (shot.kind === 'enemy') {
     if (distance(shot, s.player) < shot.radius + W.playerRadius) {
-     this.damagePlayer(shot.damage, 'projectile', { x: shot.x - shot.vx * .12, y: shot.y - shot.vy * .12 });
+     this.damagePlayer(shot.damage, 'projectile', { x: shot.x - shot.vx * .12, y: shot.y - shot.vy * .12 }, true);
      shot.life = 0;
     }
    }
@@ -889,7 +898,7 @@ export class GameSimulation {
    return false;
   });
  }
- damagePlayer(amount: number, cause?: DamageCause, source?: Vec) {
+ damagePlayer(amount: number, cause?: DamageCause, source?: Vec, canEvade = false) {
   const s = this.state, p = s.player; if (p.invincible > 0 || s.status !== 'running') return;
   p.invincible = W.invincibility;
   if (p.shield > 0) {
@@ -897,6 +906,11 @@ export class GameSimulation {
    this.skillTimers.shield = SHIELD_RECHARGE[(s.skills.shield || 1) - 1] / this.haste;
    this.effect('shieldBreak', p, SHIELD_FX_COLOR, 44, .55);
    this.onSound?.('shieldBlock');
+   return;
+  }
+  const evasion = B.speedEvasion[s.passives.speed - 1] ?? 0;
+  if (canEvade && evasion > 0 && this.random() < evasion) {
+   this.effect('text', { x: p.x, y: p.y - 20 }, 0xff595e, 0, .65, 0, '회피');
    return;
   }
   const previousHp = p.hp;
@@ -946,7 +960,16 @@ export class GameSimulation {
     this.skillTimers[key] = key === 'shield' ? Math.min(remaining, SHIELD_RECHARGE[s.skills[key] - 1] / this.haste) : 0;
    }
   }
-  else { const key = id.slice(8) as PassiveId; s.passives[key]++; if (key === 'vitality') s.player.hp = Math.min(s.player.maxHp, s.player.hp + B.vitalityHeal); else if (key === 'speed') s.player.speed += HEROES[s.hero].speed * B.speedStep; }
+  else {
+   const key = id.slice(8) as PassiveId;
+   s.passives[key]++;
+   if (key === 'vitality') {
+    const bonus = B.vitalityMaxHp[s.passives.vitality - 1];
+    s.player.maxHp += bonus;
+    s.player.hp += bonus;
+    this.vitalityTime = 0;
+   } else if (key === 'speed') s.player.speed += HEROES[s.hero].speed * B.speedStep;
+  }
   this.pendingChoices--; this.nextChoice(); return true;
  }
  private effect(kind: Effect['kind'], at: Vec, color: number, radius: number, duration: number, angle = 0, text?: string, to?: Vec, halfAngle?: number) {

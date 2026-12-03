@@ -14,8 +14,6 @@ const skillBuildFocus: Record<HeroId, readonly string[]> = {
 export function chooseAbility(state: RunState, build: Build): string {
  const skills = HEROES[state.hero].skills;
  const score = (id: string) => {
-  const hp = state.player.hp / state.player.maxHp;
-  if (id === 'passive:vitality' && hp < .45) return 120;
   if (id === 'evolve') return 200;
   if (id === 'weapon') return build === 'weapon-light' ? -1 : build === 'weapon' ? 110 : 70;
   if (id.startsWith('skill:')) {

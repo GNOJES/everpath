@@ -226,7 +226,6 @@ html,body{overscroll-behavior-y:none}
 .upgrade-heading{display:flex;width:100%;align-items:center;justify-content:space-between;gap:6px}
 .overlay .upgrade-heading h2{margin:0;font-size:clamp(18px,5.8cqw,27px);line-height:1.15;color:#203057}
 .upgrade-heading>span{color:#264f9d;background:#e4eeff;border:1px solid #aebfdf;border-radius:5px;padding:2px 6px;font-size:12px;font-weight:800}
-.upgrade-capacity{flex:none;white-space:nowrap;text-align:right;line-height:1.15}
 .reroll-button{margin-left:auto;padding:5px 8px;min-height:34px;border:1px solid #628b73;border-radius:5px;background:#e7f2e5;color:#28543e;font-size:12px;font-weight:750;cursor:pointer}
 .reroll-button:disabled{opacity:.55}
 .upgrade-choices{gap:6px}
@@ -253,8 +252,10 @@ html,body{overscroll-behavior-y:none}
 .pause-skill-name small{color:#315c4e;font:650 11px/1.2 system-ui;font-variant-numeric:tabular-nums}
 .upgrade-levels{margin:1px 0 0;gap:3px}
 .upgrade-levels i{width:15px;height:4px;border-radius:2px;background:#cbd8ec}
-.upgrade-levels>.lit{background:#6382bd}
-.upgrade-levels>.next{background:#244fbe;opacity:1}
+.upgrade-levels>.lit{background:#244fbe}
+.upgrade-levels>.next{background:#6382bd;animation:upgrade-rank-pulse 1.35s ease-in-out infinite alternate}
+@keyframes upgrade-rank-pulse{from{opacity:.4}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){.upgrade-levels>.next{animation:none}}
 @media(max-height:500px){
  .screen-run .upgrade-panel{padding:8px;gap:5px}
  .upgrade-choices{gap:4px}

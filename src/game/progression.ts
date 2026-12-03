@@ -2,9 +2,9 @@ import { BALANCE, HEROES, PASSIVES, SKILLS, EVOLUTIONS, FROST_AURA, SHIELD_RECHA
 import { effects, cardDescriptions, describe } from './hero-balance';
 import { archerHitLimit, warriorBlockLimit } from './skill-stats';
 import type { RunState, Upgrade, PassiveId } from './types';
-export const attackSkillLimit = 4;
+const attackSkillLimit = 4;
 const utilitySkills = new Set(['shield', 'snare', 'frost']);
-export function learnedAttackCount(run: RunState): number {
+function learnedAttackCount(run: RunState): number {
  return HEROES[run.hero].skills.filter(id => !utilitySkills.has(id) && run.skills[id] > 0).length;
 }
 const reserveChoices: Upgrade[] = [
@@ -46,7 +46,6 @@ export function availableUpgrades(run: RunState): Upgrade[] {
   options.push({ id: `skill:${id}`, ...skill, level, max, description });
  }
  for (const id of Object.keys(PASSIVES) as PassiveId[]) {
-  if (id === 'vitality' && run.player.hp >= run.player.maxHp) continue;
   const max = id === 'speed' ? BALANCE.speedMax : BALANCE.passiveMax;
   if (run.passives[id] < max) options.push({ id: `passive:${id}`, ...PASSIVES[id], level: run.passives[id], max, color: '#c7c2a0' });
  }
@@ -55,11 +54,6 @@ export function availableUpgrades(run: RunState): Upgrade[] {
 export function rollUpgrades(run: RunState, random: () => number, previous: Upgrade[] = []): Upgrade[] {
  const pool = availableUpgrades(run), result: Upgrade[] = [];
  const evolution = pool.findIndex(option => option.id === 'evolve'); if (evolution >= 0) result.push(...pool.splice(evolution, 1));
- // A low-health level-up keeps one recoverable route, while the other choices stay random.
- if (run.player.hp / run.player.maxHp < BALANCE.recoveryChoiceThreshold) {
-  const recovery = pool.findIndex(option => option.id === 'passive:vitality');
-  if (recovery >= 0) result.push(...pool.splice(recovery, 1));
- }
  const previousIds = new Set(previous.map(option => option.id));
  const repeats = pool.filter(option => previousIds.has(option.id));
  const fresh = pool.filter(option => !previousIds.has(option.id));

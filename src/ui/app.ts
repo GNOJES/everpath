@@ -4,7 +4,6 @@ import type { SaveData } from '../game/types';
 import Phaser from 'phaser';
 import { ForestScene } from '../game/scene';
 import { SaveStore, upgradeCost } from '../game/save';
-import { attackSkillLimit, learnedAttackCount } from '../game/progression';
 import { GameSimulation } from '../game/simulation';
 import { DEFAULT_SFX_VOLUME, HEROES, SKILLS, PERMANENT, PASSIVES, BALANCE, WORLD, permanentLimit, EVOLUTIONS, CAMPAIGN } from '../game/config';
 import { MIDDLE_BOSS_WAVES } from '../game/encounters';
@@ -471,7 +470,7 @@ export class App {
  private renderUpgradeChoices(sim: GameSimulation) {
   const s = sim.state;
   this.overlay.innerHTML = `<section class="upgrade-panel" aria-labelledby="upgrade-title">
-   <header class="upgrade-heading"><div>${portrait(s.hero)}<h2 id="upgrade-title">강화 선택</h2></div>${this.store.data.upgrades.reroll > 0 ? `<button type="button" class="reroll-button" data-action="reroll" ${sim.canReroll ? '' : 'disabled'}>다시 뽑기 · ${s.rerolls}회</button>` : ''}<span class="upgrade-capacity">Lv. ${s.level}<br>공격기 ${learnedAttackCount(s)}/${attackSkillLimit}</span></header>
+   <header class="upgrade-heading"><div>${portrait(s.hero)}<h2 id="upgrade-title">강화 선택</h2></div>${this.store.data.upgrades.reroll > 0 ? `<button type="button" class="reroll-button" data-action="reroll" ${sim.canReroll ? '' : 'disabled'}>다시 뽑기 · ${s.rerolls}회</button>` : ''}<span>Lv. ${s.level}</span></header>
    <div class="upgrade-choices">${s.choices.map(choice => {
     const numbers = upgradeNumbers(sim, choice);
     const kind = choice.id === 'evolve' ? 'evolve' : choice.max === 0 ? 'reward' : choice.level === 0 ? 'learn' : 'improve';

@@ -1,25 +1,16 @@
+import enemyBalance from '../data/balance/enemies.json';
 import { weaponRanks, regularSkillRanks, meteorAfterglow } from './combat-scaling';
 import { effects, growth, weaponRules } from './hero-balance';
 export { HEROES, SKILLS, EVOLUTIONS, PASSIVES } from './hero-balance';
 import type { EnemyKind, SkillConfig, PermanentId } from './types';
 export const DEFAULT_SFX_VOLUME = .7;
 export const WORLD = { width: 432, height: 768, scrollSpeed: 42, enemyDrift: 2.8, playerRadius: 12, minY: 38, margin: 22, joystickRadius: 48, joystickDeadzone: 7, invincibility: .4, maxEnemies: 100, maxProjectiles: 180, maxEffects: 60, maxHazards: 12 };
-export const BALANCE = { ...growth, firstSpawn: 0, spawnInterval: .96, minSpawnInterval: .39, spawnRateRamp: .0032, initialXp: 16, xpGrowth: 1.18, xpIncrement: 4, weaponMax: weaponRanks, skillMax: regularSkillRanks, passiveMax: 5, speedMax: 3, permanentMax: 20, baseCost: 24, costGrowth: 1.5, eliteAfter: 80, goldPerKill: 1, regularXpScale: 1.42, bossGold: 40, bossXp: 40, enemyHpGrowth: .0044, enemySpeedGrowth: .0008, maxEnemySpeedScale: 1.8, recoveryChoiceThreshold: .30 };
+export const BALANCE = { ...growth, firstSpawn: 0, spawnInterval: .96, minSpawnInterval: .39, spawnRateRamp: .0032, initialXp: 16, xpGrowth: 1.18, xpIncrement: 4, weaponMax: weaponRanks, skillMax: regularSkillRanks, passiveMax: 5, speedMax: 3, permanentMax: 20, baseCost: 24, costGrowth: 1.5, eliteAfter: 80, goldPerKill: 1, regularXpScale: 1.42, bossGold: 40, bossXp: 40, enemyHpGrowth: .0044, enemySpeedGrowth: .0008, maxEnemySpeedScale: 1.8 };
 export const SHIELD_RECHARGE = effects.shield.recharge;
 export const FROST_AURA = effects.frost;
 export const METEOR_SHOWER = { ...effects.meteor, afterglow: meteorAfterglow };
 export const GRAVITY_WELL = effects.gravity;
-export const ENEMIES: Record<EnemyKind, { hp: number; speed: number; damage: number; radius: number; xp: number; name: string }> = {
- slime: { hp: 21, speed: 27, damage: 9, radius: 13, xp: 2, name: '이끼 슬라임' },
- goblin: { hp: 28, speed: 49, damage: 12, radius: 12, xp: 3, name: '가시 고블린' },
- bat: { hp: 19, speed: 63, damage: 8, radius: 10, xp: 2, name: '황혼 박쥐' },
- skeleton: { hp: 32, speed: 29, damage: 13, radius: 12, xp: 4, name: '해골 궁수' },
- brute: { hp: 59, speed: 31, damage: 22, radius: 20, xp: 8, name: '가시 갑주병' },
- shaman: { hp: 33, speed: 26, damage: 16, radius: 13, xp: 6, name: '독안개 주술사' },
- warden: { hp: 12000, speed: 31, damage: 34, radius: 34, xp: 150, name: '모르바 · 뿌리의 군주' },
- boss: { hp: 820, speed: 34, damage: 25, radius: 29, xp: 40, name: '그롬 · 숲을 삼킨 자' },
- briar: { hp: 1700, speed: 26, damage: 22, radius: 27, xp: 50, name: '바르크 · 가시 포격수' },
-};
+export const ENEMIES = enemyBalance.units;
 export const PERMANENT: Record<PermanentId, { name: string; subtitle: string; icon: string; step: number; description: string }> = {
  attack: { name: '힘의 맹세', subtitle: 'MIGHT', icon: 'sword', step: .06, description: '공격력' }, hp: { name: '참나무 심장', subtitle: 'VITALITY', icon: 'heart', step: .06, description: '최대 체력' }, speed: { name: '바람의 걸음', subtitle: 'SWIFTNESS', icon: 'wind', step: .01, description: '이동속도' }, gold: { name: '황금의 축복', subtitle: 'FORTUNE', icon: 'coin', step: .025, description: '골드 획득량' },
  reroll: { name: '강화 다시 뽑기', subtitle: 'REROLL', icon: 'book', step: 0, description: '강화 다시 뽑기' },

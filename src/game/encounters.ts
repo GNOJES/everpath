@@ -1,4 +1,5 @@
-import { BALANCE, CAMPAIGN, PICKUPS } from './config';
+import enemyBalance from '../data/balance/enemies.json';
+import { BALANCE, CAMPAIGN } from './config';
 import { clamp } from './math';
 import type { EnemyKind } from './types';
 export const openingProgress = (seconds: number) => clamp(seconds / 120, 0, 1);
@@ -12,11 +13,11 @@ export function spawnInterval(seconds: number): number {
 }
 
 // HP and damage already include the growth up to the scheduled minute (challenge rank 0).
-const openingWolf = { kind: 'boss', hp: 1428, damage: 30, xpBars: 1, gold: PICKUPS.firstChestGold } as const;
-const pairedWolf = { kind: 'boss', hp: 1560, damage: 32, xpBars: .35, gold: 110 } as const;
-const loneEnt = { kind: 'briar', hp: 3280, damage: 35, xpBars: 1.55, gold: 240 } as const;
-const lateWolf = { kind: 'boss', hp: 1710, damage: 34, xpBars: .20, gold: 60 } as const;
-const lateEnt = { kind: 'briar', hp: 3600, damage: 37, xpBars: .375, gold: 120 } as const;
+const openingWolf = { kind: 'boss', ...enemyBalance.waves.openingWolf } as const;
+const pairedWolf = { kind: 'boss', ...enemyBalance.waves.pairedWolf } as const;
+const loneEnt = { kind: 'briar', ...enemyBalance.waves.loneEnt } as const;
+const lateWolf = { kind: 'boss', ...enemyBalance.waves.lateWolf } as const;
+const lateEnt = { kind: 'briar', ...enemyBalance.waves.lateEnt } as const;
 export const MIDDLE_BOSS_WAVES = [
  { at: 120, firstKillBonus: 0, enemies: [{ ...openingWolf, x: .5 }], title: '잿빛 늑대 그롬 등장' },
  { at: 240, firstKillBonus: .65, enemies: [{ ...pairedWolf, x: .25 }, { ...pairedWolf, x: .75 }], title: '잿빛 늑대 두 마리 등장' },

@@ -141,7 +141,7 @@ test('skill upgrades fit a short phone and remain legible while pressed', async 
  const panel = page.locator('.upgrade-panel');
  await expect(panel.locator('.upgrade-card')).toHaveCount(3);
  await expect(panel.locator('.upgrade-heading img')).toHaveAttribute('src', portraits[0].src);
- await expect(panel.locator('.upgrade-capacity')).toContainText('공격기 1/4');
+ await expect(panel.locator('.upgrade-heading')).not.toContainText('공격기');
  const weapon = panel.locator('[data-id="weapon"]');
  await expect(weapon.locator('.upgrade-numbers')).toHaveText('적마다 피해 17.8 → 20.11');
  await expect(panel.locator('[data-id="skill:whirl"] .upgrade-numbers')).toHaveText('적마다 피해 16.64');
@@ -154,6 +154,10 @@ test('skill upgrades fit a short phone and remain legible while pressed', async 
  const shield = panel.locator('[data-id="skill:shield"]');
  await expect(shield.locator('.upgrade-badge')).toHaveText('보유 강화');
  await expect(shield.locator('.upgrade-transition')).toHaveText('1 → 2');
+ await expect(shield.locator('.upgrade-levels > i')).toHaveClass(['lit','next','']);
+ await expect(shield.locator('.upgrade-levels > .next')).toHaveCSS('animation-name','upgrade-rank-pulse');
+ await page.emulateMedia({reducedMotion:'reduce'});
+ await expect(shield.locator('.upgrade-levels > .next')).toHaveCSS('animation-name','none');
  const size = await panel.evaluate(el => ({
   panel:el.scrollHeight - el.clientHeight,
   page:document.documentElement.scrollHeight - innerHeight,
@@ -251,7 +255,8 @@ test('pause loadout opens on touch and keeps resume in reach on a short phone', 
   await page.screenshot({ path: testInfo.outputPath('pause-loadout-mobile.png') });
   const last = panel.locator('summary').filter({ hasText: '가벼운 발걸음' });
   await last.tap();
-  await expect(last.locator('..').locator('.pause-skill-values')).toContainText('기본 이동 속도 기준 +54%');
+  await expect(last.locator('..').locator('.pause-skill-values')).toContainText('기본 이동 속도 기준 +45%');
+  await expect(last.locator('..').locator('.pause-skill-values')).toContainText('회피율 15%');
   const layout = await panel.evaluate(el => ({
    pageScroll: document.documentElement.scrollHeight - innerHeight,
    panelScroll: el.scrollHeight - el.clientHeight,

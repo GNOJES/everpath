@@ -45,9 +45,13 @@ export function upgradeNumbers(sim: GameSimulation, choice: Upgrade): string {
   after = primaryStats(sim, id, choice.level + 1);
  } else if (choice.id.startsWith('passive:')) {
   const id = choice.id.slice(8) as PassiveId;
-  if (id === 'vitality') return `현재 회복량 ${number(Math.min(BALANCE.vitalityHeal, sim.state.player.maxHp - sim.state.player.hp))} HP`;
-  if (choice.level) before = [passiveStat(id, choice.level)];
-  after = [passiveStat(id, choice.level + 1)];
+  if (id === 'vitality') {
+   const interval = BALANCE.vitalityInterval[choice.level];
+   const period = choice.level ? `${BALANCE.vitalityInterval[choice.level - 1]} → ${interval}초` : `${interval}초`;
+   return `최대·현재 체력 +${BALANCE.vitalityMaxHp[choice.level]} · ${period}마다 1 HP 회복`;
+  }
+  if (choice.level) before = passiveStats(id, choice.level);
+  after = passiveStats(id, choice.level + 1);
  } else return '';
  return after.map(({ label, value }, i) => `${label} ${before[i] ? before[i].value + ' → ' : ''}${value}`).join(' · ');
 }
@@ -101,8 +105,14 @@ function passiveStat(id: PassiveId, level: number): Stat {
   case 'power': return { label: '원정 공격 피해', value: '+' + percent(level * BALANCE.powerStep) };
   case 'haste': return { label: '원정 공격 가속', value: '+' + percent(level * BALANCE.hasteStep) };
   case 'speed': return { label: '기본 이동 속도 기준', value: '+' + percent(level * BALANCE.speedStep) };
-  case 'vitality': return { label: '회복 한도', value: `선택당 ${BALANCE.vitalityHeal} HP` };
+  case 'vitality': return { label: '최대 체력', value: '+' + BALANCE.vitalityMaxHp.slice(0, level).reduce((total, hp) => total + hp, 0) };
  }
+}
+
+function passiveStats(id: PassiveId, level: number): Stat[] {
+ const stats = [passiveStat(id, level)];
+ if (id === 'speed') stats.push({ label: '회피율', value: percent(BALANCE.speedEvasion[level - 1]) });
+ return stats;
 }
 
 export function renderPauseSkills(sim: GameSimulation) {
@@ -118,7 +128,7 @@ export function renderPauseSkills(sim: GameSimulation) {
   }),
   ...(Object.keys(PASSIVES) as PassiveId[]).filter(id => passives[id] > 0).map(id => ({
    ...PASSIVES[id], rank: `Lv.${passives[id]} / ${id === 'speed' ? BALANCE.speedMax : BALANCE.passiveMax}`,
-   values: [statText(passiveStat(id, passives[id]))],
+   values: [...passiveStats(id, passives[id]).map(statText), ...(id === 'vitality' ? [`${BALANCE.vitalityInterval[passives[id] - 1]}초마다 1 HP 회복`] : [])],
   })),
  ];
  return `<ul class="pause-skills">${learned.map(skill => `<li><details name="pause-loadout">

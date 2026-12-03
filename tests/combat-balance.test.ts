@@ -37,16 +37,16 @@ describe('weapon and skill balance regressions', () => {
    expect(sim.damage * 2).toBeGreaterThanOrEqual(slime.hp);
   }
  });
- it('increases expedition movement speed by 18% of base per pick, up to three picks', () => {
+ it('increases expedition movement speed by 15% of base per pick, up to three picks', () => {
   const sim = new GameSimulation('archer', parseSave(null), () => .5);
   for (let level = 0; level < 3; level++) {
    const speed = availableUpgrades(sim.state).find(upgrade => upgrade.id === 'passive:speed')!;
    expect(speed.max).toBe(3);
-   expect(speed.description).toContain('+18%');
+   expect(speed.description).toContain('+15%');
    sim.state.status = 'upgrade';
    sim.state.choices = [speed];
    expect(sim.chooseUpgrade(speed.id)).toBe(true);
-   expect(sim.state.player.speed).toBeCloseTo(HEROES.archer.speed * (1 + .18 * (level + 1)));
+   expect(sim.state.player.speed).toBeCloseTo(HEROES.archer.speed * (1 + .15 * (level + 1)));
   }
   expect(availableUpgrades(sim.state).some(upgrade => upgrade.id === 'passive:speed')).toBe(false);
  });
@@ -747,15 +747,33 @@ it('keeps single-target and area spells distinct with the same damage rules', ()
   expect(arrow?.sprite).toBe('enemy-arrow');
  });
 
- it('heals a fixed +120 HP from vitality without raising maxHp', () => {
-  const sim = new GameSimulation('mage', parseSave(null), () => .5);
-  const baseMax = sim.state.player.maxHp;
-  sim.state.player.hp = 40;
-  sim.state.status = 'upgrade';
-  sim.state.choices = [{ id: 'passive:vitality', name: '생명의 뿌리', subtitle: '', description: '', icon: 'heart', level: 0, max: 5, color: '#c7c2a0' }];
-  expect(sim.chooseUpgrade('passive:vitality')).toBe(true);
-  expect(sim.state.player.maxHp).toBe(baseMax);
-  expect(sim.state.player.hp).toBe(160);
+ it('adds current and maximum health at each vitality rank and regenerates once per interval in combat', () => {
+  const sim = new GameSimulation('mage', parseSave(null), () => 0);
+  Object.assign(sim, { spawnTimer: 999 });
+  const {player} = sim.state;
+  let max = player.maxHp = 200;
+  player.hp = 100;
+  for (const [rank, bonus] of [30,40,50,60,70].entries()) {
+   const hp = player.hp;
+   sim.gainXp(sim.state.xpNext);
+   const choice = availableUpgrades(sim.state).find(option => option.id === 'passive:vitality')!;
+   sim.state.choices = [choice];
+   expect(sim.chooseUpgrade(choice.id)).toBe(true);
+   max += bonus;
+   expect(player.maxHp).toBe(max);
+   expect(player.hp).toBe(hp + bonus);
+   sim.pause();
+   sim.update(.05);
+   sim.resume();
+   const steps = (5 - rank) * 20;
+   for (let i = 1; i < steps; i++) sim.update(.05);
+   expect(player.hp).toBe(hp + bonus);
+   sim.update(.05);
+   expect(player.hp).toBe(hp + bonus + 1);
+  }
+  player.hp = player.maxHp;
+  for (let i = 0; i < 20; i++) sim.update(.05);
+  expect(player.hp).toBe(player.maxHp);
  });
 
 it.each([
@@ -778,4 +796,44 @@ it.each([
   enemies.forEach((enemy, i) => expect(enemy.maxHp - enemy.hp).toBeCloseTo(damage * hits[i]));
   expect(sim.state.effects.some(effect => effect.kind === skill)).toBe(true);
  }
+});
+
+it.each([
+ [0, 0], [1, .05], [2, .10], [3, .15],
+])('applies rank %i evasion probability to real enemy projectile collisions', (rank, chance) => {
+ const hit = (roll: number) => {
+  const sim = new GameSimulation('archer', parseSave(null), () => roll);
+  Object.assign(sim, { spawnTimer: 999, attackTimer: 999 });
+  sim.state.passives.speed = rank;
+  const { player, projectiles } = sim.state;
+  projectiles.push({ id: 1, x: player.x, y: player.y - 15, vx: 0, vy: 380, radius: 4,
+   damage: 12, life: 1, kind: 'enemy', hit: new Set(), pierce: 1 });
+  sim.update(.025);
+  expect(projectiles[0]?.life ?? 0).toBe(0);
+  return sim.state;
+ };
+ const missed = hit(chance);
+ expect(missed.player.hp).toBe(missed.player.maxHp - 12);
+ if (chance > 0) {
+  const dodged = hit(chance - .001);
+  expect(dodged.player.hp).toBe(dodged.player.maxHp);
+  expect(dodged.effects).toContainEqual(expect.objectContaining({ text: '회피', color: 0xff595e }));
+ }
+});
+
+it.each(['slime', 'boss', 'briar', 'warden'] as const)('only regular contact damage can be evaded (%s)', kind => {
+ const sim = new GameSimulation('archer', parseSave(null), () => 0);
+ Object.assign(sim, { spawnTimer: 999, attackTimer: 999 });
+ sim.state.passives.speed = 3;
+ const { player } = sim.state;
+ sim.spawnEnemy(kind, player.x, player.y - 2);
+ sim.update(.025);
+ expect(player.hp === player.maxHp).toBe(kind === 'slime');
+});
+
+it.each(['ground','charge','slam','projectile'] as const)('does not evade direct %s damage', cause => {
+ const sim = new GameSimulation('archer', parseSave(null), () => 0);
+ sim.state.passives.speed = 3;
+ sim.damagePlayer(12, cause, sim.state.player);
+ expect(sim.state.player.hp).toBe(sim.state.player.maxHp - 12);
 });

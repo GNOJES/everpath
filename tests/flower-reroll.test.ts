@@ -42,13 +42,13 @@ it('rerolls three candidates without granting a level, and refills only on a new
  expect(new GameSimulation('mage', save).state.rerolls).toBe(1);
 });
 
-it('keeps guaranteed recovery and evolution, and saves charges when there is no alternative', () => {
+it('keeps guaranteed evolution, and saves charges when there is no alternative', () => {
  const save = parseSave(null); save.upgrades.reroll = 2;
  const sim = new GameSimulation('mage', save, () => .5);
  const s = sim.state; s.level = 12; s.weaponLevel = 5; s.passives.power = 2; s.player.hp = 1;
  sim.gainXp(s.xpNext);
  expect(sim.rerollChoices()).toBe(true);
- expect(s.choices.map(c => c.id)).toEqual(expect.arrayContaining(['evolve','passive:vitality']));
+ expect(s.choices.map(c => c.id)).toContain('evolve');
  s.evolved = true; s.passives = {power:5,haste:5,vitality:5,speed:3};
  for (const id of HEROES.mage.skills) s.skills[id] = skillRankLimit(SKILLS[id]);
  expect(sim.rerollChoices()).toBe(false);

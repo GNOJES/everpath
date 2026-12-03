@@ -68,6 +68,6 @@ export const cardDescriptions = { shield: warrior.skills.shield.cardDescription,
 export const PASSIVES = {
  power: { ...passives.power, description: describe(passives.power.description, {bonus: pct(growth.powerStep)}) },
  haste: { ...passives.haste, description: describe(passives.haste.description, {bonus: pct(growth.hasteStep)}) },
- speed: { ...passives.speed, description: describe(passives.speed.description, {bonus: pct(growth.speedStep)}) },
- vitality: { ...passives.vitality, description: describe(passives.vitality.description, {heal: growth.vitalityHeal}) },
+ speed: { ...passives.speed, description: describe(passives.speed.description, {bonus: pct(growth.speedStep), evasion: growth.speedEvasion.map(pct).join("% / ") }) },
+ vitality: passives.vitality,
 };

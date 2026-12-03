@@ -1,0 +1,108 @@
+{
+  "units": {
+    "slime": {
+      "name": "이끼 슬라임",
+      "hp": 21,
+      "speed": 27,
+      "damage": 9,
+      "radius": 13,
+      "xp": 2
+    },
+    "goblin": {
+      "name": "가시 고블린",
+      "hp": 28,
+      "speed": 49,
+      "damage": 12,
+      "radius": 12,
+      "xp": 3
+    },
+    "bat": {
+      "name": "황혼 박쥐",
+      "hp": 19,
+      "speed": 63,
+      "damage": 8,
+      "radius": 10,
+      "xp": 2
+    },
+    "skeleton": {
+      "name": "해골 궁수",
+      "hp": 20,
+      "speed": 29,
+      "damage": 13,
+      "radius": 12,
+      "xp": 4
+    },
+    "brute": {
+      "name": "가시 갑주병",
+      "hp": 59,
+      "speed": 31,
+      "damage": 22,
+      "radius": 20,
+      "xp": 8
+    },
+    "shaman": {
+      "name": "독안개 주술사",
+      "hp": 33,
+      "speed": 26,
+      "damage": 16,
+      "radius": 13,
+      "xp": 6
+    },
+    "warden": {
+      "name": "모르바 · 뿌리의 군주",
+      "hp": 12000,
+      "speed": 31,
+      "damage": 34,
+      "radius": 34,
+      "xp": 150
+    },
+    "boss": {
+      "name": "그롬 · 숲을 삼킨 자",
+      "hp": 820,
+      "speed": 34,
+      "damage": 25,
+      "radius": 29,
+      "xp": 40
+    },
+    "briar": {
+      "name": "바르크 · 가시 포격수",
+      "hp": 1700,
+      "speed": 26,
+      "damage": 22,
+      "radius": 27,
+      "xp": 50
+    }
+  },
+  "waves": {
+    "openingWolf": {
+      "hp": 1428,
+      "damage": 30,
+      "xpBars": 1,
+      "gold": 150
+    },
+    "pairedWolf": {
+      "hp": 1560,
+      "damage": 32,
+      "xpBars": 0.35,
+      "gold": 110
+    },
+    "loneEnt": {
+      "hp": 3280,
+      "damage": 35,
+      "xpBars": 1.55,
+      "gold": 240
+    },
+    "lateWolf": {
+      "hp": 1710,
+      "damage": 34,
+      "xpBars": 0.2,
+      "gold": 60
+    },
+    "lateEnt": {
+      "hp": 3600,
+      "damage": 37,
+      "xpBars": 0.375,
+      "gold": 120
+    }
+  }
+}
