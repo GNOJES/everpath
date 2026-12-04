@@ -30,6 +30,7 @@ const bossSheets = {
 };
 // These trimmed silhouettes all share the same center line through the boots.
 const heroPivotX = 8.5;
+const heavyHitDuration = .18;
 
 class ImagePool {
  private images: Phaser.GameObjects.Image[] = [];
@@ -47,6 +48,7 @@ export class ForestScene extends Phaser.Scene {
  private enemyClock = 0;
  private shoves = new Map<Enemy, { from: Vec; to: Vec; start: number }>();
  private enemyAttacks = new WeakMap<Enemy, number>();
+ private enemyHits = new WeakMap<Enemy, { start: number; angle: number; heavy: boolean }>();
  private opening?: OpeningFeedback;
  private ground!: Phaser.GameObjects.TileSprite; private actors!: ImagePool; private shots!: ImagePool;
  private shadows!: Phaser.GameObjects.Graphics; private groundFx!: Phaser.GameObjects.Graphics; private hazardFx!: Phaser.GameObjects.Graphics; private fx!: Phaser.GameObjects.Graphics; private joystick!: Phaser.GameObjects.Graphics;
@@ -114,6 +116,11 @@ export class ForestScene extends Phaser.Scene {
    sim.onFeedback = event => {
     if (event.kind === 'shove') {
      this.shoves.set(event.enemy, { from: event.from, to: event.to, start: this.enemyClock });
+    } else if (event.kind === 'enemyHit') {
+     const previous = this.enemyHits.get(event.enemy);
+     if (event.heavy || !previous?.heavy || this.clock - previous.start >= heavyHitDuration) {
+      this.enemyHits.set(event.enemy, { start: this.clock, angle: event.angle, heavy: event.heavy });
+     }
     } else if (this.opening) {
      if (this.opening.record(event, this.clock)) this.audio.openingTreasure();
      if (event.kind === 'strike') this.audio.openingImpact(event.style);
@@ -134,6 +141,7 @@ export class ForestScene extends Phaser.Scene {
   this.enemyClock = 0;
   this.shoves.clear();
   this.enemyAttacks = new WeakMap();
+  this.enemyHits = new WeakMap();
   this.opening?.reset();
  }
  update(_time: number, delta: number) {
@@ -249,7 +257,7 @@ export class ForestScene extends Phaser.Scene {
   }
   actors.forEach((e, i) => {
    const shove = this.shoves.get(e);
-   let x = e.x, y = e.y, lift = 0, opacity = e.hitFlash > 0 ? .6 : 1;
+   let x = e.x, y = e.y, lift = 0, opacity = e.hitFlash > 0 ? .82 : 1;
    if (shove) {
     const t = clamp((this.enemyClock - shove.start) / slideSeconds, 0, 1);
     const travel = 1 - (1 - t) ** 2;
@@ -269,9 +277,24 @@ export class ForestScene extends Phaser.Scene {
     const bob = s.timeStopRemaining > 0 ? 0 : Math.sin(this.clock * (e.kind === 'bat' ? 15 : 7) + e.seed) * (e.kind === 'bat' ? 4 : 1);
     image.setPosition(x, y + bob - lift).setOrigin(.5, .8).setScale(isBoss(e.kind) ? 2.9 : e.elite ? 2.6 : 2.2).setFlipX(e.x > s.player.x);
    }
+   const hit = this.enemyHits.get(e);
+   const boss = isBoss(e.kind);
+   if (hit) {
+    const age = this.clock - hit.start + this.endFxTime;
+    const hold = hit.heavy ? .033 : 0;
+    const duration = hit.heavy ? heavyHitDuration : .105;
+    if (age >= duration) this.enemyHits.delete(e);
+    else {
+     const recoil = (1 - clamp((age - hold) / (duration - hold), 0, 1)) ** 2;
+     const travel = shove ? 0 : recoil * (boss ? (hit.heavy ? 4 : 2) : (hit.heavy ? 9 : 5));
+     const squash = recoil * (hit.heavy ? (boss ? .065 : .13) : .04);
+     image.setPosition(image.x + Math.cos(hit.angle) * travel, image.y + Math.sin(hit.angle) * travel * .75)
+      .setScale(image.scaleX * (1 + squash * .65), image.scaleY * (1 - squash));
+    }
+   }
    image.setDepth(100 + y).setTint(s.timeStopRemaining > 0 ? 0xb7e2ff : e.hitFlash > 0 ? 0xffffff : e.elite ? 0xffdc98 : 0xffffff);
    image.setAlpha(opacity); this.shadow(x, y + 5, e.radius * 1.2, 5);
-   if (isBoss(e.kind)) this.renderBossHealth(e, pose ? image.y - pose.headHeight - 12 : e.y - image.height * 2.9 * .8 - 12);
+   if (boss) this.renderBossHealth(e, pose ? y + 8 + pose.lift - lift - pose.headHeight - 12 : e.y - image.height * 2.9 * .8 - 12);
    else if (e.hp > 0 && e.hp < e.maxHp) {
     this.fx.fillStyle(0x172824, .8).fillRect(x - 13, y - 35 - lift, 26, 3);
     this.fx.fillStyle(e.elite ? 0xe1b46b : 0xaec17d).fillRect(x - 13, y - 35 - lift, 26 * Math.max(0, e.hp / e.maxHp), 3);

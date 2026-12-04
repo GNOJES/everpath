@@ -31,7 +31,8 @@ export type StrikeFeedback = 'sword' | 'parry' | 'arrow' | 'pierce' | 'magic';
 export type CombatFeedback =
  | { kind: 'shove'; enemy: Enemy; from: Vec; to: Vec }
  | { kind: 'hurt'; cause: DamageCause; source: Vec; amount: number }
- | { kind: 'strike'; style: StrikeFeedback; at: Vec; angle: number }
+ | { kind: 'strike'; style: StrikeFeedback; at: Vec; angle: number; secondary?: boolean }
+ | { kind: 'enemyHit'; enemy: Enemy; angle: number; heavy: boolean }
  | { kind: 'firstChest'; pickup: Pickup }
  | { kind: 'chest'; pickup: Pickup }
  | { kind: 'chestCollected'; pickup: Pickup; amount: number };

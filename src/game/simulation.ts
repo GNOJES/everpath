@@ -393,14 +393,21 @@ export class GameSimulation {
  }
  private slash(origin: Vec, radius: number, angle: number, halfAngle: number, damage: number, color: number, knockback = 0, style: 'slash' | 'whirl' | 'bash' = 'slash') {
   this.effect(style, origin, color, radius, style === 'slash' ? .24 : .42, angle, undefined, undefined, halfAngle);
+  let connected = false;
   for (const enemy of [...this.state.enemies]) {
    if (enemy.hp > 0 && distance(origin, enemy) <= radius + enemy.radius && this.inSweep(origin, enemy, angle, halfAngle)) {
-    if (style === 'slash' && enemy.hp > 0) this.onFeedback?.({ kind: 'strike', style: 'sword', at: enemy, angle });
+    const away = unit(origin, enemy);
+    const travel = away.x || away.y ? away : { x: Math.cos(angle), y: Math.sin(angle) };
+    const hitAngle = Math.atan2(travel.y, travel.x);
+    if (style === 'slash') {
+     const edge = enemy.radius * .55;
+     const at = { x: enemy.x - travel.x * edge, y: enemy.y - travel.y * edge };
+     this.onFeedback?.({ kind: 'strike', style: 'sword', at, angle: hitAngle, secondary: connected });
+    }
+    connected = true;
     const from = style === 'bash' ? { x: enemy.x, y: enemy.y } : undefined;
-    this.damageEnemy(enemy, damage);
+    this.damageEnemy(enemy, damage, 4, { angle: hitAngle, heavy: style === 'bash' });
     if (knockback && (enemy.hp > 0 || from) && !isBoss(enemy.kind) && this.state.timeStopRemaining <= 0) {
-     const away = unit(origin, enemy);
-     const travel = away.x || away.y ? away : { x: Math.cos(angle), y: Math.sin(angle) };
      const end = { x: clamp(enemy.x + travel.x * knockback, -18, W.width + 18), y: clamp(enemy.y + travel.y * knockback, -18, W.height + 35) };
      if (from) {
       this.onFeedback?.({ kind: 'shove', enemy, from, to: end });
@@ -710,12 +717,15 @@ export class GameSimulation {
      shot.life = 0;
      break;
     }
+    const angle = Math.atan2(shot.vy, shot.vx);
     if (!shot.skillShot && shot.kind !== 'blade') {
      const style = shot.kind === 'magic' ? 'magic' : shot.hit.size > 0 ? 'pierce' : 'arrow';
-     this.onFeedback?.({ kind: 'strike', style, at: e, angle: Math.atan2(shot.vy, shot.vx) });
+     const edge = e.radius * .55;
+     const at = { x: e.x - Math.cos(angle) * edge, y: e.y - Math.sin(angle) * edge };
+     this.onFeedback?.({ kind: 'strike', style, at, angle, secondary: shot.hit.size > 0 });
     }
     shot.hit.add(e.id);
-    this.damageEnemy(e, shot.damage, shot.evolution === 'blade' ? weaponRules.warrior.knockback : 4);
+    this.damageEnemy(e, shot.damage, shot.evolution === 'blade' ? weaponRules.warrior.knockback : 4, { angle });
     if (this.hasWon()) break;
     if (shot.evolution === 'orb') this.splitOrb(shot, e);
     if (shot.kind === 'magic' || shot.evolution) {
@@ -786,7 +796,7 @@ export class GameSimulation {
    shower.waves++;
    this.onSound?.('meteorImpact');
    for (const enemy of s.enemies) {
-    if (enemy.hp > 0 && this.onScreen(enemy)) this.damageEnemy(enemy, shower.damage, 0);
+    if (enemy.hp > 0 && this.onScreen(enemy)) this.damageEnemy(enemy, shower.damage, 0, { angle: Math.PI / 3, heavy: shower.waves === 1 });
     if (this.hasWon()) return;
    }
   }
@@ -808,7 +818,7 @@ export class GameSimulation {
     if (!covered) { this.burnExposure.delete(enemy); continue; }
     let exposure = (this.burnExposure.get(enemy) ?? 0) + Math.min(dt, covered);
     if (exposure >= ARCHER_FIELDS.burnInterval - 1e-9) {
-     this.damageEnemy(enemy, damage, 0);
+     this.damageEnemy(enemy, damage, 0, 'tick');
      exposure = Math.max(0, exposure - ARCHER_FIELDS.burnInterval);
     }
     this.burnExposure.set(enemy, exposure);
@@ -851,10 +861,16 @@ export class GameSimulation {
   }
   this.state.hazards = this.state.hazards.filter(h => h.life > 0);
  }
- damageEnemy(enemy: Enemy, amount: number, knockback = 4) {
+ damageEnemy(enemy: Enemy, amount: number, knockback = 4, impact?: { angle: number; heavy?: boolean } | 'tick') {
   if (enemy.hp <= 0 || this.state.status === 'victory' || this.state.status === 'gameover') return;
-  enemy.hp -= amount; enemy.hitFlash = .12;
-  this.effect('hit', enemy, 0xffedc2, 13, .14); this.effect('text', { x: enemy.x + this.random() * 12 - 6, y: enemy.y - 15 }, 0xffecc9, 0, .65, 0, `${Math.round(amount)}`);
+  enemy.hp -= amount; enemy.hitFlash = impact === 'tick' ? .055 : .12;
+  if (impact !== 'tick' && this.onFeedback) {
+   const { player } = this.state;
+   const angle = impact?.angle ?? Math.atan2(enemy.y - player.y, enemy.x - player.x);
+   this.onFeedback({ kind: 'enemyHit', enemy, angle, heavy: impact?.heavy ?? false });
+  }
+  this.effect('hit', enemy, 0xffedc2, impact === 'tick' ? 5 : 9, .14);
+  this.effect('text', { x: enemy.x + this.random() * 12 - 6, y: enemy.y - 15 }, 0xffecc9, 0, .65, 0, `${Math.round(amount)}`);
   if (knockback && !isBoss(enemy.kind) && this.state.timeStopRemaining <= 0) { const away = unit(this.state.player, enemy); enemy.x += away.x * knockback; enemy.y += away.y * knockback; }
   if (enemy.hp > 0) return;
   const s = this.state; s.kills++; if (isBoss(enemy.kind)) s.bosses++;

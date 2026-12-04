@@ -7,6 +7,7 @@ import type { CombatFeedback, DamageCause, Enemy, Pickup, RunState, Vec } from '
 const firstGrormAt = MIDDLE_BOSS_WAVES[0].at;
 const chestRewardPrefix = '중간보스 보물 · ';
 const strikeColors = { sword: 0xffcf71, parry: 0xfff3ae, arrow: 0x84e9ff, pierce: 0x84e9ff, magic: 0xdcb6ff };
+const strikeDuration = .16;
 const hurtPalettes: Record<DamageCause, { ring: number; outer: number; fill: number; core: number }> = {
  contact: { ring: 0x9e253e, outer: 0x7c1d33, fill: 0x9e253e, core: 0xffdfd9 },
  projectile: { ring: 0xd45b1c, outer: 0x943514, fill: 0xd45b1c, core: 0xffe8ba },
@@ -41,8 +42,8 @@ export class OpeningFeedback {
    return this.chests.delete(event.pickup);
   } else if (event.kind === 'hurt') {
    this.hurt = { ...event, source: { x: event.source.x, y: event.source.y }, atTime: clock };
-  } else if (event.kind === 'strike') {
-   if (this.strikes.length >= 12) this.strikes.shift();
+  } else if (event.kind === 'strike' && !event.secondary) {
+   if (this.strikes.length >= 8) this.strikes.shift();
    this.strikes.push({ ...event, at: { x: event.at.x, y: event.at.y }, atTime: clock });
   }
   return false;
@@ -61,7 +62,7 @@ export class OpeningFeedback {
 
  draw(g: Phaser.GameObjects.Graphics, s: RunState, clock: number) {
   if (s.status !== 'running' && s.status !== 'gameover') return;
-  this.strikes = this.strikes.filter(strike => clock - strike.atTime < .27);
+  this.strikes = this.strikes.filter(strike => clock - strike.atTime < strikeDuration);
   for (const strike of this.strikes) this.drawStrike(g, strike, clock - strike.atTime);
 
   for (const chest of [...this.chests]) {
@@ -118,17 +119,23 @@ export class OpeningFeedback {
  }
 
  private drawStrike(g: Phaser.GameObjects.Graphics, { style, at, angle }: Strike, age: number) {
-  const alpha = 1 - age / .27;
-  const { x, y } = at;
+  const progress = age / strikeDuration;
+  const alpha = 1 - progress * progress;
+  const { x } = at;
+  const y = at.y - (style === 'parry' ? 0 : 9);
   const color = strikeColors[style];
   const dx = Math.cos(angle), dy = Math.sin(angle);
-  const reach = 11 + age * 42;
+  const reach = 11 + progress * 10;
   if (style === 'magic') {
-   g.lineStyle(2, color, alpha).strokeCircle(x, y - 5, reach);
-   g.fillStyle(color, alpha).fillTriangle(x, y - reach - 5, x - 5, y - 4, x + 5, y - 4);
+   g.fillStyle(color, alpha);
+   for (const spread of [-1.05, -.34, .42, 1.18]) {
+    const vx = Math.cos(angle + spread), vy = Math.sin(angle + spread);
+    const px = x + vx * reach * .63, py = y + vy * reach * .63;
+    g.fillTriangle(px + vx * 7, py + vy * 7, px - vy * 3, py + vx * 3, px + vy * 3, py - vx * 3);
+   }
   } else if (style === 'arrow' || style === 'pierce') {
-   g.lineStyle(style === 'pierce' ? 4 : 2.5, color, alpha).lineBetween(x - dx * reach, y - dy * reach, x + dx * reach, y + dy * reach);
-   g.lineStyle(1, 0xf4ffff, alpha).lineBetween(x - dy * 6, y + dx * 6, x + dy * 6, y - dx * 6);
+   const tailX = x - dx * reach, tailY = y - dy * reach;
+   g.fillStyle(color, alpha).fillTriangle(x + dx * 9, y + dy * 9, tailX - dy * 3, tailY + dx * 3, tailX + dy * 3, tailY - dx * 3);
   } else {
    if (style === 'parry') g.lineStyle(2.5, color, alpha).strokeCircle(x, y, reach);
    for (const spread of [-.52, 0, .52]) {
@@ -136,6 +143,6 @@ export class OpeningFeedback {
     g.lineStyle(2.5, color, alpha).lineBetween(x + vx * 5, y + vy * 5, x + vx * reach, y + vy * reach);
    }
   }
-  g.fillStyle(0xfff8de, alpha).fillRect(x - 2, y - 2, 4, 4);
+  g.fillStyle(0xfff8de, alpha).fillRect(x - 3, y - 3, 6, 6);
  }
 }

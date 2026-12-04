@@ -127,7 +127,9 @@ describe('weapon and skill balance regressions', () => {
   const { skills } = sim.state;
   skills.meteor = 1;
   const impacts: number[] = [];
+  const heavyHits: boolean[] = [];
   sim.onSound = sound => { if (sound === 'meteorImpact') impacts.push(sim.state.meteorShower!.elapsed); };
+  sim.onFeedback = event => { if (event.kind === 'enemyHit') heavyHits.push(event.heavy); };
   sim.state.timeStopRemaining = 3;
   const left = sim.spawnEnemy('brute', 30, 100)!;
   const right = sim.spawnEnemy('brute', 400, 100)!;
@@ -149,6 +151,7 @@ describe('weapon and skill balance regressions', () => {
   frames(sim, .55);
   expect(left.hp).toBeCloseTo(977.8);
   expect(impacts.map(time => Number(time.toFixed(2)))).toEqual([.5, 1, 1.5]);
+  expect(heavyHits).toEqual([true, true, false, false, false, false]);
   expect(sim.state.meteorShower).toBeUndefined();
  });
  it('keeps cross rune shaped like a cross with a nine-second base interval', () => {

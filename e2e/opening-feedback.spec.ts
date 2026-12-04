@@ -56,6 +56,40 @@ for (const [hero, hit] of [['warrior', 'sword'], ['archer', 'arrow'], ['mage', '
  });
 }
 
+test('renders normal and heavy enemy recoil without moving their collision positions', async ({ page }, testInfo) => {
+ await start(page, 'mage');
+ await page.evaluate(() => {
+  const { sim } = (window as unknown as FixturePage).openingApp;
+  sim.state.enemies = [];
+  sim.state.timeStopRemaining = 1;
+  const normal = sim.spawnEnemy('brute', 120, 260)!;
+  const heavy = sim.spawnEnemy('brute', 280, 260)!;
+  sim.damageEnemy(normal, 1, 0, { angle: 0 });
+  sim.damageEnemy(heavy, 1, 0, { angle: 0, heavy: true });
+ });
+
+ const positions = () => page.evaluate(() => {
+  const { sim, scene } = (window as unknown as FixturePage).openingApp;
+  const sprites = scene.children.list.filter((child): child is Phaser.GameObjects.Image =>
+   child.type === 'Image' && (child as Phaser.GameObjects.Image).visible &&
+   (child as Phaser.GameObjects.Image).texture.key === 'mini-enemy-motion');
+  return { collision: sim.state.enemies.map(enemy => enemy.x), rendered: sprites.map(sprite => sprite.x).sort((a, b) => a - b) };
+ });
+ await page.clock.runFor(20);
+ const first = await positions();
+ expect(first.collision).toEqual([120, 280]);
+ expect(first.rendered[0]).toBeGreaterThan(120);
+ expect(first.rendered[1] - 280).toBeGreaterThan(first.rendered[0] - 120);
+ await page.screenshot({ path: testInfo.outputPath('enemy-recoil.png'), timeout: 3500 });
+
+ await page.clock.runFor(100);
+ const recovery = await positions();
+ expect(recovery.rendered[0]).toBeCloseTo(120, 1);
+ expect(recovery.rendered[1]).toBeGreaterThan(280);
+ await page.clock.runFor(100);
+ expect(await positions()).toEqual({ collision: [120, 280], rendered: [120, 280] });
+});
+
 test('Grorm warning, hit, and earned chest use graphics and +150G without instruction text boxes', async ({ page }, testInfo) => {
  await start(page, 'warrior');
  await page.evaluate(() => {
@@ -148,6 +182,12 @@ test('keeps hurt feedback and multi-chest markers active at 4 minutes without te
    sim.damageEnemy(boss, boss.hp, 0);
    while (s.choices.length) sim.chooseUpgrade(s.choices[0].id);
   }
+  // Keep randomly offered defenses from absorbing the projectile in this hurt-feedback fixture.
+  s.skills.windWard = 0;
+  s.skills.shield = 0;
+  s.passives.speed = 0;
+  s.player.shield = 0;
+  s.player.invincible = 0;
  });
  await page.clock.runFor(90);
  expect(await events(page)).toContain('projectile');
