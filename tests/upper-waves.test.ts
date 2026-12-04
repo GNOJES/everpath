@@ -22,7 +22,7 @@ it('uses three upper entries with an exact 3:1:1 split across complete groups', 
  expect(calls.every(([, ,y]) => y <= 176)).toBe(true);
 });
 
-it('spawns a side enemy immediately, then advances diagonally before chasing', () => {
+it('spawns a side enemy immediately, then pursues the hero near the edge', () => {
  const sim = new GameSimulation('warrior', parseSave(null), () => .5);
  sim.state.player.y = 75;
  sim.update(.025);
@@ -43,11 +43,14 @@ it('spawns a side enemy immediately, then advances diagonally before chasing', (
  sim.update(.05);
  expect(enemy.x).toBeGreaterThan(start.x);
  expect(enemy.y).toBeGreaterThan(start.y);
- for (let i = 0; enemy.entryTarget && i < 300; i++) {
+ const firstSeen = sim.state.elapsed;
+ for (let i = 0; enemy.entryTarget && i < 28; i++) {
   sim.update(.025);
   if (sim.state.choices[0]) sim.chooseUpgrade(sim.state.choices[0].id);
  }
  expect(enemy.entryTarget).toBeUndefined();
+ expect(sim.state.elapsed - firstSeen).toBeLessThan(.7);
+ expect(enemy.x).toBeLessThan(24);
  expect(enemy.y).toBeCloseTo(target.y);
  sim.update(.05);
  expect(enemy.y).toBeLessThan(target.y);

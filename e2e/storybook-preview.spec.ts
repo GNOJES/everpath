@@ -279,9 +279,9 @@ test('Mini World enemy preview follows the existing attack and freeze states', a
    for (let y = 0; y < height; y++) if (scene.textures.getPixelAlpha(width - 1 - back, y, key)) opaque++;
    return opaque;
   });
-  return { key, depth: arrow.depth, widths };
+  return { key, depth: arrow.depth, width, height, widths };
  });
- expect(skeletonShotTexture).toEqual({ key: 'enemy-arrow', depth: 1600, widths: [1, 3, 5, 7, 9] });
+ expect(skeletonShotTexture).toEqual({ key: 'enemy-arrow', depth: 1600, width: 18, height: 7, widths: [1, 5, 7, 3, 3] });
 
  const layerDepths = await page.evaluate(() => {
   const { scene } = (window as unknown as { enemyArtFixture: { scene: { groundFx: Phaser.GameObjects.Graphics; hazardFx: Phaser.GameObjects.Graphics; fx: Phaser.GameObjects.Graphics; hero: Phaser.GameObjects.Image } } }).enemyArtFixture;

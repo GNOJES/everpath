@@ -185,10 +185,10 @@ export class GameSimulation {
    if (side) {
     const fromLeft = this.sideSpawns % 2 === 0;
     const from = { x: fromLeft ? -18 : W.width + 18, y: 112 + offset * 64 };
-    const inset = 72 + offset * 44;
     const enemy = this.spawnEnemy(kind, from.x, from.y);
     if (enemy) {
-     enemy.entryTarget = { x: fromLeft ? inset : W.width - inset, y: 328 + offset * 48 };
+     const inset = Math.min(10, enemy.radius * .6);
+     enemy.entryTarget = { x: fromLeft ? inset : W.width - inset, y: from.y + 12 };
      if (finalSpawned) enemy.reinforcement = true;
     }
     this.sideSpawns++;
