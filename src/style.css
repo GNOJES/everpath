@@ -475,6 +475,7 @@ html,body{overscroll-behavior-y:none}
 .mini-world .upgrade-card { background: #fbfffb; border-color: var(--mini-line); }
 .mini-world .upgrade-card:hover,
 .mini-world .upgrade-card:active { background: #dff3e3; border-color: #3e8168; }
+.keyboard-upgrades .upgrade-card:focus { outline: 2px solid #14624c; outline-offset: -2px; }
 .mini-world .upgrade-card .skill-icon { background: var(--mini-tile); border-color: var(--mini-line); }
 .mini-world .result-hero { background: var(--mini-tile); border-color: var(--mini-line); }
 .mini-world .result-time,

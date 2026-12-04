@@ -469,9 +469,10 @@ export class App {
  }
  private renderUpgradeChoices(sim: GameSimulation) {
   const s = sim.state;
+  const keyboard = navigator.maxTouchPoints === 0 || window.matchMedia('(any-pointer: fine)').matches;
   this.overlay.innerHTML = `<section class="upgrade-panel" aria-labelledby="upgrade-title">
    <header class="upgrade-heading"><div>${portrait(s.hero)}<h2 id="upgrade-title">강화 선택</h2></div>${this.store.data.upgrades.reroll > 0 ? `<button type="button" class="reroll-button" data-action="reroll" ${sim.canReroll ? '' : 'disabled'}>다시 뽑기 · ${s.rerolls}회</button>` : ''}<span>Lv. ${s.level}</span></header>
-   <div class="upgrade-choices">${s.choices.map(choice => {
+   <div class="upgrade-choices${keyboard ? ' keyboard-upgrades' : ''}">${s.choices.map(choice => {
     const numbers = upgradeNumbers(sim, choice);
     const kind = choice.id === 'evolve' ? 'evolve' : choice.max === 0 ? 'reward' : choice.level === 0 ? 'learn' : 'improve';
     const badge = choice.id === 'weapon' ? '기본무기' : { evolve: '진화', reward: '즉시 적용', learn: '새 습득', improve: '보유 강화' }[kind];
@@ -492,6 +493,21 @@ export class App {
      </span>
     </button>`;
    }).join('')}</div></section>`;
+  if (keyboard) {
+   const choices = this.overlay.querySelector<HTMLDivElement>('.keyboard-upgrades')!;
+   const cards = Array.from(choices.querySelectorAll<HTMLButtonElement>('.upgrade-card'));
+   choices.addEventListener('keydown', event => {
+    if (event.key === 'Enter' && event.repeat) event.preventDefault();
+    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.repeat) return;
+    const index = cards.findIndex(card => card === document.activeElement);
+    const direction = event.key === 'ArrowDown' ? 1 : -1;
+    cards[(index + direction + cards.length) % cards.length]?.focus();
+   });
+   cards[0]?.focus({ preventScroll: true });
+  }
  }
  private updateTimeStop(state?: RunState) {
   const button = this.root.querySelector<HTMLButtonElement>('.time-stop-button')!;

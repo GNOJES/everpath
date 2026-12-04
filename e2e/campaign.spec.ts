@@ -292,6 +292,52 @@ test('pause loadout opens on touch and keeps resume in reach on a short phone', 
  } finally { await context.close(); }
 });
 
+test('chooses consecutive level-up cards using only the desktop keyboard', async ({ page }) => {
+ await page.route('**/keyboard-upgrade-test', route => route.fulfill({
+  contentType: 'text/html',
+  body: '<div id="app"></div><script type="module">import "/src/style.css";import {App} from "/src/ui/app.ts";window.runTest=new App(document.querySelector("#app"));</script>',
+ }));
+ await page.goto('/keyboard-upgrade-test');
+ await page.locator('[data-action=embark]').click();
+ await page.locator('[data-action=start]').click();
+ await page.evaluate(() => {
+  const fixture = window as unknown as { runTest: { sim: import('../src/game/simulation').GameSimulation }; selected: string[] };
+  const { sim } = fixture.runTest;
+  fixture.selected = [];
+  const choose = sim.chooseUpgrade.bind(sim);
+  sim.chooseUpgrade = id => {
+   const accepted = choose(id);
+   if (accepted) fixture.selected.push(id);
+   return accepted;
+  };
+  sim.gainXp(sim.state.xpNext);
+  sim.gainXp(sim.state.xpNext);
+ });
+ const cards = page.locator('.upgrade-card');
+ await expect(cards.first()).toBeFocused();
+ await expect(cards.first()).toHaveCSS('outline-style', 'solid');
+ await page.keyboard.press('ArrowUp');
+ await expect(cards.last()).toBeFocused();
+ await page.keyboard.press('ArrowDown');
+ await expect(cards.first()).toBeFocused();
+ await page.keyboard.press('ArrowDown');
+ await expect(cards.nth(1)).toBeFocused();
+ const selected = await cards.nth(1).getAttribute('data-id');
+
+ await page.keyboard.down('Enter');
+ await expect(cards.first()).toBeFocused();
+ await page.keyboard.down('Enter');
+ await expect(cards.first()).toBeFocused();
+ await page.keyboard.up('Enter');
+ const chosen = () => page.evaluate(() => (window as unknown as { selected: string[] }).selected);
+ expect(await chosen()).toEqual([selected]);
+
+ const next = await cards.first().getAttribute('data-id');
+ await page.keyboard.press('Enter');
+ await expect(cards).toHaveCount(0);
+ expect(await chosen()).toEqual([selected, next]);
+});
+
 test('buy a reroll and change level-up cards on a phone', async ({ browser }) => {
  const context = await browser.newContext({ viewport: { width: 320, height: 480 }, hasTouch: true, isMobile: true });
  try {
@@ -312,6 +358,7 @@ test('buy a reroll and change level-up cards on a phone', async ({ browser }) =>
   const ids = () => page.locator('.upgrade-card').evaluateAll(cards => cards.map(card=>card.getAttribute('data-id')));
   const reroll = page.getByRole('button',{name:'다시 뽑기 · 1회'});
   await expect(reroll).toBeVisible();
+  await expect(page.locator('.upgrade-card').first()).not.toBeFocused();
   const first = await ids();
   await reroll.tap();
   const next = await ids();
