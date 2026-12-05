@@ -342,6 +342,13 @@ test('buy a reroll and change level-up cards on a phone', async ({ browser }) =>
  const context = await browser.newContext({ viewport: { width: 320, height: 480 }, hasTouch: true, isMobile: true });
  try {
   const page = await context.newPage();
+  await page.addInitScript(() => {
+   const matchMedia = window.matchMedia.bind(window);
+   // A touch interaction should take precedence even if a mouse or trackpad reports as primary.
+   window.matchMedia = query => query === '(any-pointer: fine)' || query === '(pointer: fine)'
+    ? Object.defineProperty(matchMedia(query), 'matches', { value: true })
+    : matchMedia(query);
+  });
   await page.addInitScript(() => localStorage.setItem('everpath.save.v1', JSON.stringify({version:1, progressionEconomy:2, gold:1500})));
   await page.route('**/reroll-test', route => route.fulfill({contentType:'text/html', body:'<meta name="viewport" content="width=device-width"><div id="app"></div><script type="module">import "/src/style.css";import {App} from "/src/ui/app.ts";window.runTest=new App(document.querySelector("#app"));</script>'}));
   await page.goto('/reroll-test');
@@ -359,10 +366,12 @@ test('buy a reroll and change level-up cards on a phone', async ({ browser }) =>
   const reroll = page.getByRole('button',{name:'다시 뽑기 · 1회'});
   await expect(reroll).toBeVisible();
   await expect(page.locator('.upgrade-card').first()).not.toBeFocused();
+  await expect(page.locator('.keyboard-upgrades')).toHaveCount(0);
   const first = await ids();
   await reroll.tap();
   const next = await ids();
   expect(next).toHaveLength(3);
+  await expect(page.locator('.upgrade-card').first()).not.toBeFocused();
   expect(next.every(id => !first.includes(id))).toBe(true);
   await expect(page.getByRole('button',{name:'다시 뽑기 · 0회'})).toBeDisabled();
   await page.locator('.upgrade-card').first().tap();

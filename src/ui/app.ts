@@ -37,6 +37,7 @@ export class App {
  private screen: Screen = 'title'; private hero: HeroId; private sim?: GameSimulation;
  private root: HTMLElement; private overlay: HTMLElement; private hud: HTMLElement; private previousStatus = ''; private lastHud = 0;
  private readonly miniPolish: boolean;
+ private touchInput = false;
  private settingsReturn: Screen = 'title'; private shopReturn: Screen = 'title'; private lastResult?: RunResult; private newRecord = false;
  constructor(element: HTMLElement, private readonly store = new SaveStore()) {
   const preview = import.meta.env.DEV ? new URLSearchParams(window.location.search) : undefined;
@@ -60,6 +61,9 @@ export class App {
   <footer class="site-footer"><span id="save-status">이 기기에 자동 저장</span></footer></div>`;
   store.onPersistenceChange = () => this.syncSaveStatus();
   this.overlay = element.querySelector('#overlay')!; this.hud = element.querySelector('#hud')!;
+  element.addEventListener('pointerdown', event => {
+   this.touchInput = event.pointerType === 'touch' || event.pointerType === 'pen';
+  });
   element.addEventListener('click', event => this.onClick(event));
   element.addEventListener('change', event => {
    const input = event.target as HTMLInputElement;
@@ -469,7 +473,7 @@ export class App {
  }
  private renderUpgradeChoices(sim: GameSimulation) {
   const s = sim.state;
-  const keyboard = navigator.maxTouchPoints === 0 || window.matchMedia('(any-pointer: fine)').matches;
+  const keyboard = !this.touchInput && (navigator.maxTouchPoints === 0 || window.matchMedia('(pointer: fine)').matches);
   this.overlay.innerHTML = `<section class="upgrade-panel" aria-labelledby="upgrade-title">
    <header class="upgrade-heading"><div>${portrait(s.hero)}<h2 id="upgrade-title">강화 선택</h2></div>${this.store.data.upgrades.reroll > 0 ? `<button type="button" class="reroll-button" data-action="reroll" ${sim.canReroll ? '' : 'disabled'}>다시 뽑기 · ${s.rerolls}회</button>` : ''}<span>Lv. ${s.level}</span></header>
    <div class="upgrade-choices${keyboard ? ' keyboard-upgrades' : ''}">${s.choices.map(choice => {
