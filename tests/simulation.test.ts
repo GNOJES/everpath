@@ -33,9 +33,12 @@ describe('movement and scroll', () => {
   const enemy = fast.spawnEnemy('slime', fast.state.player.x, fast.state.player.y - 20)!;
   enemy.hp = 1;
   fast.state.xp = fast.state.xpNext - 1;
+  for (let step = 0; step < 3; step++) fast.update(.05);
+  expect(fast.state.elapsed).toBeCloseTo(.4);
+  expect(fast.state.status).toBe('running');
   fast.update(.05);
   expect(fast.state.status).toBe('upgrade');
-  expect(fast.state.elapsed).toBeCloseTo(.15);
+  expect(fast.state.elapsed).toBeCloseTo(.45);
  });
 });
 describe('combat and run lifecycle', () => {

@@ -9,7 +9,7 @@
     "icon": "sword",
     "color": "#efae35",
     "hp": 285,
-    "speed": 168,
+    "speed": 126,
     "weaponDamage": 17.8,
     "skillPower": 5.2,
     "cooldown": 1.1,

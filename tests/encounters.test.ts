@@ -26,6 +26,8 @@ it('gives single-target builds time to level before fast enemies build up', () =
  expect(chooseEnemyKind(94.99, () => .95)).toBe('bat');
  const sim = new GameSimulation('mage', parseSave(null), () => .5);
  for (let i = 0; i < 4; i++) sim.damageEnemy(sim.spawnEnemy('slime', 216, 280)!, 99);
+ expect(sim.state.level).toBe(1);
+ for (let step = 0; step < 6; step++) sim.update(.05);
  expect(sim.state.level).toBe(2);
  expect(sim.state.status).toBe('upgrade');
 });

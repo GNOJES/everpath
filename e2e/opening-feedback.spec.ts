@@ -318,7 +318,7 @@ test('upgrade loadout returns to the same cards without consuming time or replay
  });
  expect(Number(await page.locator('.upgrade-entrance i').first().evaluate(element => getComputedStyle(element).opacity))).toBeGreaterThan(.3);
  await page.screenshot({ path: testInfo.outputPath('upgrade-entrance.png') });
- await page.getByRole('button', { name: '보유 스킬' }).tap();
+ await page.getByRole('button', { name: '보유 스킬', exact: true }).tap();
  await page.getByText('냉기 오라', { exact: true }).tap();
  await expect(page.getByText('오라 반경 110')).toBeVisible();
  await page.screenshot({ path: testInfo.outputPath('upgrade-loadout.png') });
@@ -327,7 +327,7 @@ test('upgrade loadout returns to the same cards without consuming time or replay
  await expect(page.locator('.upgrade-card')).toHaveCount(3);
  await expect(page.locator('.upgrade-entrance')).toHaveCount(0);
  expect(await snapshot()).toEqual(before);
- await page.getByRole('button', { name: '보유 스킬' }).tap();
+ await page.getByRole('button', { name: '보유 스킬', exact: true }).tap();
  await page.keyboard.press('Escape');
  await expect(page.locator('.upgrade-card')).toHaveCount(3);
  expect(await snapshot()).toEqual(before);
@@ -358,4 +358,86 @@ test('caps crowd defeat animation at 2× and respects reduced motion', async ({ 
  await page.clock.runFor(34);
  await expect(page.locator('.upgrade-entrance')).toBeHidden();
  await expect(page.locator('.upgrade-card').first()).toBeVisible();
+});
+
+test('mobile header shows the build and opens the same pause skill menu', async ({ page }, testInfo) => {
+ await start(page, 'mage');
+ await page.evaluate(() => {
+  const { sim } = (window as unknown as FixturePage).openingApp;
+  sim.state.skills = { frost: 2, chain: 2, fire: 1, gravity: 3, prism: 1 };
+  sim.state.passives = { power: 1, speed: 1, haste: 1, vitality: 1 };
+ });
+ await page.locator('[data-action=pause]').tap();
+ await page.getByRole('button', { name: '모험 계속하기' }).tap();
+ const loadout = page.getByRole('button', { name: '보유 스킬과 일시정지' });
+ await expect(loadout.locator('span[title]')).toHaveCount(10);
+ const widths = await page.evaluate(() => {
+  const lastIcon = document.querySelector('.hud-loadout span[title]:last-child')!.getBoundingClientRect();
+  const time = document.querySelector('.hud-time')!.getBoundingClientRect();
+  return { iconRight: lastIcon.right, timeLeft: time.left, width: document.documentElement.scrollWidth };
+ });
+ expect(widths.iconRight).toBeLessThan(widths.timeLeft);
+ expect(widths.width).toBe(320);
+ await page.screenshot({ path: testInfo.outputPath('hud-loadout.png') });
+ await loadout.tap();
+ await expect(page.getByRole('heading', { name: '일시정지' })).toBeVisible();
+ const skill = page.locator('.pause-skills details').filter({ hasText: '중력장' });
+ await expect(skill.locator('summary')).toContainText('Lv.3 / 4');
+ await skill.locator('summary').tap();
+ await expect(skill.getByText('흡인 0.4초')).toBeVisible();
+});
+
+test('boss waves appear without a banner and play distinct defeat styles', async ({ page }, testInfo) => {
+ for (const minute of [4, 6, 8, 10]) {
+  await start(page, 'warrior');
+  const outcome = await page.evaluate(minute => {
+   const { sim } = (window as unknown as FixturePage).openingApp;
+   const at = minute * 60;
+   sim.state.elapsed = at - .01;
+   sim.state.nextBoss = at;
+   sim.update(.02);
+   const wave = sim.state.enemies.filter(enemy => enemy.middleWave === at || (minute === 10 && enemy.kind === 'warden'));
+   const announcements = sim.state.effects.filter(effect => effect.text?.includes('등장')).length;
+   const boss = wave[0];
+   boss.x = 216;
+   boss.y = 310;
+   delete boss.entryTarget;
+   sim.damageEnemy(boss, boss.hp, 0);
+   return { announcements, style: sim.state.effects.find(effect => effect.kind === 'boss-death')?.bossMinute };
+  }, minute);
+  expect(outcome).toEqual({ announcements: 0, style: minute });
+  await page.clock.runFor(245);
+  await page.screenshot({ path: testInfo.outputPath('defeat-' + minute + '.png') });
+ }
+});
+
+test('mobile gravity draws an observable pull before targets reach one point', async ({ page }, testInfo) => {
+ await start(page, 'mage');
+ const mobId = await page.evaluate(() => {
+  const { sim } = (window as unknown as FixturePage).openingApp;
+  sim.state.enemies = [];
+  sim.state.skills.gravity = 4;
+  const boss = sim.spawnEnemy('briar', 253, 310)!;
+  const mob = sim.spawnEnemy('brute', 177, 379)!;
+  for (const enemy of [boss, mob]) {
+   enemy.speed = 0;
+   enemy.hp = enemy.maxHp = 1000;
+  }
+  return mob.id;
+ });
+ await page.clock.runFor(150);
+ const moving = await page.evaluate(id => {
+  const { sim } = (window as unknown as FixturePage).openingApp;
+  const mob = sim.state.enemies.find(enemy => enemy.id === id)!;
+  return { x: mob.x, pulling: Boolean(mob.gravityPull) };
+ }, mobId);
+ expect(moving.pulling).toBe(true);
+ expect(moving.x).toBeGreaterThan(177);
+ expect(moving.x).toBeLessThan(253);
+ await page.screenshot({ path: testInfo.outputPath('gravity-pull.png') });
+ await page.clock.runFor(350);
+ expect(await page.evaluate(id => {
+  const { sim } = (window as unknown as FixturePage).openingApp;
+  return sim.state.enemies.find(enemy => enemy.id === id)?.x;
+ }, mobId)).toBeCloseTo(253);
 });

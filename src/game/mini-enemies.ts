@@ -106,28 +106,23 @@ export function renderMiniBossHazard(g: Graphics, h: Hazard, progress: number) {
   const point = (along: number, across: number) => new Phaser.Math.Vector2(
    h.x + (h.horizontal ? along : across), h.y + (h.horizontal ? across : along),
   );
-  const amplitude = halfWidth * (h.fired ? .67 : .42 + .16 * progress);
-  const stem = (along: number, side: number) => {
-   const phase = along / halfHeight * Math.PI;
-   return amplitude * (side * .46 + .42 * Math.sin(phase * 1.6 + side) + .12 * Math.sin(phase * 3));
-  };
+  const grow = h.fired ? 1 : .46 + progress * .54;
+  const life = h.fired ? clamp(h.life / FLOWER_VINES.duration, 0, 1) : 1;
+  g.fillStyle(0x98db8a, (h.fired ? .22 : .08 + progress * .09) * life)
+   .fillEllipse(h.x, h.y, 2 * (h.horizontal ? halfHeight : halfWidth), 2 * (h.horizontal ? halfWidth : halfHeight));
   for (const side of [-1, 1]) {
    const path = [];
-   for (let along = -halfHeight; along <= halfHeight; along += 6) path.push(point(along, stem(along, side)));
-   g.lineStyle(h.fired ? 6 : 4, 0x38543b, .9).strokePoints(path, false);
-   g.lineStyle(h.fired ? 3 : 2, h.fired ? 0x76b650 : 0xb4d784, .95).strokePoints(path, false);
-   for (const node of [-48, -9, 38]) {
-    const along = node + side * 6;
-    const base = point(along, stem(along, side));
-    const bud = point(along + 9, side * (halfWidth - 4));
-    g.lineStyle(2, 0x547a42, .9).lineBetween(base.x, base.y, bud.x, bud.y);
-    g.fillStyle(0x679847, 1).fillEllipse(base.x, base.y, h.horizontal ? 7 : 4, h.horizontal ? 4 : 7);
-    const radius = h.fired ? 3 : 2;
-    g.fillStyle(0xc35081, 1).fillCircle(bud.x, bud.y, radius + 1);
-    if (h.fired) {
-     g.fillStyle(0xffa9c4, 1).fillCircle(bud.x - 2, bud.y, radius).fillCircle(bud.x + 2, bud.y, radius);
-    }
-    g.fillStyle(0xffdf91, 1).fillCircle(bud.x, bud.y - 1, 1.5);
+   for (let along = -halfHeight; along <= halfHeight; along += 6) {
+    const wave = Math.sin(along / 17 + side * .85);
+    path.push(point(along, (side * 7 + wave * 6) * grow));
+   }
+   g.lineStyle(2.4, 0x446851, .74 * life).strokePoints(path, false);
+   g.lineStyle(1.2, 0xbcebad, .92 * life).strokePoints(path, false);
+   for (const along of [-50, -18, 14, 46]) {
+    const leaf = point(along + side * 5, side * (halfWidth - 6) * grow);
+    const size = (h.fired ? 5 : 2.5 + 2 * progress) * life;
+    g.fillStyle(0x83ca7a, .92 * life).fillEllipse(leaf.x, leaf.y, h.horizontal ? size * 1.8 : size, h.horizontal ? size : size * 1.8);
+    if (h.fired) g.fillStyle(0xf5a8cb, life).fillCircle(leaf.x, leaf.y, size * .65);
    }
   }
   return true;
@@ -142,16 +137,20 @@ export function renderMiniBossHazard(g: Graphics, h: Hazard, progress: number) {
  g.lineStyle(2, ink, .7 * fade).strokeCircle(x, y, radius);
  g.lineStyle(1.3, light, .85 * fade).strokeCircle(x, y, radius - 2);
  if (!h.fired && progress > 0) {
-  g.lineStyle(3, ink, .95).beginPath()
+  g.lineStyle(kind === 'briar' ? 1.8 : 3, ink, kind === 'briar' ? .77 : .95).beginPath()
    .arc(x, y, radius + 3, -Math.PI / 2, -Math.PI / 2 + progress * Math.PI * 2).strokePath();
  }
  const detail = kind === 'briar' ? .56 : .48;
  const size = radius * detail * (h.fired ? 1.2 : .85 + progress * .15);
  if (kind === 'briar') {
-  g.lineStyle(2, ink, .93).strokeCircle(x, y, size * .46)
-   .lineBetween(x - size, y, x - size * .6, y).lineBetween(x + size, y, x + size * .6, y)
-   .lineBetween(x, y - size, x, y - size * .6).lineBetween(x, y + size, x, y + size * .6);
-  g.fillStyle(light, 1).fillRect(x - 2, y - 2, 4, 4);
+  for (let i = 0; i < 6; i++) {
+   const a = i * Math.PI / 3 + Math.PI / 6;
+   const petalX = x + Math.cos(a) * size * .67, petalY = y + Math.sin(a) * size * .67;
+   const petal = 2 + progress * 2 + (h.fired ? 2 : 0);
+   g.fillStyle(i % 2 ? 0x92e3aa : 0xf2b6d2, h.fired ? .87 : .65)
+    .fillEllipse(petalX, petalY, petal * 1.5, petal);
+  }
+  g.fillStyle(light, .9).fillCircle(x, y, 2 + 2 * progress);
  } else if (kind === 'warden') {
   const root = [[x, y - size], [x, y + size * .1], [x - size * .4, y + size * .38], [x - size * .75, y + size * .38]]
    .map(([px, py]) => new Phaser.Math.Vector2(px, py));

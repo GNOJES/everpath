@@ -618,3 +618,25 @@ html,body{overscroll-behavior-y:none}
 @keyframes upgrade-glow { 0% { opacity:0; } 28% { opacity:.85; } 100% { opacity:0; } }
 @keyframes upgrade-ring { 0% { opacity:0; transform:scale(.42); } 21% { opacity:.9; } 100% { opacity:0; transform:scale(1.24); } }
 @media(prefers-reduced-motion:reduce) { .upgrade-entrance { display:none; } }
+
+.hud-loadout {
+ display:flex;
+ align-content:center;
+ align-items:center;
+ flex-wrap:wrap;
+ gap:2px;
+ min-width:24px;
+ min-height:40px;
+ padding:2px 3px;
+ border:0;
+ border-radius:5px;
+ background:#0e35295c;
+ color:#f5f6e8;
+ pointer-events:auto;
+ cursor:pointer;
+ touch-action:manipulation;
+}
+.hud-loadout > span { display:grid; place-items:center; width:16px; height:16px; }
+.hud-loadout .icon { width:16px; height:16px; }
+.hud-loadout:disabled { pointer-events:none; }
+@media (max-width:450px) { .hud-hero > b { display:none; } }

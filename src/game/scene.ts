@@ -7,7 +7,7 @@ import { createArt, preloadPack, type PreviewPack } from './art';
 import { MIDDLE_BOSS_WAVES } from './encounters';
 import { miniEnemyPose, miniEnemyTexture, renderMiniBossHazard, renderMiniBossTell } from './mini-enemies';
 import { storybookShot, storybookSlash } from './storybook-effects';
-import { BOSS_PATTERN, WORLD as W, HEROES, ENEMIES, FROST_AURA, WIND_WARD, SKILLS, isBoss } from './config';
+import { BOSS_PATTERN, WORLD as W, HEROES, ENEMIES, FROST_AURA, WIND_WARD, SKILLS, isBoss, enemyDefeatDuration } from './config';
 import { PlayerInput } from './input';
 import { GameSimulation } from './simulation';
 import { GameAudio } from './audio';
@@ -15,7 +15,7 @@ import { OpeningFeedback } from './opening-feedback';
 import { clamp } from './math';
 import { renderArcherField, renderArrowRain, renderFrostAura, renderMeteorShower, renderShield, renderSkillEffect, renderSkillShot, renderSwordCut, renderWindWard } from './skill-effects';
 import type { InputObservation } from '../diagnostics/types';
-import type { Projectile, Enemy, EnemyKind, RunState, Vec } from './types';
+import type { Effect, Projectile, Enemy, EnemyKind, RunState, Vec } from './types';
 import wardenHydraAtlas from './assets/preview-packs/mini/warden-hydra.png?no-inline';
 import grormWolfAtlas from './assets/preview-packs/mini/grorm-wolf.png?no-inline';
 import flowerEntAtlas from './assets/preview-packs/mini/flower-ent.png?no-inline';
@@ -31,11 +31,9 @@ const bossSheets = {
 // These trimmed silhouettes all share the same center line through the boots.
 const heroPivotX = 8.5;
 const heavyHitDuration = .18;
-const firstGrormAt = MIDDLE_BOSS_WAVES[0].at;
 const enemyDebris: Partial<Record<EnemyKind, number>> = {
  slime: 0x95d447, goblin: 0xf09a43, bat: 0xa78ce9, skeleton: 0xf7eccf, brute: 0xa2b989, shaman: 0x94d764, boss: 0xbcc5df,
 };
-const fallDuration = (enemy: Enemy) => enemy.kind === 'boss' ? .52 : .28;
 
 class ImagePool {
  private images: Phaser.GameObjects.Image[] = [];
@@ -80,11 +78,7 @@ export class ForestScene extends Phaser.Scene {
  private storybookOpening(s: RunState) {
   return this.storybook && s.elapsed < MIDDLE_BOSS_WAVES[1].at;
  }
- hasOpeningPolish(s: RunState) {
-  return this.combatPolish && s.elapsed < MIDDLE_BOSS_WAVES[1].at &&
-   (s.elapsed < firstGrormAt || s.enemies.some(enemy => enemy.middleWave === firstGrormAt && enemy.hp > 0) ||
-    s.effects.some(effect => effect.kind === 'boss-death'));
- }
+ get combatEffectsEnabled() { return this.combatPolish; }
  create() {
   this.audio.preloadBattle();
   createArt(this, this.storybook, this.previewPack); this.ground = this.add.tileSprite(216, 384, 432, 768, 'terrain').setDepth(-10);
@@ -127,7 +121,7 @@ export class ForestScene extends Phaser.Scene {
    };
    if (this.miniEnemies) sim.onEnemyAttack = enemy => this.enemyAttacks.set(enemy, this.enemyClock);
    sim.onFeedback = event => {
-    const polished = this.hasOpeningPolish(sim.state);
+    const polished = this.combatEffectsEnabled;
     if (event.kind === 'shove') {
      this.shoves.set(event.enemy, { from: event.from, to: event.to, start: this.enemyClock });
      this.falls.delete(event.enemy);
@@ -138,7 +132,7 @@ export class ForestScene extends Phaser.Scene {
      }
      if (polished && !this.reducedMotion.matches) this.flashes.set(event.enemy, this.clock);
     } else if (event.kind === 'enemyDefeat') {
-     if (polished && !this.reducedMotion.matches) this.recordEnemyFall(event.enemy);
+     if (polished && !this.reducedMotion.matches && event.enemy.kind !== 'warden') this.recordEnemyFall(event.enemy);
     } else if (this.opening) {
      if (this.opening.record(event, this.clock)) this.audio.openingTreasure();
      if (event.kind === 'strike') this.audio.openingImpact(event.style, polished);
@@ -212,7 +206,7 @@ export class ForestScene extends Phaser.Scene {
   this.renderWardenFall(s);
   if (s) {
    this.renderEnemies(s); this.renderShots(s); this.renderHazards(s); this.renderPickups(s); this.renderEffects(s);
-   this.opening?.draw(this.fx, s, this.clock + this.endFxTime, this.hasOpeningPolish(s) && !this.reducedMotion.matches);
+   this.opening?.draw(this.fx, s, this.clock + this.endFxTime, this.combatEffectsEnabled && !this.reducedMotion.matches);
    if (s.meteorShower && !defeated) renderMeteorShower(this.fx, s.meteorShower.elapsed);
    if (p.shield) renderShield(this.fx, p.x, p.y - 12, SKILLS.shield.radius, .9);
    if (s.skills.windWard) renderWindWard(this.groundFx, p.x, p.y, WIND_WARD.radius[s.skills.windWard - 1], this.clock);
@@ -283,7 +277,7 @@ export class ForestScene extends Phaser.Scene {
   }
   const effectTime = this.clock + this.endFxTime;
   for (const [enemy, start] of this.falls) {
-   if (effectTime - start >= fallDuration(enemy) || this.reducedMotion.matches) this.falls.delete(enemy);
+   if (effectTime - start >= enemyDefeatDuration(enemy) || this.reducedMotion.matches) this.falls.delete(enemy);
    else if (!this.shoves.has(enemy)) actors.push(enemy);
   }
   actors.forEach((e, i) => {
@@ -328,8 +322,16 @@ export class ForestScene extends Phaser.Scene {
    image.setDepth(100 + y).setTintMode(flash ? Phaser.TintModes.FILL : Phaser.TintModes.MULTIPLY)
     .setTint(flash ? 0xfff7df : s.timeStopRemaining > 0 ? 0xb7e2ff : e.hitFlash > 0 ? 0xffffff : e.elite ? 0xffdc98 : 0xffffff);
    if (fallStart !== undefined) {
-    this.renderEnemyFall(image, e, (effectTime - fallStart) / fallDuration(e));
+    this.renderEnemyFall(image, e, (effectTime - fallStart) / enemyDefeatDuration(e));
     return;
+   }
+   if (e.gravityPull && !this.reducedMotion.matches) {
+    const { from, to } = e.gravityPull;
+    const dx = to.x - from.x, dy = to.y - from.y, length = Math.hypot(dx, dy);
+    if (length > 1) {
+     this.fx.lineStyle(2.5, 0x9771e0, .57).lineBetween(x - dx / length * 15, y - 10 - dy / length * 15, x, y - 10);
+     this.fx.lineStyle(1, 0xe7ccff, .83).lineBetween(x, y - 10, x + dx / length * 7, y - 10 + dy / length * 7);
+    }
    }
    if (flash) opacity = 1;
    image.setAlpha(opacity); this.shadow(x, y + 5, e.radius * 1.2, 5);
@@ -543,28 +545,65 @@ export class ForestScene extends Phaser.Scene {
    .fillTriangle(x - size, y, x + size, y, x, y - size)
    .fillTriangle(x - size, y, x + size, y, x, y + size);
  }
+ private renderBossDefeat(e: Effect, life: number) {
+  const { x, y, color } = e;
+  const g = this.fx, progress = 1 - life;
+  const spread = e.radius * (1 - life * life);
+  if (this.reducedMotion.matches) {
+   g.lineStyle(2, color, life * .7).strokeEllipse(x, y + 7, e.radius * .6, e.radius * .23);
+   return;
+  }
+  switch (e.bossMinute) {
+   case 4:
+    for (const side of [-1, 1]) {
+     const sx = x + side * spread * .5;
+     g.lineStyle(3, color, life * .9).lineBetween(sx, y, sx + side * spread * .48, y - spread * .22);
+     g.lineStyle(1.5, 0xf0fbff, life).lineBetween(sx, y + 4, sx + side * spread * .4, y + spread * .2);
+    }
+    break;
+   case 6:
+    for (let i = 0; i < 10; i++) {
+     const angle = i * 2.399 + progress;
+     g.fillStyle(i % 2 ? color : 0xf0ffd0, life).fillEllipse(x + Math.cos(angle) * spread * .68, y + Math.sin(angle) * spread * .35 - progress * 38, 4, 9);
+    }
+    g.lineStyle(2, color, life).strokeEllipse(x, y + 8, spread * 1.5, spread * .53);
+    break;
+   case 8:
+    for (let i = 0; i < 12; i++) {
+     const angle = i * Math.PI / 6 + progress * .6, dist = spread * (.38 + i % 3 * .2);
+     this.drawPickupSpark(x + Math.cos(angle) * dist, y + Math.sin(angle) * dist * .7, (3 + i % 3) * life, life);
+    }
+    g.lineStyle(2, color, life).strokeCircle(x, y, spread * .52);
+    g.lineStyle(1.5, 0xc2edfa, life * .8).strokeEllipse(x, y, spread * 1.7, spread * .65);
+    break;
+   case 10:
+    g.fillStyle(color, life * .2).fillEllipse(x, y - spread * .18, spread * 1.07, spread * 1.72);
+    g.lineStyle(4, 0xe6c4ff, life).strokeEllipse(x, y + 9, spread * 1.8, spread * .55);
+    g.lineStyle(2, color, life * .72).strokeEllipse(x, y + 9, spread * 1.27, spread * .37);
+    for (let i = 0; i < 18; i++) {
+     const a = i * 2.399, r = spread * (.28 + i % 7 * .085);
+     const sx = x + Math.cos(a) * r, sy = y + Math.sin(a) * r * .56 - progress * 65;
+     g.fillStyle(i % 2 ? color : 0xffe7d0, life).fillRect(sx, sy, 3, 6 + i % 4);
+    }
+    break;
+   default:
+    g.fillStyle(color, life * life * .2).fillCircle(x, y, spread);
+    g.lineStyle(3, 0xffecd1, life).strokeCircle(x, y, spread);
+    for (let i = 0; i < 10; i++) {
+     const a = i * 2.399;
+     g.fillStyle(color, life).fillRect(x + Math.cos(a) * spread * .67, y + Math.sin(a) * spread * .68 - progress * 20, 4, 4);
+    }
+  }
+ }
  private renderEffects(s: RunState) {
   let labelIndex = 0;
-  const polished = this.hasOpeningPolish(s);
+  const polished = this.combatEffectsEnabled;
   for (const e of s.effects) {
    const remaining = e.life - this.endFxTime;
    if (remaining <= 0) continue;
    const f = remaining / e.duration, progress = 1 - f, g = this.fx;
    if (e.kind === 'boss-death') {
-    const radius = e.radius * (1 - f * f);
-    g.fillStyle(e.color, f * f * .25).fillCircle(e.x, e.y, radius);
-    g.lineStyle(3 + 6 * f, 0xffe5af, f * .9).strokeCircle(e.x, e.y, radius);
-    g.lineStyle(2, e.color, f * .65).strokeCircle(e.x, e.y, radius * .71);
-    for (let i = 0; i < 32; i++) {
-     const angle = i * 2.399, travel = radius * (.4 + i % 7 / 10);
-     const x = e.x + Math.cos(angle) * travel, y = e.y + Math.sin(angle) * travel - 30 * progress;
-     g.fillStyle(i % 2 ? e.color : 0xfff6d7, f).fillRect(x, y, 3 + i % 4, 4 + i % 5);
-    }
-    if (s.status === 'victory') {
-     const settling = clamp(1 - progress * 1.1, 0, 1);
-     const shock = e.radius * (.36 + progress * .84);
-     g.lineStyle(2.5, 0xffe5a0, settling * .72).strokeEllipse(e.x, e.y + 11, shock * 2, shock * .62);
-    }
+    this.renderBossDefeat(e, f);
     continue;
    }
    if (e.kind === 'chestPickup') {

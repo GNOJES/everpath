@@ -108,7 +108,7 @@ export class App {
   }
   else if (action === 'title') { if (this.sim && this.sim.state.status !== 'gameover') this.store.settle(this.sim.result()); this.sim = undefined; this.scene.setRun(); this.screen = 'title'; this.render(); }
   else if (action === 'time-stop' && this.sim?.activateTimeStop()) this.updateTimeStop(this.sim.state);
-  else if (action === 'pause' || action === 'resume') this.togglePause();
+  else if (action === 'pause' || action === 'resume' || action === 'hud-loadout') this.togglePause();
   else if (action === 'upgrade-loadout' || action === 'upgrade-loadout-back') this.toggleUpgradeLoadout();
   else if (action === 'run-speed' && this.screen === 'run' && this.sim?.state.status === 'paused') {
    const speed = button.dataset.speed === '2' ? 2 : 1;
@@ -228,7 +228,7 @@ export class App {
     this.syncRecords();
    }
    this.upgradeLoadout = false;
-   const upgradeEntrance = state.status === 'upgrade' && this.scene.hasOpeningPolish(state);
+   const upgradeEntrance = state.status === 'upgrade' && this.scene.combatEffectsEnabled;
    if (state.status === 'upgrade') this.scene.audio.levelUp(upgradeEntrance);
    this.render(upgradeEntrance);
   }
@@ -424,8 +424,18 @@ export class App {
  }
  private renderRun(upgradeEntrance: boolean) {
   const s = this.sim!.state;
+  const hero = HEROES[s.hero];
+  const icons = [
+   { icon: hero.icon, name: s.evolved ? EVOLUTIONS[s.hero].name : hero.weapon },
+   ...hero.skills.filter(id => s.skills[id] > 0).map(id => SKILLS[id]),
+   ...(Object.keys(PASSIVES) as (keyof RunState['passives'])[]).filter(id => s.passives[id] > 0).map(id => PASSIVES[id]),
+  ];
   this.hud.innerHTML = `<div class="hud-first-row">
-   <span class="hud-hero">${portrait(s.hero)}<b>${escapeHtml(HEROES[s.hero].name)}</b><small id="hud-level">Lv.${s.level}</small></span>
+   <div class="hud-hero">${portrait(s.hero)}<b>${escapeHtml(hero.name)}</b><small id="hud-level">Lv.${s.level}</small>
+    <button type="button" class="hud-loadout" data-action="hud-loadout" aria-label="보유 스킬과 일시정지" ${s.status !== 'running' ? 'disabled' : ''}>
+     ${icons.map(item => `<span title="${escapeHtml(item.name)}">${skillIcon(item.icon)}</span>`).join('')}
+    </button>
+   </div>
    <span class="hud-time"><strong id="hud-time">00:00</strong></span>
    <button class="pause-button" data-action="pause" aria-label="일시정지" ${s.status === 'gameover' || s.status === 'victory' ? 'disabled' : ''}>${icon('pause')}</button>
   </div><div class="hud-vitals">

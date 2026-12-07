@@ -97,7 +97,7 @@ function extraSkillValues(sim: GameSimulation, id: SkillId, rank: number): strin
   case 'chain': return [interval, `사거리 ${cfg.radius}`, ...(finalRank ? [`처치 시 재사용 ${seconds(cooldown * effects.chain.killCooldownScale)}`] : [])];
   case 'fire': return [interval, `사거리 ${cfg.radius}`];
   case 'meteor': return [interval, `낙하 ${METEOR_SHOWER.waves}회`];
-  case 'gravity': return [interval, `반경 ${GRAVITY_WELL.radius[index]}`, `중심 대상 거리 ${GRAVITY_WELL.minRange}~${GRAVITY_WELL.maxRange}`];
+  case 'gravity': return [interval, `반경 ${GRAVITY_WELL.radius[index]}`, `중심 대상 거리 ${GRAVITY_WELL.minRange}~${GRAVITY_WELL.maxRange}`, `흡인 ${seconds(GRAVITY_WELL.pullDuration)}`];
   case 'prism': return [interval, `최대 ${cfg.count + level - 1}명 명중`, `사거리 ${radius}`];
   case 'runeCross': return [interval, `중심에서 각 방향 ${radius}`];
  }

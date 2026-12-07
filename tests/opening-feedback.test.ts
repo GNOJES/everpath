@@ -31,6 +31,20 @@ describe('Option C warrior sprite assets', () => {
 });
 
 describe('text-free opening feedback', () => {
+ it('pays kill XP after the death animation and lets the ordinary pause stop the delay', () => {
+  const sim = new GameSimulation('warrior', parseSave(null), () => .5);
+  const enemy = sim.spawnEnemy('slime', 216, 130)!;
+  sim.state.xp = sim.state.xpNext - 1;
+  sim.damageEnemy(enemy, enemy.hp, 0);
+  expect(sim.state.status).toBe('running');
+  sim.pause();
+  sim.update(.05);
+  sim.resume();
+  for (let i = 0; i < 5; i++) sim.update(.05);
+  expect(sim.state.status).toBe('running');
+  sim.update(.04);
+  expect(sim.state.status).toBe('upgrade');
+ });
  it('emits a visual defeat event only for an actual regular-enemy kill', () => {
   const sim = new GameSimulation('warrior', parseSave(null), () => .5);
   const events: CombatFeedback[] = [];

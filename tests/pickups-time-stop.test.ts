@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { PICKUPS, WORLD } from '../src/game/config';
+import { PICKUPS, WORLD, enemyDefeatDuration } from '../src/game/config';
 import { GameSimulation } from '../src/game/simulation';
 import { parseSave, SaveStore } from '../src/game/save';
 
@@ -37,10 +37,13 @@ describe('field pickups', () => {
    const wave = s.enemies.filter(enemy => enemy.middleWave === at);
    if (reverse) wave.reverse();
    wave.forEach((enemy, i) => {
+    gain.mockClear();
     sim.damageEnemy(enemy, enemy.hp);
+    expect(gain).not.toHaveBeenCalled();
     const slot = reverse ? wave.length - 1 - i : i;
-    expect(gain).toHaveBeenLastCalledWith(xp[slot] + (i === 0 ? firstBonus : 0));
     expect(s.pickups[i]).toMatchObject({kind: 'chest', gold: gold[slot]});
+    for (let elapsed = 0; elapsed < enemyDefeatDuration(enemy) - 1e-9; elapsed += .05) sim.update(.05);
+    expect(gain).toHaveBeenLastCalledWith(xp[slot] + (i === 0 ? firstBonus : 0));
     while (s.choices.length) sim.chooseUpgrade(s.choices[0].id);
    });
    expect(s.gold).toBe(0);

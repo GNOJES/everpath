@@ -9,7 +9,7 @@
     "icon": "bow",
     "color": "#f47153",
     "hp": 235,
-    "speed": 190,
+    "speed": 142,
     "weaponDamage": 9.6,
     "skillPower": 6,
     "cooldown": 0.78,

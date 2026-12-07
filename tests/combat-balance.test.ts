@@ -28,7 +28,7 @@ describe('weapon and skill balance regressions', () => {
   expect(HEROES.archer.range).toBe(410);
   expect(HEROES.mage.range).toBe(280);
   expect(HEROES.warrior.range).toBe(98);
-  expect(HEROES.warrior.speed).toBe(168);
+  expect([HEROES.warrior.speed, HEROES.archer.speed, HEROES.mage.speed]).toEqual([126, 142, 133]);
   for (const [hero, hp] of [['warrior', 285], ['archer', 235], ['mage', 190]] as const) {
    const sim = new GameSimulation(hero, parseSave(null), () => .5);
    const slime = sim.spawnEnemy('slime', 216, 455)!;
@@ -222,7 +222,7 @@ describe('weapon and skill balance regressions', () => {
   expect(elite.hp).toBeCloseTo(881.6);
   expect([mob.hp, fartherElite.hp, outside.hp]).toEqual([1000, 1000, 1000]);
  });
- it.each([[1, 80], [2, 110], [3, 140], [4, 165]])('grows gravity well at rank %i around the farthest eligible regular target', (rank, radius) => {
+ it.each([[1, 80], [2, 110], [3, 140], [4, 165]])('grows gravity well at rank %i around the farthest eligible target including middle bosses', (rank, radius) => {
   const sim = new GameSimulation('mage', parseSave(null), () => .5);
   const { player, skills } = sim.state;
   skills.gravity = rank;
@@ -234,10 +234,10 @@ describe('weapon and skill balance regressions', () => {
   for (const enemy of [close, far, fartherBoss, outside]) enemy.hp = enemy.maxHp = 1000;
   sim.update(.05);
   const hitbox = sim.state.effects.find(effect => effect.kind === 'gravity');
-  expect(hitbox).toMatchObject({x: far.x, y: far.y, radius});
-  if (rank === 1) expect(far.hp).toBeCloseTo(988.9);
+  expect(hitbox).toMatchObject({x: fartherBoss.x, y: fartherBoss.y, radius});
+  if (rank === 1) expect(far.hp).toBeCloseTo(997.41);
  });
- it('pulls an approaching enemy away, leaves a middle boss in place, and protects enemies on the near side from being pulled inward', () => {
+ it('slides a mob and a middle boss to the same point without moving the final boss', () => {
   const sim = new GameSimulation('mage', parseSave(null), () => .5);
   const { player, skills } = sim.state;
   skills.gravity = 4;
@@ -245,13 +245,22 @@ describe('weapon and skill balance regressions', () => {
   const approach = sim.spawnEnemy('brute', player.x, player.y - 95)!;
   const behind = sim.spawnEnemy('brute', player.x, player.y + 25)!;
   const boss = sim.spawnEnemy('boss', player.x + 40, player.y - 160)!;
-  for (const enemy of [anchor, approach, behind, boss]) { enemy.speed = 0; enemy.hp = enemy.maxHp = 1000; }
-  const [a, b, c] = [approach.y, behind.y, boss.y];
+  const final = sim.spawnEnemy('warden', player.x + 55, player.y - 165)!;
+  for (const enemy of [anchor, approach, behind, boss, final]) { enemy.speed = 0; enemy.hp = enemy.maxHp = 1000; }
+  const finalAt = {x: final.x, y: final.y};
+  const nearStart = approach.y;
   sim.update(.05);
-  expect(approach.y).toBeLessThan(a - 20);
-  expect(behind.y).toBeCloseTo(b + .14);
-  expect(boss.y).toBe(c);
-  expect(boss.hp).toBeLessThan(1000);
+  const center = sim.state.effects.find(effect => effect.kind === 'gravity')!;
+  sim.update(.05);
+  expect(approach.y).toBeLessThan(nearStart);
+  expect(approach.y).toBeGreaterThan(center.y);
+  for (let i = 0; i < 7; i++) sim.update(.05);
+  for (const enemy of [anchor, approach, boss]) {
+   expect(enemy.x).toBeCloseTo(center.x);
+   expect(enemy.y).toBeCloseTo(center.y);
+  }
+  expect(behind.y).toBeGreaterThan(player.y);
+  expect(final).toMatchObject(finalAt);
  });
 });
 

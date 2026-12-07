@@ -2,7 +2,7 @@ import enemyBalance from '../data/balance/enemies.json';
 import { weaponRanks, regularSkillRanks, meteorAfterglow } from './combat-scaling';
 import { effects, growth, weaponRules } from './hero-balance';
 export { HEROES, SKILLS, EVOLUTIONS, PASSIVES } from './hero-balance';
-import type { EnemyKind, SkillConfig, PermanentId } from './types';
+import type { Enemy, EnemyKind, SkillConfig, PermanentId } from './types';
 export const DEFAULT_SFX_VOLUME = .7;
 export const WORLD = { width: 432, height: 768, scrollSpeed: 42, enemyDrift: 2.8, playerRadius: 12, minY: 38, margin: 22, joystickRadius: 48, joystickDeadzone: 7, invincibility: .4, maxEnemies: 100, maxProjectiles: 180, maxEffects: 60, maxHazards: 12 };
 export const BALANCE = { ...growth, firstSpawn: 0, spawnInterval: .96, minSpawnInterval: .39, spawnRateRamp: .0032, initialXp: 16, xpGrowth: 1.18, xpIncrement: 4, weaponMax: weaponRanks, skillMax: regularSkillRanks, passiveMax: 5, speedMax: 3, permanentMax: 20, baseCost: 24, costGrowth: 1.5, eliteAfter: 80, goldPerKill: 1, regularXpScale: 1.42, bossGold: 40, bossXp: 40, enemyHpGrowth: .0044, enemySpeedGrowth: .0008, maxEnemySpeedScale: 1.8 };
@@ -41,3 +41,20 @@ export const warriorSweepAngle = (level: number, evolved: boolean) =>
  (weaponRules.warrior.halfAngle + (level - 1) * weaponRules.warrior.angleStep + (evolved ? weaponRules.warrior.evolvedAngleBonus : 0)) * Math.PI / 180;
 
 export const isBoss = (kind: EnemyKind) => kind === 'boss' || kind === 'briar' || kind === 'warden';
+
+export const bossDefeats = {
+ 2: { duration: .52, color: 0xf2c28b, radius: 110 },
+ 4: { duration: .66, color: 0xa8d7f4, radius: 124 },
+ 6: { duration: .75, color: 0x97e594, radius: 134 },
+ 8: { duration: .85, color: 0xf5a1c3, radius: 146 },
+ 10: { duration: 1.6, color: 0xcb9af4, radius: 220 },
+} as const;
+export function bossDefeatMinute(enemy: Enemy): keyof typeof bossDefeats {
+ if (enemy.kind === 'warden') return 10;
+ if (enemy.middleWave === 480) return 8;
+ if (enemy.kind === 'briar') return 6;
+ return enemy.middleWave === 240 ? 4 : 2;
+}
+export function enemyDefeatDuration(enemy: Enemy) {
+ return isBoss(enemy.kind) ? bossDefeats[bossDefeatMinute(enemy)].duration : .28;
+}

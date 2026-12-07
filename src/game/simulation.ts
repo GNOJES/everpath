@@ -1,5 +1,5 @@
 import { weaponDamage, weaponHaste } from './combat-scaling';
-import { BALANCE as B, WORLD as W, HEROES, EVOLUTIONS, ENEMIES, SKILLS, PERMANENT, BOSS_PATTERN, PAIRED_GRORM, FIRST_GRORM, CAMPAIGN, PICKUPS, TIME_STOP, FLOWER_VINES, WARRIOR_PARRY, BLAST_ARROW_AIM_RANGE, ARCHER_FIELDS, SHIELD_RECHARGE, FROST_AURA, WIND_WARD, METEOR_SHOWER, GRAVITY_WELL, warriorSweepAngle, isBoss } from './config';
+import { BALANCE as B, WORLD as W, HEROES, EVOLUTIONS, ENEMIES, SKILLS, PERMANENT, BOSS_PATTERN, PAIRED_GRORM, FIRST_GRORM, CAMPAIGN, PICKUPS, TIME_STOP, FLOWER_VINES, WARRIOR_PARRY, BLAST_ARROW_AIM_RANGE, ARCHER_FIELDS, SHIELD_RECHARGE, FROST_AURA, WIND_WARD, METEOR_SHOWER, GRAVITY_WELL, warriorSweepAngle, isBoss, bossDefeats, bossDefeatMinute, enemyDefeatDuration } from './config';
 import { effects, weaponRules } from './hero-balance';
 import { clamp, distance, normalize, unit } from './math';
 import { availableUpgrades, rollUpgrades } from './progression';
@@ -27,6 +27,8 @@ export class GameSimulation {
  private nextShamanAt = 0;
  private parryTimer = 0;
  private vitalityTime = 0;
+ private combatTime = 0;
+ private pendingKillXp: { at: number; xp: number }[] = [];
  private burnExposure = new WeakMap<Enemy, number>();
  private serial = 0; private spawnTimer = B.firstSpawn; private attackTimer = .1; private skillTimers: Record<string, number> = {}; private pendingChoices = 0; private goldRaw = 0;
  constructor(hero: HeroId, private save: SaveData, private random: () => number = Math.random, rank = 0) { this.save = structuredClone(save); this.state = createRun(hero, this.save, Math.floor(clamp(rank, 0, save.challengeUnlocked))); }
@@ -64,6 +66,7 @@ export class GameSimulation {
   }
  }
  private advance(dt: number, direction: Vec, frozen: boolean) {
+  this.combatTime += dt;
   const s = this.state, p = s.player;
   const invincibilityRemaining = p.invincible - dt;
   p.invincible = invincibilityRemaining > 1e-9 ? invincibilityRemaining : 0;
@@ -86,7 +89,7 @@ export class GameSimulation {
     this.spawnTimer = CAMPAIGN.reinforcementInterval;
     const heal = Math.min(p.maxHp - p.hp, p.maxHp * CAMPAIGN.arenaHeal * this.save.upgrades.hp / B.permanentMax);
     p.hp += heal;
-    this.effect('text', { x: W.width / 2, y: 260 }, 0xffd38a, 0, 3, 0, heal >= 1 ? `모르바 등장 · 체력 +${Math.floor(heal)}` : '모르바 등장');
+    if (heal >= 1) this.effect('text', p, 0x79efb2, 0, 1, 0, `체력 +${Math.floor(heal)}`);
    }
    if (s.finalSpawned && s.elapsed >= CAMPAIGN.finalAt + CAMPAIGN.arenaLimit) { p.shield = 0; p.invincible = 0; this.damagePlayer(p.hp); return; }
    this.spawnTimer -= dt;
@@ -124,6 +127,7 @@ export class GameSimulation {
   this.moveProjectiles(dt, frozen); if (this.hasWon()) return; if (p.hp <= 0) return; this.updateHazards(dt, frozen);
   for (const effect of s.effects) effect.life -= dt;
   s.effects = s.effects.filter(e => e.life > 0); s.enemies = s.enemies.filter(e => { if (e.hp <= 0) return false; const inside = e.y < W.height + 70 && e.y > -160 && e.x > -130 && e.x < W.width + 130; if (!inside) s.escaped++; return inside; });
+  this.awardKillXp();
  }
  spawnEnemy(kind: EnemyKind, x: number, y: number): Enemy | undefined {
   const s = this.state;
@@ -154,7 +158,6 @@ export class GameSimulation {
    if (kind === 'briar') boss.flowerSupport = wave.enemies.slice(0, slot).some(other => other.kind === 'briar');
   });
   s.nextBoss = MIDDLE_BOSS_WAVES[index + 1]?.at ?? Infinity;
-  this.effect('text', { x: W.width / 2, y: 215 }, 0xffd38a, 0, 2, 0, wave.title);
  }
  private spawnBossFromTop(kind: 'boss' | 'briar' | 'warden', x: number) {
   const boss = this.spawnEnemy(kind, x, -ENEMIES[kind].radius - 16);
@@ -206,6 +209,20 @@ export class GameSimulation {
   const frostRank = (s.skills.frost ?? 0) - 1;
   for (const e of s.enemies) {
    if (e.hp <= 0) continue; e.hitFlash = Math.max(0, e.hitFlash - dt);
+   if (e.gravityPull) {
+    const pull = e.gravityPull;
+    pull.elapsed += dt;
+    const progress = clamp(pull.elapsed / GRAVITY_WELL.pullDuration, 0, 1);
+    const eased = 1 - (1 - progress) ** 2;
+    e.x = pull.from.x + (pull.to.x - pull.from.x) * eased;
+    e.y = pull.from.y + (pull.to.y - pull.from.y) * eased;
+    if (progress >= 1 - 1e-9) {
+     e.x = pull.to.x; e.y = pull.to.y;
+     delete e.gravityPull;
+    }
+    if (distance(e, p) < e.radius + W.playerRadius) this.damageEnemyContact(e);
+    continue;
+   }
    const bossEntering = e.entryTarget !== undefined && isBoss(e.kind);
    if (!bossEntering) e.timer -= dt;
    let dir = unit(e, p), speed = e.speed;
@@ -601,11 +618,11 @@ export class GameSimulation {
   return true;
  }
  private castGravityWell(radius: number, damage: number) {
-  const { player, enemies, timeStopRemaining } = this.state;
-  const { minRange, maxRange, nearGuard } = GRAVITY_WELL;
+  const { player, enemies } = this.state;
+  const { minRange, maxRange, pullDuration } = GRAVITY_WELL;
   let anchor: Enemy | undefined, bestDistance = 0;
   for (const enemy of enemies) {
-   if (enemy.hp <= 0 || isBoss(enemy.kind)) continue;
+   if (enemy.hp <= 0 || enemy.kind === 'warden') continue;
    const range = distance(player, enemy);
    if (range < minRange || range > maxRange || range <= bestDistance) continue;
    anchor = enemy; bestDistance = range;
@@ -613,17 +630,13 @@ export class GameSimulation {
   if (!anchor) return false;
   const center = { x: anchor.x, y: anchor.y };
   for (const enemy of enemies) {
-   const separation = distance(center, enemy);
-   if (enemy.hp <= 0 || separation >= radius + enemy.radius) continue;
+   if (enemy.hp <= 0 || distance(center, enemy) >= radius + enemy.radius) continue;
    this.damageEnemy(enemy, damage, 0);
-   if (enemy.hp <= 0 || isBoss(enemy.kind) || enemy.entryTarget || timeStopRemaining > 0) continue;
-   const pull = unit(enemy, center), travel = Math.min(GRAVITY_WELL.maxPull, separation * GRAVITY_WELL.pullScale);
-   const next = { x: enemy.x + pull.x * travel, y: enemy.y + pull.y * travel };
-   const before = distance(player, enemy);
-   if (before < nearGuard && distance(player, next) < before) continue;
-   enemy.x = next.x; enemy.y = next.y;
+   if (enemy.hp <= 0 || enemy.kind === 'warden') continue;
+   delete enemy.entryTarget;
+   enemy.gravityPull = { from: { x: enemy.x, y: enemy.y }, to: center, elapsed: 0 };
   }
-  this.effect('gravity', center, 0x6a41b9, radius, .62);
+  this.effect('gravity', center, 0x6a41b9, radius, pullDuration + .22);
   return true;
  }
  private densest(fallback: Enemy): Vec {
@@ -891,14 +904,13 @@ export class GameSimulation {
   const killGold = enemy.kind === 'warden' ? B.bossGold : isBoss(enemy.kind) ? 0 : B.goldPerKill * (enemy.elite ? 3 : 1);
   this.goldRaw += killGold * (1 + this.save.upgrades.gold * PERMANENT.gold.step);
   s.gold = Math.floor(this.goldRaw);
+  const deathDuration = enemyDefeatDuration(enemy);
   if (isBoss(enemy.kind)) {
-   this.effect('boss-death', enemy, 0xffd68a, enemy.kind === 'warden' ? 220 : 150, enemy.kind === 'warden' ? 1.6 : 1.1);
-   if (enemy.kind === 'boss' && enemy.middleWave === MIDDLE_BOSS_WAVES[0].at) this.onFeedback?.({ kind: 'enemyDefeat', enemy });
-  }
-  else {
-   this.effect('death', enemy, 0xadd48a, enemy.radius, .4);
-   this.onFeedback?.({ kind: 'enemyDefeat', enemy });
-  }
+   const minute = bossDefeatMinute(enemy);
+   const { color, radius } = bossDefeats[minute];
+   this.effect('boss-death', enemy, color, radius, deathDuration).bossMinute = minute;
+  } else this.effect('death', enemy, 0xadd48a, enemy.radius, deathDuration);
+  this.onFeedback?.({ kind: 'enemyDefeat', enemy });
   if (enemy.kind === 'warden') {
    this.goldRaw += CAMPAIGN.clearGold * (1 + s.rank * .5); s.gold = Math.floor(this.goldRaw); s.status = 'victory'; s.timeStopRemaining = 0; s.choices = []; s.projectiles = []; s.hazards = []; s.groundFields = []; s.meteorShower = undefined; this.pendingChoices = 0;
    this.onSound?.('victory');
@@ -919,8 +931,19 @@ export class GameSimulation {
   } else if (!isBoss(enemy.kind)) {
    xp *= (B.regularXpScale + openingXp) * (enemy.elite ? 2 : 1);
   }
-  this.gainXp(Math.round(xp));
+  this.pendingKillXp.push({ at: this.combatTime + deathDuration, xp: Math.round(xp) });
  }
+ private awardKillXp() {
+  if (!this.pendingKillXp.length || this.state.status !== 'running') return;
+  let total = 0;
+  this.pendingKillXp = this.pendingKillXp.filter(reward => {
+   if (reward.at > this.combatTime + 1e-9) return true;
+   total += reward.xp;
+   return false;
+  });
+  if (total) this.gainXp(total);
+ }
+
  private dropPickup(enemy: Enemy, chestGold = PICKUPS.firstChestGold) {
   const s = this.state;
   let kind: Pickup['kind'], gold = 0;
@@ -1051,7 +1074,7 @@ export class GameSimulation {
   this.pendingChoices--; this.nextChoice(); return true;
  }
  private effect(kind: Effect['kind'], at: Vec, color: number, radius: number, duration: number, angle = 0, text?: string, to?: Vec, halfAngle?: number) {
-  const effects = this.state.effects; if (effects.length >= W.maxEffects) effects.shift(); effects.push({ id: ++this.serial, kind, x: at.x, y: at.y, color, radius, life: duration, duration, angle, text, halfAngle, x2: to?.x, y2: to?.y });
+  const effects = this.state.effects; if (effects.length >= W.maxEffects) effects.shift(); const effect: Effect = { id: ++this.serial, kind, x: at.x, y: at.y, color, radius, life: duration, duration, angle, text, halfAngle, x2: to?.x, y2: to?.y }; effects.push(effect); return effect;
  }
  result(): RunResult { const s = this.state; return { runId: s.runId, hero: s.hero, time: s.elapsed, level: s.level, kills: s.kills, bosses: s.bosses, gold: s.gold, cleared: s.status === 'victory', outcome: s.status === 'victory' ? 'victory' : s.status === 'gameover' ? 'defeat' : 'abandoned', rank: s.rank, combat: { spawned: s.spawned, killed: s.kills, missed: s.spawned - s.kills, escaped: s.escaped, withdrawn: s.withdrawn, remaining: s.enemies.filter(e => e.hp > 0).length, killRate: s.spawned ? s.kills / s.spawned * 100 : 0, missRate: s.spawned ? (s.spawned - s.kills) / s.spawned * 100 : 0 } }; }
 }
