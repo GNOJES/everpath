@@ -142,6 +142,8 @@ test('each combat cue renders a different audible waveform', async ({ page }) =>
     ...Object.keys(STORYBOOK_CUES).map(cue => ({ cue, style: 'storybook' })),
     ...Object.keys(MINI_WORLD_CUES).map(cue => ({ cue, style: 'mini' })),
     ...['swing', 'sword', 'parry'].map(cue => ({ cue, style: 'mini-weapon' })),
+    ...(['contact', 'projectile', 'charge', 'ground', 'slam'] as const).map(cue => ({ cue, style: 'mini-hurt' })),
+    ...['classic', 'polished'].map(cue => ({ cue, style: 'mini-level-up' })),
    ];
    for (const {cue, style} of profiles) {
     const render = new OfflineAudioContext(1, 44100 * 1.2, 44100);
@@ -163,6 +165,10 @@ test('each combat cue renders a different audible waveform', async ({ page }) =>
     if (style === 'mini-weapon') {
      audio.attack('warrior');
      if (cue === 'sword' || cue === 'parry') audio.openingImpact(cue);
+    } else if (style === 'mini-hurt') {
+     audio.hurt(cue as Parameters<typeof audio.hurt>[0]);
+    } else if (style === 'mini-level-up') {
+     audio.levelUp(cue === 'polished');
     } else audio.playCue(cue as keyof typeof COMBAT_SOUNDS, style === 'storybook');
     const pcm = (await render.startRendering()).getChannelData(0);
     let peak = 0, signature = 0;

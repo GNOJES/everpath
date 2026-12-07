@@ -564,3 +564,57 @@ html,body{overscroll-behavior-y:none}
 @media(prefers-reduced-motion:reduce) {
  .overlay .upgrade-card[data-upgrade-kind="evolve"]::before { animation:none; }
 }
+.upgrade-loadout-button {
+ justify-self:end;
+ align-self:flex-end;
+ min-height:38px;
+ padding:4px 12px;
+ border:1px solid #77a38b;
+ border-radius:6px;
+ background:#e8f6ea;
+ color:#164a38;
+ font:800 13px system-ui,sans-serif;
+ cursor:pointer;
+ touch-action:manipulation;
+}
+.upgrade-loadout .pause-body { max-height:min(56svh,380px); touch-action:pan-y; }
+.upgrade-entrance {
+ position:absolute;
+ inset:0;
+ overflow:hidden;
+ pointer-events:none;
+}
+.upgrade-entrance::before {
+ content:"";
+ position:absolute;
+ inset:0;
+ background:
+  radial-gradient(ellipse at 50% 4%,#ffd879b0,transparent 62%),
+  radial-gradient(ellipse at 50% 98%,#ffc65d90,transparent 58%);
+ animation:upgrade-glow .66s ease-out both;
+}
+.upgrade-entrance i {
+ position:absolute;
+ inset:8% -2%;
+ border:2px solid #fff0a8;
+ border-radius:50%;
+ box-shadow:0 0 13px #ffc252, inset 0 0 9px #ffd16a;
+ animation:upgrade-ring .68s cubic-bezier(.12,.55,.3,1) both;
+}
+.upgrade-entrance i:nth-child(2) { animation-delay:.09s; border-color:#ffcd66; }
+.upgrade-entrance b {
+ position:absolute;
+ inset:3% 3%;
+ background:
+  radial-gradient(circle at 8% 6%,#fff2af 0 3px,transparent 4px),
+  radial-gradient(circle at 89% 5%,#ffe482 0 3px,transparent 4px),
+  radial-gradient(circle at 3% 53%,#ffc757 0 2px,transparent 3px),
+  radial-gradient(circle at 97% 61%,#fff2af 0 3px,transparent 4px),
+  radial-gradient(circle at 13% 97%,#ffe482 0 3px,transparent 4px),
+  radial-gradient(circle at 90% 96%,#ffc757 0 3px,transparent 4px);
+ animation:upgrade-ring .68s ease-out both;
+}
+.upgrade-entrance + .upgrade-panel { position:relative; }
+@keyframes upgrade-glow { 0% { opacity:0; } 28% { opacity:.85; } 100% { opacity:0; } }
+@keyframes upgrade-ring { 0% { opacity:0; transform:scale(.42); } 21% { opacity:.9; } 100% { opacity:0; transform:scale(1.24); } }
+@media(prefers-reduced-motion:reduce) { .upgrade-entrance { display:none; } }

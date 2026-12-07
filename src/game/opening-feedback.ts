@@ -60,10 +60,10 @@ export class OpeningFeedback {
   this.chests.clear();
  }
 
- draw(g: Phaser.GameObjects.Graphics, s: RunState, clock: number) {
+ draw(g: Phaser.GameObjects.Graphics, s: RunState, clock: number, crispImpact = false) {
   if (s.status !== 'running' && s.status !== 'gameover') return;
   this.strikes = this.strikes.filter(strike => clock - strike.atTime < strikeDuration);
-  for (const strike of this.strikes) this.drawStrike(g, strike, clock - strike.atTime);
+  for (const strike of this.strikes) this.drawStrike(g, strike, clock - strike.atTime, crispImpact);
 
   for (const chest of [...this.chests]) {
    if (!s.pickups.includes(chest)) {
@@ -118,7 +118,7 @@ export class OpeningFeedback {
   }
  }
 
- private drawStrike(g: Phaser.GameObjects.Graphics, { style, at, angle }: Strike, age: number) {
+ private drawStrike(g: Phaser.GameObjects.Graphics, { style, at, angle }: Strike, age: number, crispImpact: boolean) {
   const progress = age / strikeDuration;
   const alpha = 1 - progress * progress;
   const { x } = at;
@@ -144,5 +144,16 @@ export class OpeningFeedback {
    }
   }
   g.fillStyle(0xfff8de, alpha).fillRect(x - 3, y - 3, 6, 6);
+  if (!crispImpact || age > .15) return;
+  const flash = 1 - age / .15;
+  if (style === 'sword' || style === 'parry') {
+   g.lineStyle(2, 0xfff4cf, flash).lineBetween(x - dy * reach, y + dx * reach, x + dy * reach, y - dx * reach);
+  } else if (style === 'magic') {
+   g.lineStyle(3, 0xf8eaff, flash).strokeCircle(x, y - 5, reach * .7);
+  } else {
+   for (const side of [-1, 1]) {
+    g.fillStyle(0xc5f7ff, flash).fillRect(x + dx * 5 - dy * reach * side, y + dy * 5 + dx * reach * side, 3, 3);
+   }
+  }
  }
 }

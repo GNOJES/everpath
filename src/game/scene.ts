@@ -15,7 +15,7 @@ import { OpeningFeedback } from './opening-feedback';
 import { clamp } from './math';
 import { renderArcherField, renderArrowRain, renderFrostAura, renderMeteorShower, renderShield, renderSkillEffect, renderSkillShot, renderSwordCut, renderWindWard } from './skill-effects';
 import type { InputObservation } from '../diagnostics/types';
-import type { Projectile, Enemy, RunState, Vec } from './types';
+import type { Projectile, Enemy, EnemyKind, RunState, Vec } from './types';
 import wardenHydraAtlas from './assets/preview-packs/mini/warden-hydra.png?no-inline';
 import grormWolfAtlas from './assets/preview-packs/mini/grorm-wolf.png?no-inline';
 import flowerEntAtlas from './assets/preview-packs/mini/flower-ent.png?no-inline';
@@ -31,6 +31,11 @@ const bossSheets = {
 // These trimmed silhouettes all share the same center line through the boots.
 const heroPivotX = 8.5;
 const heavyHitDuration = .18;
+const firstGrormAt = MIDDLE_BOSS_WAVES[0].at;
+const enemyDebris: Partial<Record<EnemyKind, number>> = {
+ slime: 0x95d447, goblin: 0xf09a43, bat: 0xa78ce9, skeleton: 0xf7eccf, brute: 0xa2b989, shaman: 0x94d764, boss: 0xbcc5df,
+};
+const fallDuration = (enemy: Enemy) => enemy.kind === 'boss' ? .52 : .28;
 
 class ImagePool {
  private images: Phaser.GameObjects.Image[] = [];
@@ -47,6 +52,9 @@ export class ForestScene extends Phaser.Scene {
  private miniIsWalking = false;
  private enemyClock = 0;
  private shoves = new Map<Enemy, { from: Vec; to: Vec; start: number }>();
+ private falls = new Map<Enemy, number>();
+ private flashes = new WeakMap<Enemy, number>();
+ private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
  private enemyAttacks = new WeakMap<Enemy, number>();
  private enemyHits = new WeakMap<Enemy, { start: number; angle: number; heavy: boolean }>();
  private opening?: OpeningFeedback;
@@ -54,7 +62,7 @@ export class ForestScene extends Phaser.Scene {
  private shadows!: Phaser.GameObjects.Graphics; private groundFx!: Phaser.GameObjects.Graphics; private hazardFx!: Phaser.GameObjects.Graphics; private fx!: Phaser.GameObjects.Graphics; private joystick!: Phaser.GameObjects.Graphics;
  private hero!: Phaser.GameObjects.Image; private fallenWarden!: Phaser.GameObjects.Image; private companions: Phaser.GameObjects.Image[] = []; private scenery: { image: Phaser.GameObjects.Image; y: number; x: number }[] = [];
  private labels: Phaser.GameObjects.Text[] = []; private titleScroll = 0; private clock = 0; private lastEffect = 0; private endFxTime = 0;
- constructor(private readonly storybook = false, private readonly cc0 = false, private readonly previewPack?: PreviewPack, private readonly miniEnemies = false, miniAudio = false, private readonly openingPreview = false) {
+ constructor(private readonly storybook = false, private readonly cc0 = false, private readonly previewPack?: PreviewPack, private readonly miniEnemies = false, miniAudio = false, private readonly openingPreview = false, private readonly combatPolish = false) {
   super('forest');
   this.audio = new GameAudio(cc0 ? clickSample : undefined, miniAudio);
  }
@@ -71,6 +79,11 @@ export class ForestScene extends Phaser.Scene {
  }
  private storybookOpening(s: RunState) {
   return this.storybook && s.elapsed < MIDDLE_BOSS_WAVES[1].at;
+ }
+ hasOpeningPolish(s: RunState) {
+  return this.combatPolish && s.elapsed < MIDDLE_BOSS_WAVES[1].at &&
+   (s.elapsed < firstGrormAt || s.enemies.some(enemy => enemy.middleWave === firstGrormAt && enemy.hp > 0) ||
+    s.effects.some(effect => effect.kind === 'boss-death'));
  }
  create() {
   this.audio.preloadBattle();
@@ -114,16 +127,22 @@ export class ForestScene extends Phaser.Scene {
    };
    if (this.miniEnemies) sim.onEnemyAttack = enemy => this.enemyAttacks.set(enemy, this.enemyClock);
    sim.onFeedback = event => {
+    const polished = this.hasOpeningPolish(sim.state);
     if (event.kind === 'shove') {
      this.shoves.set(event.enemy, { from: event.from, to: event.to, start: this.enemyClock });
+     this.falls.delete(event.enemy);
     } else if (event.kind === 'enemyHit') {
      const previous = this.enemyHits.get(event.enemy);
      if (event.heavy || !previous?.heavy || this.clock - previous.start >= heavyHitDuration) {
       this.enemyHits.set(event.enemy, { start: this.clock, angle: event.angle, heavy: event.heavy });
      }
+     if (polished && !this.reducedMotion.matches) this.flashes.set(event.enemy, this.clock);
+    } else if (event.kind === 'enemyDefeat') {
+     if (polished && !this.reducedMotion.matches) this.recordEnemyFall(event.enemy);
     } else if (this.opening) {
      if (this.opening.record(event, this.clock)) this.audio.openingTreasure();
-     if (event.kind === 'strike') this.audio.openingImpact(event.style);
+     if (event.kind === 'strike') this.audio.openingImpact(event.style, polished);
+     if (event.kind === 'hurt' && polished) this.audio.hurt(event.cause);
     }
    };
    this.audio.beginRun();
@@ -140,6 +159,8 @@ export class ForestScene extends Phaser.Scene {
   this.miniIsWalking = false;
   this.enemyClock = 0;
   this.shoves.clear();
+  this.falls.clear();
+  this.flashes = new WeakMap();
   this.enemyAttacks = new WeakMap();
   this.enemyHits = new WeakMap();
   this.opening?.reset();
@@ -191,7 +212,7 @@ export class ForestScene extends Phaser.Scene {
   this.renderWardenFall(s);
   if (s) {
    this.renderEnemies(s); this.renderShots(s); this.renderHazards(s); this.renderPickups(s); this.renderEffects(s);
-   this.opening?.draw(this.fx, s, this.clock + this.endFxTime);
+   this.opening?.draw(this.fx, s, this.clock + this.endFxTime, this.hasOpeningPolish(s) && !this.reducedMotion.matches);
    if (s.meteorShower && !defeated) renderMeteorShower(this.fx, s.meteorShower.elapsed);
    if (p.shield) renderShield(this.fx, p.x, p.y - 12, SKILLS.shield.radius, .9);
    if (s.skills.windWard) renderWindWard(this.groundFx, p.x, p.y, WIND_WARD.radius[s.skills.windWard - 1], this.clock);
@@ -248,6 +269,11 @@ export class ForestScene extends Phaser.Scene {
   }
   return { ...pose, texture: miniEnemyTexture, originY: 22 / 24, headHeight: 16 * pose.scale };
  }
+ private recordEnemyFall(enemy: Enemy) {
+  const oldest = this.falls.keys().next().value;
+  if (this.falls.size >= 12 && oldest) this.falls.delete(oldest);
+  this.falls.set(enemy, this.clock);
+ }
  private renderEnemies(s: RunState) {
   const actors = s.enemies.filter(enemy => enemy.hp > 0);
   const slideSeconds = .32;
@@ -255,9 +281,16 @@ export class ForestScene extends Phaser.Scene {
    if (this.enemyClock - shove.start >= slideSeconds) this.shoves.delete(enemy);
    else if (enemy.hp <= 0) actors.push(enemy);
   }
+  const effectTime = this.clock + this.endFxTime;
+  for (const [enemy, start] of this.falls) {
+   if (effectTime - start >= fallDuration(enemy) || this.reducedMotion.matches) this.falls.delete(enemy);
+   else if (!this.shoves.has(enemy)) actors.push(enemy);
+  }
   actors.forEach((e, i) => {
    const shove = this.shoves.get(e);
    let x = e.x, y = e.y, lift = 0, opacity = e.hitFlash > 0 ? .82 : 1;
+   const fallStart = this.falls.get(e);
+   const flash = !this.reducedMotion.matches && effectTime - (this.flashes.get(e) ?? -Infinity) < .08;
    if (shove) {
     const t = clamp((this.enemyClock - shove.start) / slideSeconds, 0, 1);
     const travel = 1 - (1 - t) ** 2;
@@ -292,7 +325,13 @@ export class ForestScene extends Phaser.Scene {
       .setScale(image.scaleX * (1 + squash * .65), image.scaleY * (1 - squash));
     }
    }
-   image.setDepth(100 + y).setTint(s.timeStopRemaining > 0 ? 0xb7e2ff : e.hitFlash > 0 ? 0xffffff : e.elite ? 0xffdc98 : 0xffffff);
+   image.setDepth(100 + y).setTintMode(flash ? Phaser.TintModes.FILL : Phaser.TintModes.MULTIPLY)
+    .setTint(flash ? 0xfff7df : s.timeStopRemaining > 0 ? 0xb7e2ff : e.hitFlash > 0 ? 0xffffff : e.elite ? 0xffdc98 : 0xffffff);
+   if (fallStart !== undefined) {
+    this.renderEnemyFall(image, e, (effectTime - fallStart) / fallDuration(e));
+    return;
+   }
+   if (flash) opacity = 1;
    image.setAlpha(opacity); this.shadow(x, y + 5, e.radius * 1.2, 5);
    if (boss) this.renderBossHealth(e, pose ? y + 8 + pose.lift - lift - pose.headHeight - 12 : e.y - image.height * 2.9 * .8 - 12);
    else if (e.hp > 0 && e.hp < e.maxHp) {
@@ -330,6 +369,21 @@ export class ForestScene extends Phaser.Scene {
     }
    }
   }); this.actors.trim(actors.length);
+ }
+ private renderEnemyFall(image: Phaser.GameObjects.Image, enemy: Enemy, progress: number) {
+  const { x, y, kind, seed } = enemy;
+  const squash = kind === 'slime' ? .77 : kind === 'bat' ? .35 : .62;
+  image.scaleX *= kind === 'slime' ? 1 + progress * .3 : 1 - progress * .2;
+  image.scaleY *= 1 - progress * squash;
+  image.y += kind === 'bat' ? progress * 12 : 0;
+  image.setAlpha(Math.max(0, 1 - progress * 1.5));
+  const spread = Math.sqrt(progress) * (enemy.radius + 13);
+  for (let i = 0; i < 6; i++) {
+   const angle = seed + i * 2.399;
+   const px = x + Math.cos(angle) * spread, py = y - 10 + Math.sin(angle) * spread * .55 + progress * (kind === 'skeleton' ? 11 : -8);
+   this.fx.fillStyle(i % 3 ? enemyDebris[kind] ?? 0xadd48a : 0xfff5d2, (1 - progress) * .85)
+    .fillRect(Math.round(px), Math.round(py), kind === 'skeleton' ? 6 : i % 2 ? 3 : 5, kind === 'skeleton' ? 2 : i % 2 ? 3 : 4);
+  }
  }
  private renderWardenFall(s?: RunState) {
   const impact = s?.status === 'victory' ? s.effects.filter(effect => effect.kind === 'boss-death').at(-1) : undefined;
@@ -491,6 +545,7 @@ export class ForestScene extends Phaser.Scene {
  }
  private renderEffects(s: RunState) {
   let labelIndex = 0;
+  const polished = this.hasOpeningPolish(s);
   for (const e of s.effects) {
    const remaining = e.life - this.endFxTime;
    if (remaining <= 0) continue;
@@ -546,8 +601,10 @@ export class ForestScene extends Phaser.Scene {
     continue;
    }
    if (e.id > this.lastEffect && e.kind === 'hit' && s.status !== 'gameover' && s.status !== 'victory') {
-    if (e.color === 0xf2937e) this.audio.hurt(); else this.audio.hit();
+    if (e.color === 0xf2937e) { if (!polished) this.audio.hurt(); }
+    else this.audio.hit();
    }
+   if (e.kind === 'death' && polished && !this.reducedMotion.matches) continue;
    if (e.id > this.lastEffect && e.kind === 'slash' && s.status === 'running' && this.previewPack !== 'mini') this.audio.attack(s.hero);
    if (renderSkillEffect(g, e, f)) continue;
    g.lineStyle(2, e.color, f);

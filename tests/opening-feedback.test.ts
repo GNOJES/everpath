@@ -31,6 +31,20 @@ describe('Option C warrior sprite assets', () => {
 });
 
 describe('text-free opening feedback', () => {
+ it('emits a visual defeat event only for an actual regular-enemy kill', () => {
+  const sim = new GameSimulation('warrior', parseSave(null), () => .5);
+  const events: CombatFeedback[] = [];
+  sim.onFeedback = event => events.push(event);
+  const enemy = sim.spawnEnemy('slime', 216, 320)!;
+  sim.damageEnemy(enemy, 1, 0);
+  expect(events.map(event => event.kind)).toEqual(['enemyHit']);
+  sim.damageEnemy(enemy, enemy.hp, 0);
+  sim.damageEnemy(enemy, 1, 0);
+  expect(events.map(event => event.kind)).toEqual(['enemyHit', 'enemyHit', 'enemyDefeat']);
+  expect(events.at(-1)).toEqual({ kind: 'enemyDefeat', enemy });
+  expect(sim.state.kills).toBe(1);
+ });
+
  it('draws chest marker and weapon strike without Phaser text objects', () => {
   const feedback = new OpeningFeedback();
   const sim = new GameSimulation('warrior', parseSave(null), () => .5);

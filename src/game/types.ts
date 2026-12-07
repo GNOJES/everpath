@@ -30,6 +30,7 @@ export type DamageCause = 'contact' | 'projectile' | 'ground' | 'charge' | 'slam
 export type StrikeFeedback = 'sword' | 'parry' | 'arrow' | 'pierce' | 'magic';
 export type CombatFeedback =
  | { kind: 'shove'; enemy: Enemy; from: Vec; to: Vec }
+ | { kind: 'enemyDefeat'; enemy: Enemy }
  | { kind: 'hurt'; cause: DamageCause; source: Vec; amount: number }
  | { kind: 'strike'; style: StrikeFeedback; at: Vec; angle: number; secondary?: boolean }
  | { kind: 'enemyHit'; enemy: Enemy; angle: number; heavy: boolean }

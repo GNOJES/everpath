@@ -1,4 +1,4 @@
-import type { BattleMusic, CombatSound, HeroId, RunState, StrikeFeedback } from './types';
+import type { BattleMusic, CombatSound, DamageCause, HeroId, RunState, StrikeFeedback } from './types';
 import { DEFAULT_SFX_VOLUME } from './config';
 import { COMBAT_SOUNDS, MINI_WORLD_CUES, STORYBOOK_CUES } from './combat-sounds';
 
@@ -6,6 +6,13 @@ const volume=(v:number)=>Number.isFinite(v)?Math.max(0,Math.min(1,v)):0;
 const battleTracks = { 1: 'battle', 2: 'reprise', 3: 'original' } as const;
 type BattleTrack = typeof battleTracks[BattleMusic];
 type MusicTrack = BattleTrack | 'warden';
+const hurtVoices = {
+ contact: { noise: 620, pitch: 162, tail: 82, duration: .14 },
+ projectile: { noise: 2880, pitch: 350, tail: 160, duration: .095 },
+ charge: { noise: 780, pitch: 188, tail: 67, duration: .22 },
+ ground: { noise: 1140, pitch: 204, tail: 88, duration: .19 },
+ slam: { noise: 910, pitch: 169, tail: 64, duration: .24 },
+} satisfies Record<DamageCause, { noise: number; pitch: number; tail: number; duration: number }>;
 export class GameAudio {
  private context?:AudioContext;private musicBus?:GainNode;private sfxBus?:GainNode;private musicGate?:GainNode;
  private soundtracks: Partial<Record<MusicTrack, AudioBuffer>> = {};
@@ -161,7 +168,13 @@ export class GameAudio {
   });
  }
  hit(){const now=performance.now();if(now-this.lastFx<85)return;this.lastFx=now;this.tone(215,.06,.025,'triangle');}
- hurt(){
+ hurt(cause?: DamageCause){
+  if (cause) {
+   const voice = hurtVoices[cause];
+   this.noise(voice.noise, voice.duration * .72, .16, 0, voice.noise * .54, .004);
+   this.tone(voice.pitch, voice.duration, .12, 'triangle', 0, voice.tail);
+   return;
+  }
   if (this.miniWorld) { this.noise(580, .12, .11); this.tone(190, .16, .086, 'triangle', 0, 81); return; }
   this.tone(98,.18,.1,'triangle');this.tone(73,.2,.04);
  }
@@ -175,14 +188,21 @@ export class GameAudio {
   if (hero === 'archer') { this.noise(3130, .08, .067); this.tone(414, .095, .063, 'triangle', 0, 243); }
   if (hero === 'mage') { this.tone(660, .13, .058, 'sine', 0, 840); this.tone(990, .16, .033, 'triangle', .024, 1320); }
  }
- levelUp(){
+ levelUp(polished = false){
+  if (polished) {
+   this.tone(392, .24, .09, 'triangle', 0, 294);
+   [587, 740, 880, 1175].forEach((note, index) => this.tone(note, .30, .071, 'sine', index * .045));
+   this.tone(1760, .25, .043, 'triangle', .15);
+   return;
+  }
   const notes = this.miniWorld ? [587, 740, 880, 1175] : [523, 659, 784];
   notes.forEach((f,i)=>this.tone(f,.28,.065,this.miniWorld && i % 2 ? 'sine' : 'triangle',i*.07));
  }
- openingImpact(style: StrikeFeedback) {
+ openingImpact(style: StrikeFeedback, polished = false) {
   const context = this.context;
   if (!this.canPlay(context) || context.currentTime - this.lastOpeningHit < .075) return;
   this.lastOpeningHit = context.currentTime;
+  if (polished) this.lastFx = performance.now();
   if (this.miniWorld && (style === 'sword' || style === 'parry')) {
    // A crowd struck by one swing shares one contact accent. Leave room for the leading swish.
    this.lastFx = performance.now();
@@ -192,7 +212,7 @@ export class GameAudio {
     this.tone(2227, .082, .031, 'sine', .035, 2180);
    } else {
     this.noise(1560, .075, .23, .034, 690, .004);
-    this.tone(167, .092, .084, 'sine', .034, 92);
+    this.tone(167, .092, polished ? .13 : .084, 'sine', .034, 92);
    }
    return;
   }
@@ -205,8 +225,9 @@ export class GameAudio {
   } else if (style === 'magic') {
    this.tone(510, .16, .052, 'sine', 0, 805);
    this.tone(910, .14, .033, 'triangle', .023, 600);
+   if (polished) this.tone(1175, .12, .054, 'sine', .008, 588);
   } else {
-   this.noise(2620, .065, .06);
+   this.noise(2620, .065, polished ? .13 : .06, 0, polished ? 960 : 2620, polished ? .004 : .012);
    this.tone(style === 'pierce' ? 640 : 420, .083, .042, 'triangle', 0, 240);
   }
  }

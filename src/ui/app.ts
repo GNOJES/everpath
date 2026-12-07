@@ -38,6 +38,8 @@ export class App {
  private root: HTMLElement; private overlay: HTMLElement; private hud: HTMLElement; private previousStatus = ''; private lastHud = 0;
  private readonly miniPolish: boolean;
  private touchInput = false;
+ private readonly combatPolish: boolean;
+ private upgradeLoadout = false;
  private settingsReturn: Screen = 'title'; private shopReturn: Screen = 'title'; private lastResult?: RunResult; private newRecord = false;
  constructor(element: HTMLElement, private readonly store = new SaveStore()) {
   const preview = import.meta.env.DEV ? new URLSearchParams(window.location.search) : undefined;
@@ -45,9 +47,10 @@ export class App {
   const pack = isPreviewPack(art) ? art : art === null ? 'mini' : undefined;
   const storybook = !!pack || art === 'storybook' || art === 'storybook-cc0';
   this.miniPolish = pack === 'mini' && preview?.get('polish') !== 'classic';
+  this.combatPolish = this.miniPolish && preview?.get('combat') !== 'classic';
   this.scene = new ForestScene(storybook, art === 'storybook-cc0', pack,
    pack === 'mini' && (this.miniPolish || preview?.get('enemies') === 'mini'), this.miniPolish,
-   this.miniPolish);
+   this.miniPolish, this.combatPolish);
   this.scene.audio.bgm = preview?.get('music') === 'reprise' ? 2 : this.store.data.settings.bgm ?? 1;
   element.classList.toggle('storybook-preview', storybook);
   element.classList.toggle('mini-world', pack === 'mini');
@@ -106,6 +109,7 @@ export class App {
   else if (action === 'title') { if (this.sim && this.sim.state.status !== 'gameover') this.store.settle(this.sim.result()); this.sim = undefined; this.scene.setRun(); this.screen = 'title'; this.render(); }
   else if (action === 'time-stop' && this.sim?.activateTimeStop()) this.updateTimeStop(this.sim.state);
   else if (action === 'pause' || action === 'resume') this.togglePause();
+  else if (action === 'upgrade-loadout' || action === 'upgrade-loadout-back') this.toggleUpgradeLoadout();
   else if (action === 'run-speed' && this.screen === 'run' && this.sim?.state.status === 'paused') {
    const speed = button.dataset.speed === '2' ? 2 : 1;
    this.sim.speedMultiplier = speed;
@@ -114,7 +118,12 @@ export class App {
    }
   }
   else if (action === 'reroll' && this.sim?.rerollChoices()) this.render();
-  else if (action === 'upgrade') { if (this.sim?.chooseUpgrade(button.dataset.id!)) { this.scene.controls.reset(); this.previousStatus = ''; this.render(); } }
+  else if (action === 'upgrade') {
+   if (this.sim?.chooseUpgrade(button.dataset.id!)) {
+    this.previousStatus = '';
+    this.onFrame(this.sim.state);
+   }
+  }
   else if (action === 'history') { this.historyReturn = this.screen; this.historyPage = 0; this.screen = 'history'; this.render(); }
   else if (action === 'history-page') { this.historyPage += Number(button.dataset.direction); this.render(); }
   else if (action === 'history-back') { this.screen = this.historyReturn; this.render(); }
@@ -192,8 +201,17 @@ export class App {
   const status = this.sim.state.status;
   if (status === 'running') this.sim.pause();
   else if (status === 'paused') { this.scene.audio.resume(); this.sim.resume(); }
+  else if (status === 'upgrade') { this.toggleUpgradeLoadout(); return; }
   else return;
   this.scene.controls.reset(); this.previousStatus = this.sim.state.status; this.render();
+ }
+ private toggleUpgradeLoadout() {
+  if (!this.combatPolish || this.screen !== 'run' || this.sim?.state.status !== 'upgrade') return;
+  this.upgradeLoadout = !this.upgradeLoadout;
+  this.scene.controls.reset();
+  this.render();
+  const action = this.upgradeLoadout ? 'upgrade-loadout-back' : 'upgrade-loadout';
+  this.overlay.querySelector<HTMLButtonElement>(`[data-action="${action}"]`)?.focus({ preventScroll: true });
  }
  private syncDiagnosticContext(state = this.sim?.state) {
   if (this.diagnostics.enabled) this.diagnostics.setContext({ screen: this.screen, running: this.screen === 'run' && state?.status === 'running', hero: state?.hero, runId: state?.runId, elapsed: state?.elapsed, level: state?.level, hp: state?.player.hp, enemies: state?.enemies.length ?? 0, projectiles: state?.projectiles.length ?? 0, effects: state?.effects.length ?? 0, input: this.scene.controls?.snapshot() });
@@ -209,8 +227,10 @@ export class App {
     this.store.settle(this.lastResult);
     this.syncRecords();
    }
-   if (state.status === 'upgrade') this.scene.audio.levelUp();
-   this.render();
+   this.upgradeLoadout = false;
+   const upgradeEntrance = state.status === 'upgrade' && this.scene.hasOpeningPolish(state);
+   if (state.status === 'upgrade') this.scene.audio.levelUp(upgradeEntrance);
+   this.render(upgradeEntrance);
   }
   if ((state.status === 'gameover' && endFxTime >= 1.05) || (state.status === 'victory' && endFxTime >= 1.72)) {
    this.screen = 'result'; this.render(); return;
@@ -229,11 +249,11 @@ export class App {
   warning.hidden = available;
  }
  private topbar(title: string, action: string) { return `<div class="modal-topbar"><button class="icon-button" data-action="${action}" aria-label="뒤로">${icon('back')}</button><span>${title}</span><span class="purse">${icon('coin')} ${this.store.data.gold}</span></div>`; }
- private render() {
+ private render(upgradeEntrance = false) {
   this.scene.audio.syncMusic(this.sim?.state.status, this.sim?.state.finalSpawned);
   this.syncDiagnosticContext();
   this.hud.classList.toggle('hidden', this.screen !== 'run'); this.overlay.className = `overlay screen-${this.screen}`;
-  if (this.screen === 'title') this.renderTitle(); else if (this.screen === 'select') this.renderSelect(); else if (this.screen === 'shop') this.renderShop(); else if (this.screen === 'settings') this.renderSettings(); else if (this.screen === 'diagnostics') this.renderDiagnostics(); else if (this.screen === 'history') this.renderHistory(); else if (this.screen === 'result') this.renderResult(); else this.renderRun();
+  if (this.screen === 'title') this.renderTitle(); else if (this.screen === 'select') this.renderSelect(); else if (this.screen === 'shop') this.renderShop(); else if (this.screen === 'settings') this.renderSettings(); else if (this.screen === 'diagnostics') this.renderDiagnostics(); else if (this.screen === 'history') this.renderHistory(); else if (this.screen === 'result') this.renderResult(); else this.renderRun(upgradeEntrance);
   this.updateTimeStop(this.sim?.state);
   this.updateDiagnostics();
  }
@@ -402,7 +422,7 @@ export class App {
   put('[data-diag-counts]', `요약 ${stats.samples}/1800 · 이벤트 ${stats.events}/4000 · 측정 프레임 ${stats.frames} · 오래된 기록 제외 ${stats.droppedSamples}/${stats.droppedEvents}${this.diagnostics.storageAvailable ? '' : ' · 진단 설정은 이번 실행만 유지'}`);
   const message = this.root.querySelector('#diagnostics-message'); if (message) message.textContent = this.diagnosticMessage;
  }
- private renderRun() {
+ private renderRun(upgradeEntrance: boolean) {
   const s = this.sim!.state;
   this.hud.innerHTML = `<div class="hud-first-row">
    <span class="hud-hero">${portrait(s.hero)}<b>${escapeHtml(HEROES[s.hero].name)}</b><small id="hud-level">Lv.${s.level}</small></span>
@@ -430,7 +450,10 @@ export class App {
    this.overlay.innerHTML = `<div class="victory-banner" role="status">${icon('trophy')}<div><span>원정 클리어</span><strong>모르바 격파</strong></div></div>`;
   }
   else if (s.status === 'paused' && this.sim) this.renderPause(this.sim);
-  else if (s.status === 'upgrade' && this.sim) this.renderUpgradeChoices(this.sim);
+  else if (s.status === 'upgrade' && this.sim) {
+   if (this.upgradeLoadout) this.renderUpgradeLoadout(this.sim);
+   else this.renderUpgradeChoices(this.sim, upgradeEntrance);
+  }
  }
  private renderPause(sim: GameSimulation) {
   const s = sim.state, hero = HEROES[s.hero];
@@ -465,17 +488,30 @@ export class App {
     <div class="pause-actions"><button class="text-button" data-action="settings">설정</button><button class="text-button" data-action="diagnostics">실기기 진단 · 로그</button><button class="text-button" data-action="title" aria-label="원정 종료 · 원정 마치고 타이틀로">원정 종료</button></div>
    </footer>
   </section>`;
+  this.followOpenSkill();
+ }
+ private followOpenSkill() {
   this.overlay.querySelector('.pause-skills')?.addEventListener('toggle', event => {
    if (event.target instanceof HTMLDetailsElement && event.target.open) {
     event.target.scrollIntoView({ block: 'nearest' });
    }
   }, true);
  }
- private renderUpgradeChoices(sim: GameSimulation) {
+ private renderUpgradeLoadout(sim: GameSimulation) {
+  this.overlay.innerHTML = `<section class="pause-panel upgrade-loadout" aria-labelledby="loadout-title">
+   <header class="pause-heading">${portrait(sim.state.hero)}<div><h2 id="loadout-title">보유 스킬</h2><span>Lv. ${sim.state.level}</span></div></header>
+   <div class="pause-body">${renderPauseSkills(sim)}</div>
+   <footer class="pause-footer"><button type="button" class="button primary" data-action="upgrade-loadout-back">${icon('back')} 강화 선택으로 돌아가기</button></footer>
+  </section>`;
+  this.followOpenSkill();
+ }
+ private renderUpgradeChoices(sim: GameSimulation, entrance: boolean) {
   const s = sim.state;
   const keyboard = !this.touchInput && (navigator.maxTouchPoints === 0 || window.matchMedia('(pointer: fine)').matches);
-  this.overlay.innerHTML = `<section class="upgrade-panel" aria-labelledby="upgrade-title">
+  this.overlay.innerHTML = `${entrance ? '<div class="upgrade-entrance" aria-hidden="true"><i></i><i></i><b></b></div>' : ''}
+   <section class="upgrade-panel" aria-labelledby="upgrade-title">
    <header class="upgrade-heading"><div>${portrait(s.hero)}<h2 id="upgrade-title">강화 선택</h2></div>${this.store.data.upgrades.reroll > 0 ? `<button type="button" class="reroll-button" data-action="reroll" ${sim.canReroll ? '' : 'disabled'}>다시 뽑기 · ${s.rerolls}회</button>` : ''}<span>Lv. ${s.level}</span></header>
+   ${this.combatPolish ? '<button type="button" class="upgrade-loadout-button" data-action="upgrade-loadout">보유 스킬</button>' : ''}
    <div class="upgrade-choices${keyboard ? ' keyboard-upgrades' : ''}">${s.choices.map(choice => {
     const numbers = upgradeNumbers(sim, choice);
     const kind = choice.id === 'evolve' ? 'evolve' : choice.max === 0 ? 'reward' : choice.level === 0 ? 'learn' : 'improve';

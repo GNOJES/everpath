@@ -698,20 +698,34 @@ export class GameSimulation {
    }
    const startX = shot.x, startY = shot.y, dx = shot.vx * travelTime, dy = shot.vy * travelTime;
    shot.x += dx; shot.y += dy;
-   const lengthSquared = dx * dx + dy * dy;
    if (shot.kind === 'enemy') {
     if (distance(shot, s.player) < shot.radius + W.playerRadius) {
      this.damagePlayer(shot.damage, 'projectile', { x: shot.x - shot.vx * .12, y: shot.y - shot.vy * .12 }, true);
      shot.life = 0;
     }
+    continue;
    }
-   else for (const e of s.enemies) {
-    if (shot.life <= 0 || e.hp <= 0 || shot.hit.has(e.id) || (shot.evolution === 'shard' && e.id !== shot.target)) continue;
+   const length = Math.hypot(dx, dy), ux = dx / (length || 1), uy = dy / (length || 1);
+   const impacts: { enemy: Enemy; entry: number }[] = [];
+   for (const e of s.enemies) {
+    if (e.hp <= 0 || shot.hit.has(e.id) || (shot.evolution === 'shard' && e.id !== shot.target)) continue;
+    const x = e.x - startX, y = e.y - startY;
     const radius = shot.radius + e.radius;
-    if (Math.abs(e.x - startX) >= radius + Math.abs(dx) || Math.abs(e.y - startY) >= radius + Math.abs(dy)) continue;
-    const t = lengthSquared ? clamp(((e.x - startX) * dx + (e.y - startY) * dy) / lengthSquared, 0, 1) : 0;
-    const offX = startX + t * dx - e.x, offY = startY + t * dy - e.y;
-    if (offX * offX + offY * offY >= radius * radius) continue;
+    if (Math.abs(x) >= radius + Math.abs(dx) || Math.abs(y) >= radius + Math.abs(dy)) continue;
+    if (!length) {
+     if (x * x + y * y < radius * radius) impacts.push({ enemy: e, entry: 0 });
+     continue;
+    }
+    const along = x * ux + y * uy, across = x * uy - y * ux;
+    if (Math.abs(across) >= radius) continue;
+    const halfChord = Math.sqrt(radius * radius - across * across);
+    const entry = along - halfChord;
+    if (entry >= length || along + halfChord <= 0) continue;
+    impacts.push({ enemy: e, entry: Math.max(0, entry) });
+   }
+   // The edge of a larger hitbox can be reached before a closer enemy's center.
+   impacts.sort((a, b) => a.entry - b.entry || a.enemy.id - b.enemy.id);
+   for (const { enemy: e } of impacts) {
     if (shot.field) {
      this.landFieldShot(shot.damage, e, shot.field);
      shot.life = 0;
@@ -734,7 +748,7 @@ export class GameSimulation {
     }
     shot.damage *= shot.pierceScale ?? 1;
     shot.pierce--;
-    if (shot.pierce <= 0) shot.life = 0;
+    if (shot.pierce <= 0) { shot.life = 0; break; }
    }
   }
   s.projectiles = s.projectiles.filter(p => p.life > 0 && p.x > -50 && p.x < W.width + 50 && p.y > -60 && p.y < W.height + 60);
@@ -877,8 +891,14 @@ export class GameSimulation {
   const killGold = enemy.kind === 'warden' ? B.bossGold : isBoss(enemy.kind) ? 0 : B.goldPerKill * (enemy.elite ? 3 : 1);
   this.goldRaw += killGold * (1 + this.save.upgrades.gold * PERMANENT.gold.step);
   s.gold = Math.floor(this.goldRaw);
-  if (isBoss(enemy.kind)) this.effect('boss-death', enemy, 0xffd68a, enemy.kind === 'warden' ? 220 : 150, enemy.kind === 'warden' ? 1.6 : 1.1);
-  else this.effect('death', enemy, 0xadd48a, enemy.radius, .4);
+  if (isBoss(enemy.kind)) {
+   this.effect('boss-death', enemy, 0xffd68a, enemy.kind === 'warden' ? 220 : 150, enemy.kind === 'warden' ? 1.6 : 1.1);
+   if (enemy.kind === 'boss' && enemy.middleWave === MIDDLE_BOSS_WAVES[0].at) this.onFeedback?.({ kind: 'enemyDefeat', enemy });
+  }
+  else {
+   this.effect('death', enemy, 0xadd48a, enemy.radius, .4);
+   this.onFeedback?.({ kind: 'enemyDefeat', enemy });
+  }
   if (enemy.kind === 'warden') {
    this.goldRaw += CAMPAIGN.clearGold * (1 + s.rank * .5); s.gold = Math.floor(this.goldRaw); s.status = 'victory'; s.timeStopRemaining = 0; s.choices = []; s.projectiles = []; s.hazards = []; s.groundFields = []; s.meteorShower = undefined; this.pendingChoices = 0;
    this.onSound?.('victory');

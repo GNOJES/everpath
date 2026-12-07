@@ -686,6 +686,25 @@ it('keeps single-target and area spells distinct with the same damage rules', ()
   expect(back.maxHp - back.hp).toBeCloseTo(sim.damage * .94);
  });
 
+ it.each([2, Infinity])('uses first contact in one tick with a pierce limit of %s', pierce => {
+  const sim = new GameSimulation('archer', parseSave(null), () => .5);
+  sim.state.timeStopRemaining = 1;
+  const last = sim.spawnEnemy('brute', 266, 200)!;
+  const second = sim.spawnEnemy('slime', 243, 212)!;
+  // Its center is farther away, but its larger radius intersects the path first.
+  const first = sim.spawnEnemy('brute', 251, 200)!;
+  sim.state.projectiles.push({
+   id: 1001, x: 220, y: 200, vx: 500, vy: 0, radius: 4, damage: 10,
+   kind: 'arrow', life: 1, pierce, pierceScale: .94, hit: new Set(),
+  });
+
+  sim.update(.05);
+
+  expect(first.maxHp - first.hp).toBeCloseTo(10);
+  expect(second.maxHp - second.hp).toBeCloseTo(9.4);
+  expect(last.maxHp - last.hp).toBeCloseTo(pierce === 2 ? 0 : 8.836);
+ });
+
  it('scales blastArrow to 70% radius and limits maxed haste builds to at most 2 overlapping burn fields', () => {
   expect(SKILLS.blastArrow.radius).toBe(52);
   expect(SKILLS.blastArrow.radiusPerLevel).toBe(29);

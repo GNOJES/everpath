@@ -1,23 +1,59 @@
 import { expect, test, type Page } from '@playwright/test';
+import { writeFile } from 'node:fs/promises';
 import type Phaser from 'phaser';
 import type { GameSimulation } from '../src/game/simulation';
 import type { CombatFeedback, HeroId } from '../src/game/types';
 
 type Fixture = {
  sim: GameSimulation;
- scene: { children: { list: Phaser.GameObjects.GameObject[] } };
+ scene: {
+  children: { list: Phaser.GameObjects.GameObject[] };
+  falls: Map<unknown, number>;
+  audio: { hurt(cause?: string): void };
+ };
 };
-type FixturePage = Window & { openingApp: Fixture; feedbackEvents: string[] };
+type FixturePage = Window & { openingApp: Fixture; feedbackEvents: string[]; openingComparison(hero: HeroId): unknown };
 
 test.use({ viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true });
+const preparedPages = new WeakSet<Page>();
 
-async function start(page: Page, hero: HeroId) {
- await page.clock.install();
+async function start(page: Page, hero: HeroId, classic = false) {
+ if (preparedPages.has(page)) await page.clock.resume();
+ else {
+  await page.clock.install();
+  preparedPages.add(page);
+ }
  await page.route('**/opening-feedback-check*', route => route.fulfill({
   contentType: 'text/html',
-  body: '<meta name="viewport" content="width=device-width, initial-scale=1"><div id="app"></div><script type="module">import "/src/style.css";import {App} from "/src/ui/app.ts";window.openingApp=new App(document.querySelector("#app"));</script>',
+  body: `<meta name="viewport" content="width=device-width, initial-scale=1"><div id="app"></div><script type="module">
+  import "/src/style.css";
+  import {App} from "/src/ui/app.ts";
+  import {GameSimulation} from "/src/game/simulation.ts";
+  import {parseSave} from "/src/game/save.ts";
+  import {Pilot, chooseAbility, seededRandom} from "/tests/helpers/playtest.ts";
+  const app = window.openingApp = new App(document.querySelector("#app"));
+  window.openingComparison = hero => {
+   const sim = new GameSimulation(hero, parseSave(null), seededRandom(42));
+   app.scene.setRun(sim);
+   const s = sim.state, pilot = new Pilot('reactive'), choices = [];
+   let direction = {x:0, y:0}, opening, grorm = false;
+   for (let frame = 0; frame < 180 * 30 && s.status === 'running'; frame++) {
+    if (frame % 3 === 0) direction = pilot.direction(s);
+    sim.update(1 / 30, direction);
+    if (s.elapsed >= 120 && !opening) opening = {hp:s.player.hp, kills:s.kills, level:s.level, gold:s.gold};
+    grorm ||= s.enemies.some(enemy => enemy.middleWave === 120);
+    while (s.status === 'upgrade') {
+     const pick = chooseAbility(s, 'balanced');
+     choices.push([s.elapsed, s.choices.map(choice => choice.id), pick]);
+     sim.chooseUpgrade(pick);
+    }
+   }
+   app.scene.setRun(app.sim);
+   return {opening, grorm, choices, elapsed:s.elapsed, status:s.status, hp:s.player.hp, kills:s.kills, bosses:s.bosses, gold:s.gold};
+  };
+  </script>`,
  }));
- await page.goto('/opening-feedback-check');
+ await page.goto(classic ? '/opening-feedback-check?combat=classic' : '/opening-feedback-check');
  await page.getByRole('button', { name: '모험 시작' }).tap();
  await page.locator('[data-hero="' + hero + '"]').tap();
  await page.getByRole('button', { name: '숲으로 떠나기' }).tap();
@@ -38,6 +74,66 @@ const visibleText = (page: Page) => page.evaluate(() => {
  const { scene } = (window as unknown as FixturePage).openingApp;
  return scene.children.list.filter(child => child.type === 'Text' && (child as Phaser.GameObjects.Text).visible)
   .map(child => (child as Phaser.GameObjects.Text).text);
+});
+
+test('classic and polished openings match with the same seed and steering for all heroes', async ({ page }, testInfo) => {
+ const compare = () => page.evaluate(() => {
+  const { openingComparison } = window as unknown as FixturePage;
+  return (['warrior', 'archer', 'mage'] as const).map(hero => openingComparison(hero));
+ });
+ await start(page, 'warrior', true);
+ const classic = await compare();
+ await start(page, 'warrior');
+ const polished = await compare();
+ expect(polished).toEqual(classic);
+ expect(polished).toEqual(Array(3).fill(expect.objectContaining({ grorm: true, opening: expect.any(Object) })));
+ const path = testInfo.outputPath('comparison.json');
+ await writeFile(path, JSON.stringify(polished, null, 2));
+ await testInfo.attach('same-seed-opening-comparison', { path, contentType: 'application/json' });
+});
+
+test('mobile A/B shows a bright hit and a brief defeated actor, with distinct hurt cues', async ({ page }, testInfo) => {
+ for (const classic of [true, false]) {
+  await start(page, 'warrior', classic);
+  const mode = classic ? 'classic' : 'polished';
+  await page.evaluate(() => {
+   const { sim } = (window as unknown as FixturePage).openingApp;
+   sim.state.enemies = [];
+   const enemy = sim.spawnEnemy('slime', 216, 365)!;
+   enemy.speed = 0;
+   sim.damageEnemy(enemy, 1, 0);
+  });
+  await page.clock.runFor(34);
+  const flash = await page.evaluate(() => {
+   const { scene } = (window as unknown as FixturePage).openingApp;
+   return scene.children.list.filter(child => child.type === 'Image').some(child => {
+    const image = child as Phaser.GameObjects.Image;
+    return image.visible && image.texture.key === 'mini-enemy-motion' && image.tintMode === 1;
+   });
+  });
+  expect(flash).toBe(!classic);
+  await page.screenshot({ path: testInfo.outputPath(mode + '-enemy-hit.png') });
+  await page.evaluate(() => {
+   const { sim } = (window as unknown as FixturePage).openingApp;
+   const enemy = sim.state.enemies[0];
+   sim.damageEnemy(enemy, enemy.hp, 0);
+  });
+  await page.clock.runFor(85);
+  expect(await page.evaluate(() => (window as unknown as FixturePage).openingApp.scene.falls.size)).toBe(classic ? 0 : 1);
+  await page.screenshot({ path: testInfo.outputPath(mode + '-enemy-defeat.png') });
+  const cues = await page.evaluate(() => {
+   const { sim, scene } = (window as unknown as FixturePage).openingApp;
+   const causes: (string | undefined)[] = [];
+   const hurt = scene.audio.hurt.bind(scene.audio);
+   scene.audio.hurt = cause => { causes.push(cause); hurt(cause); };
+   for (const cause of ['contact', 'projectile', 'charge', 'ground'] as const) {
+    sim.state.player.invincible = 0;
+    sim.damagePlayer(1, cause, { x: 214, y: 300 });
+   }
+   return causes;
+  });
+  expect(cues).toEqual(classic ? [] : ['contact', 'projectile', 'charge', 'ground']);
+ }
 });
 const events = (page: Page) => page.evaluate(() => (window as unknown as FixturePage).feedbackEvents);
 
@@ -197,4 +293,69 @@ test('keeps hurt feedback and multi-chest markers active at 4 minutes without te
  });
  expect(chests).toBe(2);
  expect((await visibleText(page)).some(t => t.includes('피격') || t.includes('보물 상자'))).toBe(false);
+});
+
+test('upgrade loadout returns to the same cards without consuming time or replaying the entrance', async ({ page }, testInfo) => {
+ await start(page, 'mage');
+ await page.evaluate(() => {
+  const { sim } = (window as unknown as FixturePage).openingApp;
+  sim.state.skills.frost = 1;
+  sim.state.rerolls = 1;
+  sim.gainXp(sim.state.xpNext);
+ });
+ await page.clock.runFor(34);
+ const snapshot = () => page.evaluate(() => {
+  const { elapsed, rerolls, choices } = (window as unknown as FixturePage).openingApp.sim.state;
+  return { elapsed, rerolls, choices };
+ });
+ const before = await snapshot();
+ await expect(page.locator('.upgrade-entrance')).toHaveCount(1);
+ await page.locator('.upgrade-entrance').evaluate(element => {
+  for (const animation of element.getAnimations({ subtree: true })) {
+   animation.pause();
+   animation.currentTime = 220;
+  }
+ });
+ expect(Number(await page.locator('.upgrade-entrance i').first().evaluate(element => getComputedStyle(element).opacity))).toBeGreaterThan(.3);
+ await page.screenshot({ path: testInfo.outputPath('upgrade-entrance.png') });
+ await page.getByRole('button', { name: '보유 스킬' }).tap();
+ await page.getByText('냉기 오라', { exact: true }).tap();
+ await expect(page.getByText('오라 반경 110')).toBeVisible();
+ await page.screenshot({ path: testInfo.outputPath('upgrade-loadout.png') });
+ await page.clock.runFor(600);
+ await page.getByRole('button', { name: '강화 선택으로 돌아가기' }).tap();
+ await expect(page.locator('.upgrade-card')).toHaveCount(3);
+ await expect(page.locator('.upgrade-entrance')).toHaveCount(0);
+ expect(await snapshot()).toEqual(before);
+ await page.getByRole('button', { name: '보유 스킬' }).tap();
+ await page.keyboard.press('Escape');
+ await expect(page.locator('.upgrade-card')).toHaveCount(3);
+ expect(await snapshot()).toEqual(before);
+ expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(568);
+});
+
+test('caps crowd defeat animation at 2× and respects reduced motion', async ({ page }) => {
+ await start(page, 'warrior');
+ const defeatCrowd = () => page.evaluate(() => {
+  const { sim, scene } = (window as unknown as FixturePage).openingApp;
+  sim.speedMultiplier = 2;
+  sim.state.xpNext = 9999;
+  for (let index = 0; index < 24; index++) {
+   const enemy = sim.spawnEnemy('slime', 125 + (index % 8) * 25, 230 + Math.floor(index / 8) * 25)!;
+   sim.damageEnemy(enemy, enemy.hp, 0);
+  }
+  return scene.falls.size;
+ });
+ expect(await defeatCrowd()).toBe(12);
+ await page.clock.runFor(240);
+ expect(await page.evaluate(() => (window as unknown as FixturePage).openingApp.scene.falls.size)).toBe(0);
+ await page.emulateMedia({ reducedMotion: 'reduce' });
+ expect(await defeatCrowd()).toBe(0);
+ await page.evaluate(() => {
+  const { sim } = (window as unknown as FixturePage).openingApp;
+  sim.gainXp(sim.state.xpNext);
+ });
+ await page.clock.runFor(34);
+ await expect(page.locator('.upgrade-entrance')).toBeHidden();
+ await expect(page.locator('.upgrade-card').first()).toBeVisible();
 });
