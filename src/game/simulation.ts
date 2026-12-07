@@ -213,7 +213,7 @@ export class GameSimulation {
     const pull = e.gravityPull;
     pull.elapsed += dt;
     const progress = clamp(pull.elapsed / GRAVITY_WELL.pullDuration, 0, 1);
-    const eased = 1 - (1 - progress) ** 2;
+    const eased = progress * progress * (3 - 2 * progress);
     e.x = pull.from.x + (pull.to.x - pull.from.x) * eased;
     e.y = pull.from.y + (pull.to.y - pull.from.y) * eased;
     if (progress >= 1 - 1e-9) {

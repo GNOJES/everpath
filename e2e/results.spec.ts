@@ -111,22 +111,27 @@ test('bosses descend into the field with their own bars before the final result'
  await page.screenshot({ path: 'test-results/warden-victory-effect.png' });
  await page.clock.runFor(530);
  await expect(page.locator('.result-panel')).toContainText('모르바 격파');
+ await expect(page.getByRole('region', { name: '습득한 스킬' })).toContainText('새벽의 검');
  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('everpath.save.v1')!).history.length)).toBe(1);
 });
 
-test('shows the fallen hero before opening results and saves defeat once', async ({ page }) => {
+test('shows the fallen hero, lists the final skill ranks on mobile, and saves defeat once', async ({ page }, testInfo) => {
  await page.clock.install();
  await page.route('**/defeat-effect-test', route => route.fulfill({
   contentType: 'text/html',
   body: '<meta name="viewport" content="width=device-width"><div id="app"></div><script type="module">import "/src/style.css"; import {App} from "/src/ui/app.ts"; window.defeatTest = new App(document.querySelector("#app"));</script>',
  }));
- await page.setViewportSize({ width: 390, height: 844 });
+ await page.setViewportSize({ width: 320, height: 568 });
  await page.goto('/defeat-effect-test');
  await page.getByRole('button', { name: '모험 시작' }).click();
  await page.getByRole('button', { name: '숲으로 떠나기' }).click();
  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 250));
  await page.evaluate(() => {
   const { sim } = (window as unknown as { defeatTest: { sim: import('../src/game/simulation').GameSimulation } }).defeatTest;
+  sim.state.weaponLevel = 5;
+  sim.state.evolved = true;
+  sim.state.skills = { whirl: 4, blade: 2, bash: 3, lunge: 2, shield: 1 };
+  sim.state.passives = { power: 3, haste: 1, vitality: 2, speed: 1 };
   sim.damagePlayer(sim.state.player.hp);
  });
  await page.clock.runFor(780);
@@ -139,6 +144,16 @@ test('shows the fallen hero before opening results and saves defeat once', async
  await page.screenshot({ path: 'test-results/fallen-hero.png' });
  await page.clock.runFor(350);
  await expect(page.locator('.result-panel')).toBeVisible();
+ const skills = page.getByRole('region', { name: '습득한 스킬' });
+ await expect(skills.getByRole('listitem')).toHaveCount(10);
+ await expect(skills.getByRole('listitem').filter({ hasText: '여명의 성검' })).toContainText('진화');
+ await expect(skills.getByRole('listitem').filter({ hasText: '휩쓸기' })).toContainText('Lv.4');
+ await expect(skills.getByRole('listitem').filter({ hasText: '생명의 뿌리' })).toContainText('Lv.2');
+ expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+ expect(await page.locator('.result-panel').evaluate(panel => panel.scrollHeight - panel.clientHeight)).toBeLessThanOrEqual(1);
  await page.clock.runFor(3000);
  expect(await readHistory()).toHaveLength(1);
+ await page.screenshot({ path: testInfo.outputPath('result-skill-ranks.png') });
+ await page.getByRole('button', { name: '숲 다시 도전' }).click();
+ await expect(page.getByRole('button', { name: '숲으로 떠나기' })).toBeVisible();
 });

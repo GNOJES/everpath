@@ -422,14 +422,19 @@ export class App {
   put('[data-diag-counts]', `요약 ${stats.samples}/1800 · 이벤트 ${stats.events}/4000 · 측정 프레임 ${stats.frames} · 오래된 기록 제외 ${stats.droppedSamples}/${stats.droppedEvents}${this.diagnostics.storageAvailable ? '' : ' · 진단 설정은 이번 실행만 유지'}`);
   const message = this.root.querySelector('#diagnostics-message'); if (message) message.textContent = this.diagnosticMessage;
  }
+ private runLoadout(s: RunState) {
+  const hero = HEROES[s.hero];
+  return [
+   { icon: hero.icon, name: s.evolved ? EVOLUTIONS[s.hero].name : hero.weapon, rank: s.evolved ? '진화' : `Lv.${s.weaponLevel}` },
+   ...hero.skills.filter(id => s.skills[id] > 0).map(id => ({ ...SKILLS[id], rank: `Lv.${s.skills[id]}` })),
+   ...(Object.keys(PASSIVES) as (keyof RunState['passives'])[]).filter(id => s.passives[id] > 0)
+    .map(id => ({ ...PASSIVES[id], rank: `Lv.${s.passives[id]}` })),
+  ];
+ }
  private renderRun(upgradeEntrance: boolean) {
   const s = this.sim!.state;
   const hero = HEROES[s.hero];
-  const icons = [
-   { icon: hero.icon, name: s.evolved ? EVOLUTIONS[s.hero].name : hero.weapon },
-   ...hero.skills.filter(id => s.skills[id] > 0).map(id => SKILLS[id]),
-   ...(Object.keys(PASSIVES) as (keyof RunState['passives'])[]).filter(id => s.passives[id] > 0).map(id => PASSIVES[id]),
-  ];
+  const icons = this.runLoadout(s);
   this.hud.innerHTML = `<div class="hud-first-row">
    <div class="hud-hero">${portrait(s.hero)}<b>${escapeHtml(hero.name)}</b><small id="hud-level">Lv.${s.level}</small>
     <button type="button" class="hud-loadout" data-action="hud-loadout" aria-label="보유 스킬과 일시정지" ${s.status !== 'running' ? 'disabled' : ''}>
@@ -607,6 +612,10 @@ export class App {
    <div class="result-time" aria-label="전투 플레이 시간">${formatTime(r.time)}${this.newRecord ? '<span>최고 생존 기록</span>' : ''}</div>
    <div class="result-grid"><div><strong>${r.level}</strong><span>도달 레벨</span></div><div><strong>${r.kills}</strong><span>처치한 적</span></div><div><strong>${r.bosses}</strong><span>처치한 보스</span></div></div>
    ${this.combatSummary(r)}<div class="result-reward"><span>${this.miniPolish ? '획득 골드' : '이번 원정의 보상'}</span><strong>${icon('coin')} +${r.gold}</strong></div>
+   ${this.sim ? `<section class="result-skills" aria-labelledby="result-skills-title">
+    <h3 id="result-skills-title">습득한 스킬</h3>
+    <ul>${this.runLoadout(this.sim.state).map(skill => `<li>${skillIcon(skill.icon)}<span>${escapeHtml(skill.name)}</span><b>${skill.rank}</b></li>`).join('')}</ul>
+   </section>` : ''}
    <div class="menu-bottom"><button class="button primary" data-action="retry">${icon('compass')} 숲 다시 도전 ${icon('right')}</button>
     <div class="result-actions"><button class="button secondary" data-action="shop">영웅 강화</button><button class="button secondary" data-action="history">최근 원정 기록</button></div>
     <button class="text-button" data-action="title">타이틀로 돌아가기</button></div></div>`;

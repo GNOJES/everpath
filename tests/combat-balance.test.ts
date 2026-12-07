@@ -28,7 +28,7 @@ describe('weapon and skill balance regressions', () => {
   expect(HEROES.archer.range).toBe(410);
   expect(HEROES.mage.range).toBe(280);
   expect(HEROES.warrior.range).toBe(98);
-  expect([HEROES.warrior.speed, HEROES.archer.speed, HEROES.mage.speed]).toEqual([126, 142, 133]);
+  expect([HEROES.warrior.speed, HEROES.archer.speed, HEROES.mage.speed]).toEqual([120, 135, 126]);
   for (const [hero, hp] of [['warrior', 285], ['archer', 235], ['mage', 190]] as const) {
    const sim = new GameSimulation(hero, parseSave(null), () => .5);
    const slime = sim.spawnEnemy('slime', 216, 455)!;
@@ -64,6 +64,18 @@ describe('weapon and skill balance regressions', () => {
   const run = (frost: number) => { const sim = new GameSimulation('mage', parseSave(null), () => .5); sim.state.skills.frost = frost; sim.update(.05); const e = sim.spawnEnemy('slime', 216, 389)!; const before = e.y; sim.update(.05); return e.y - before; };
   // The level-two aura overlaps this slime's collision radius.
   expect(run(2)).toBeLessThan(run(0));
+ });
+ it('reaches a slime just beyond the old rank-one frost radius', () => {
+  const run = (rank: number) => {
+   const sim = new GameSimulation('mage', parseSave(null), () => .5);
+   sim.state.skills.frost = rank;
+   const { player } = sim.state;
+   const slime = sim.spawnEnemy('slime', player.x, player.y - 131)!;
+   const start = slime.y;
+   sim.update(.05);
+   return slime.y - start - .14;
+  };
+  expect(run(1)).toBeCloseTo(run(0) * .6);
  });
  it('slows regular enemies and middle bosses without damaging them', () => {
   const cast = (frost: number) => {
@@ -254,7 +266,8 @@ describe('weapon and skill balance regressions', () => {
   sim.update(.05);
   expect(approach.y).toBeLessThan(nearStart);
   expect(approach.y).toBeGreaterThan(center.y);
-  for (let i = 0; i < 7; i++) sim.update(.05);
+  expect((nearStart - approach.y) / (nearStart - center.y)).toBeLessThan(.05);
+  for (let i = 0; i < 10; i++) sim.update(.05);
   for (const enemy of [anchor, approach, boss]) {
    expect(enemy.x).toBeCloseTo(center.x);
    expect(enemy.y).toBeCloseTo(center.y);
@@ -927,10 +940,10 @@ it('slows only the portion of a projectile step inside wind ward and restores sp
   kind:'enemy' as const, hit:new Set<number>(), pierce:1};
  projectiles.push(shot);
  sim.update(.04);
- expect(shot.x).toBeCloseTo(player.x-118.5);
- expect(shot.life).toBeCloseTo(.975);
+ expect(shot.x).toBeCloseTo(player.x-118.35);
+ expect(shot.life).toBeCloseTo(.9735);
  player.y += 150;
  sim.update(.04);
- expect(shot.x).toBeCloseTo(player.x-114.5);
- expect(shot.life).toBeCloseTo(.935);
+ expect(shot.x).toBeCloseTo(player.x-114.35);
+ expect(shot.life).toBeCloseTo(.9335);
 });

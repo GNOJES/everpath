@@ -9,7 +9,7 @@
     "icon": "staff",
     "color": "#7583e8",
     "hp": 190,
-    "speed": 133,
+    "speed": 126,
     "weaponDamage": 17.6,
     "skillPower": 7.4,
     "cooldown": 1,
@@ -67,10 +67,10 @@
       "color": "#a6dcd9",
       "effect": {
         "radius": [
-          110,
-          122,
-          134,
-          146
+          124,
+          132,
+          140,
+          148
         ],
         "slow": [
           0.4,
@@ -113,7 +113,7 @@
           140,
           165
         ],
-        "pullDuration": 0.4
+        "pullDuration": 0.55
       }
     },
     "prism": {

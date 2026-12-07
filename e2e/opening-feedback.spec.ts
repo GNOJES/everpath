@@ -320,7 +320,7 @@ test('upgrade loadout returns to the same cards without consuming time or replay
  await page.screenshot({ path: testInfo.outputPath('upgrade-entrance.png') });
  await page.getByRole('button', { name: '보유 스킬', exact: true }).tap();
  await page.getByText('냉기 오라', { exact: true }).tap();
- await expect(page.getByText('오라 반경 110')).toBeVisible();
+ await expect(page.getByText('오라 반경 124')).toBeVisible();
  await page.screenshot({ path: testInfo.outputPath('upgrade-loadout.png') });
  await page.clock.runFor(600);
  await page.getByRole('button', { name: '강화 선택으로 돌아가기' }).tap();
@@ -384,7 +384,7 @@ test('mobile header shows the build and opens the same pause skill menu', async 
  const skill = page.locator('.pause-skills details').filter({ hasText: '중력장' });
  await expect(skill.locator('summary')).toContainText('Lv.3 / 4');
  await skill.locator('summary').tap();
- await expect(skill.getByText('흡인 0.4초')).toBeVisible();
+ await expect(skill.getByText('흡인 0.55초')).toBeVisible();
 });
 
 test('boss waves appear without a banner and play distinct defeat styles', async ({ page }, testInfo) => {
@@ -435,7 +435,7 @@ test('mobile gravity draws an observable pull before targets reach one point', a
  expect(moving.x).toBeGreaterThan(177);
  expect(moving.x).toBeLessThan(253);
  await page.screenshot({ path: testInfo.outputPath('gravity-pull.png') });
- await page.clock.runFor(350);
+ await page.clock.runFor(500);
  expect(await page.evaluate(id => {
   const { sim } = (window as unknown as FixturePage).openingApp;
   return sim.state.enemies.find(enemy => enemy.id === id)?.x;
