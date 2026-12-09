@@ -12,7 +12,7 @@ import { formatTime } from '../game/math';
 import { escapeHtml } from './html';
 import { icon } from './icons';
 import { skillIcon } from './skill-icons';
-import { renderPauseSkills, upgradeNumbers } from './pause-skills';
+import { renderPauseSkills, upgradeNumbers, weaponEvolutionHint } from './pause-skills';
 import { DiagnosticsMonitor } from '../diagnostics/monitor';
 import { exportDiagnosticLog } from '../diagnostics/export';
 import type { HeroId, PermanentId, RunState, RunResult } from '../game/types';
@@ -541,6 +541,7 @@ export class App {
        <span class="upgrade-badge">${badge}</span>
       </span>
       <span class="upgrade-description">${escapeHtml(choice.description)}</span>
+      ${choice.id === 'weapon' ? `<span class="upgrade-description upgrade-evolution-hint"><b>${escapeHtml(weaponEvolutionHint(s.hero))}</b></span>` : ''}
       ${numbers ? `<span class="upgrade-numbers">${numbers}</span>` : ''}
       ${transition ? `<span class="upgrade-rank-row"><span class="upgrade-transition" aria-label="${kind === 'learn' ? '선택하면 1단계' : `현재 ${choice.level}단계, 선택하면 ${choice.level + 1}단계`}">${transition}</span>
        <span class="upgrade-levels" aria-hidden="true">${Array.from({ length: choice.max }, (_, index) =>

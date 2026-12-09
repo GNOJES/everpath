@@ -178,9 +178,14 @@ export class GameAudio {
   if (this.miniWorld) { this.noise(580, .12, .11); this.tone(190, .16, .086, 'triangle', 0, 81); return; }
   this.tone(98,.18,.1,'triangle');this.tone(73,.2,.04);
  }
- attack(hero:HeroId){
+ attack(hero: HeroId, evolved = false) {
   const now=performance.now();if(now-this.lastAttack<140)return;this.lastAttack=now;
   if (!this.miniWorld) { this.tone(hero==='mage'?880:hero==='archer'?660:260,.07,.018,'triangle'); return; }
+  if (evolved) {
+   if (hero === 'warrior') this.noise(2800, .15, .08, .04, 660);
+   if (hero === 'archer') this.noise(1600, .13, .075, .025, 4300, .018);
+   if (hero === 'mage') this.tone(1320, .19, .038, 'sine', .045, 1650);
+  }
   if (hero === 'warrior') {
    this.noise(730, .115, .19, 0, 2800, .029);
    this.noise(2140, .07, .105, .027, 820, .009);

@@ -1,5 +1,5 @@
 import { weaponDamage, weaponHaste } from './combat-scaling';
-import { BALANCE as B, WORLD as W, HEROES, EVOLUTIONS, ENEMIES, SKILLS, PERMANENT, BOSS_PATTERN, PAIRED_GRORM, FIRST_GRORM, CAMPAIGN, PICKUPS, TIME_STOP, FLOWER_VINES, WARRIOR_PARRY, BLAST_ARROW_AIM_RANGE, ARCHER_FIELDS, SHIELD_RECHARGE, FROST_AURA, WIND_WARD, METEOR_SHOWER, GRAVITY_WELL, warriorSweepAngle, isBoss, bossDefeats, bossDefeatMinute, enemyDefeatDuration } from './config';
+import { BALANCE as B, WORLD as W, HEROES, EVOLUTIONS, ENEMIES, SKILLS, PERMANENT, BOSS_PATTERN, PAIRED_GRORM, FIRST_GRORM, CAMPAIGN, PICKUPS, TIME_STOP, FLOWER_VINES, WARDEN_ATTACKS, WARDEN_FAN, nextWardenAttack, wardenRingCount, WARRIOR_PARRY, BLAST_ARROW_AIM_RANGE, ARCHER_FIELDS, SHIELD_RECHARGE, FROST_AURA, WIND_WARD, METEOR_SHOWER, GRAVITY_WELL, warriorSweepAngle, isBoss, bossDefeats, bossDefeatMinute, enemyDefeatDuration } from './config';
 import { effects, weaponRules } from './hero-balance';
 import { clamp, distance, normalize, unit } from './math';
 import { availableUpgrades, rollUpgrades } from './progression';
@@ -7,6 +7,7 @@ import { MIXED_WAVE_RECOVERY, spawnInterval, chooseEnemyKind, MIDDLE_BOSS_WAVES,
 import { archerHitLimit, attackSkillStats, warriorBlockLimit } from './skill-stats';
 import type { CombatFeedback, CombatSound, DamageCause, FieldShot, GroundField, Hazard, HeroId, SaveData, RunState, Vec, EnemyKind, Enemy, Projectile, Pickup, Effect, PassiveId, RunResult, SkillId, SkillShot } from './types';
 const SHIELD_FX_COLOR = 0x8ce6ff;
+const DEADEYE_ARROW_SPEED = 1450;
 let runCounter = 0;
 export function createRun(hero: HeroId, save: SaveData, rank = 0): RunState {
  const config = HEROES[hero], maxHp = Math.round(config.hp * (1 + save.upgrades.hp * PERMANENT.hp.step));
@@ -279,7 +280,10 @@ export class GameSimulation {
     if (distance(e, p) < 220 && distance(e, p) > 140) { dir = { x: Math.sin(s.elapsed + e.seed) * .5, y: 0 }; }
     if (e.timer <= 0 && e.y > 70) {
      const fired = this.shoot(e, p, 'enemy', e.damage, 155, 1, 0, undefined, 1, undefined, undefined, 'enemy-arrow'); e.timer = 2.65;
-     if (fired) this.onEnemyAttack?.(e);
+     if (fired) {
+      this.onEnemyAttack?.(e);
+      this.onSound?.('enemyBow');
+     }
     }
    } else if (e.kind === 'bat') { dir.x += Math.sin(s.elapsed * 5 + e.seed) * .65; dir = normalize(dir.x, dir.y); }
    speed *= 1 - frost;
@@ -330,7 +334,7 @@ export class GameSimulation {
   if (e.phase === 'warn') {
    if (e.timer <= 0) {
     const aimAngle = Math.atan2(e.aim.y, e.aim.x);
-    if (distance(e, player) <= 245 + W.playerRadius && this.inSweep(e, player, aimAngle, .42)) {
+    if (distance(e, player) <= WARDEN_FAN.radius && this.inSweep(e, player, aimAngle, WARDEN_FAN.halfAngle)) {
      this.damagePlayer(e.damage * .9, 'projectile', e);
     }
     for (let i = -2; i <= 2; i++) this.shoot(e, { x: e.x + e.aim.x, y: e.y + e.aim.y }, 'enemy', e.damage * .72, enraged ? 620 : 520, 1, i * .21, undefined, 1, undefined, undefined, 'warden-thorn');
@@ -341,22 +345,23 @@ export class GameSimulation {
    return 0;
   }
   if (e.timer <= 0) {
-   const attack = (e.wardenAttack ?? 0) % 4;
-   e.wardenAttack = attack + 1;
+   const index = (e.wardenAttack ?? 0) % WARDEN_ATTACKS.length;
+   const attack = nextWardenAttack(index);
+   e.wardenAttack = index + 1;
    e.timer = enraged ? 1.85 : 2.35;
-   if (attack === 0) {
+   if (attack === 'roots') {
     this.onSound?.('wardenRoots');
     this.addHazard(player, 51, 1.05, e.damage * 1.25, 'enemy', 'slam', 'wardenSlam');
     const offset = player.x < W.width / 2 ? 85 : -85;
     this.addHazard({ x: player.x + offset, y: player.y - 38 }, 43, 1.35, e.damage, 'enemy', 'slam', 'wardenSlam');
     if (enraged) this.addHazard({ x: player.x + offset / 2, y: player.y + 89 }, 39, 1.55, e.damage, 'enemy', 'slam', 'wardenSlam');
     this.onEnemyAttack?.(e);
-   } else if (attack === 1) {
-    e.phase = 'warn'; e.timer = enraged ? .78 : .90; e.aim = unit(e, player);
+   } else if (attack === 'fan') {
+    e.phase = 'warn'; e.timer = enraged ? WARDEN_FAN.enragedWindup : WARDEN_FAN.windup; e.aim = unit(e, player);
     this.onSound?.('wardenAim');
     return 0;
-   } else if (attack === 2) {
-    const count = enraged ? 14 : 10;
+   } else if (attack === 'ring') {
+    const count = wardenRingCount(enraged);
     for (let i = 0; i < count; i++) {
      const angle = e.seed + i * 2 * Math.PI / count;
      this.shoot(e, { x: e.x + Math.cos(angle), y: e.y + Math.sin(angle) }, 'enemy', e.damage * .67, enraged ? 205 : 165, 1, 0, undefined, 1, undefined, undefined, 'warden-thorn');
@@ -365,11 +370,11 @@ export class GameSimulation {
     if (enraged) this.addHazard(player, 41, 1.05, e.damage, 'enemy', 'slam', 'wardenSlam');
     this.onEnemyAttack?.(e);
    } else {
-    this.onSound?.('wardenRoots');
+    this.onSound?.('wardenDiagonal');
     const step = 68, dropY = 36;
     for (const [ox, oy] of [[0, 0], [-step, -dropY], [step, dropY]]) {
      this.addHazard({ x: clamp(player.x + ox, W.margin, W.width - W.margin), y: clamp(player.y + oy, W.minY, W.height - W.margin) },
-      42, .95, e.damage * 1.1, 'enemy', 'slam', 'wardenSlam');
+      42, .95, e.damage * 1.1, 'enemy', 'slam', 'wardenSlam', 1, 'diagonal');
     }
     for (const spread of [-.16, .16]) {
      this.shoot(e, player, 'enemy', e.damage * .72, enraged ? 310 : 260, 1, spread, undefined, 1, undefined, undefined, 'warden-thorn');
@@ -457,7 +462,7 @@ export class GameSimulation {
   for (const blocked of threats.filter(shot => this.inSweep(player, shot, angle, halfAngle)).slice(0, blockLimit)) {
    blocked.life = 0;
    this.onFeedback?.({ kind: 'strike', style: 'parry', at: blocked, angle });
-   this.effect('crystal', blocked, 0xffd982, 17, .24);
+   this.effect('parrySpark', blocked, 0xffd982, 17, .24, angle);
    this.parryTimer = WARRIOR_PARRY.cooldown;
   }
   if (evolved) {
@@ -531,7 +536,7 @@ export class GameSimulation {
    const marked = id === 'twinCut' ? this.nearest(p, radius, new Set<number>(), true)
     : this.priorityTarget(p, radius, enemy => -enemy.hp);
    if (!marked) return false;
-   this.effect(id, marked, id === 'twinCut' ? 0xffb668 : 0xce78ff, 21, .36);
+   this.effect(id, marked, id === 'twinCut' ? 0xffb668 : 0xce78ff, 21, .36, Math.atan2(marked.y - p.y, marked.x - p.x));
    if (id === 'twinCut') this.damageEnemy(marked, damage, 0);
    this.damageEnemy(marked, damage);
    return true;
@@ -556,8 +561,8 @@ export class GameSimulation {
     ? candidate => isBoss(candidate.kind) ? 2 : Number(candidate.elite)
     : undefined);
    if (!marked) return false;
-   if (id === 'deadeye') this.effect('deadeye', p, 0xffdf75, 12, .46, 0, undefined, marked);
-   else this.effect(id, marked, 0xaf4c21, 31, .55);
+   if (id === 'deadeye') return !!this.shoot(p, marked, 'arrow', damage, DEADEYE_ARROW_SPEED, 1, 0, marked.id, 1, 'deadeye');
+   this.effect(id, marked, 0xaf4c21, 31, .55);
    this.damageEnemy(marked, damage);
   } else if (id === 'ricochet') {
    const marked = this.nearest(p, radius);
@@ -606,7 +611,8 @@ export class GameSimulation {
    const pierce = id === 'multishot' ? 1 : effects.blade.pierceBase + level - 1;
    for (let i = 0; i < count; i++) this.shoot(p, target, id === 'blade' ? 'blade' : 'arrow', damage, effects[id].speed, pierce, (i - (count - 1) / 2) * effects[id].spread, undefined, id === 'blade' ? effects.blade.pierceScale : 1, style);
   } else if (id === 'rain') {
-   this.addHazard(this.densest(target), radius, effects.rain.delay, damage, 'player', 'rain', 'rainImpact');
+   const { interval, waves } = effects.rain;
+   this.addHazard(this.densest(target), radius, interval, damage / waves, 'player', 'rain', 'rainImpact', waves);
   } else if (id === 'fire' || id === 'chain') {
    const preferred = id === 'fire' ? this.nearest(p, cfg.radius, undefined, false, enemy => enemy.elite) : undefined;
    const marked = preferred ?? this.nearest(p, cfg.radius);
@@ -702,9 +708,12 @@ export class GameSimulation {
     continue;
    }
    if (shot.target) {
-    const enemy = s.enemies.find(e => e.id === shot.target && e.hp > 0 && !shot.hit.has(e.id)) ?? this.nearest(shot, weaponRules.mage.retargetRange, shot.hit);
+    const marked = s.enemies.find(e => e.id === shot.target && e.hp > 0 && !shot.hit.has(e.id));
+    if (shot.skillShot === 'deadeye' && !marked) { shot.life = 0; continue; }
+    const enemy = marked ?? this.nearest(shot, weaponRules.mage.retargetRange, shot.hit);
     if (enemy) {
-     shot.target = enemy.id; const d = unit(shot, enemy), speed = Math.hypot(shot.vx, shot.vy), turn = shot.evolution === 'shard' ? 1 : Math.min(1, dt * weaponRules.mage.turnRate);
+     shot.target = enemy.id; const d = unit(shot, enemy), speed = Math.hypot(shot.vx, shot.vy);
+     const turn = shot.evolution === 'shard' || shot.skillShot === 'deadeye' ? 1 : Math.min(1, dt * weaponRules.mage.turnRate);
      const vx = shot.vx + (d.x * speed - shot.vx) * turn, vy = shot.vy + (d.y * speed - shot.vy) * turn, length = Math.hypot(vx, vy) || 1;
      shot.vx = vx / length * speed; shot.vy = vy / length * speed;
     }
@@ -720,8 +729,9 @@ export class GameSimulation {
    }
    const length = Math.hypot(dx, dy), ux = dx / (length || 1), uy = dy / (length || 1);
    const impacts: { enemy: Enemy; entry: number }[] = [];
+   const markedOnly = shot.evolution === 'shard' || shot.skillShot === 'deadeye';
    for (const e of s.enemies) {
-    if (e.hp <= 0 || shot.hit.has(e.id) || (shot.evolution === 'shard' && e.id !== shot.target)) continue;
+    if (e.hp <= 0 || shot.hit.has(e.id) || (markedOnly && e.id !== shot.target)) continue;
     const x = e.x - startX, y = e.y - startY;
     const radius = shot.radius + e.radius;
     if (Math.abs(x) >= radius + Math.abs(dx) || Math.abs(y) >= radius + Math.abs(dy)) continue;
@@ -752,12 +762,13 @@ export class GameSimulation {
      this.onFeedback?.({ kind: 'strike', style, at, angle, secondary: shot.hit.size > 0 });
     }
     shot.hit.add(e.id);
+    if (shot.skillShot === 'deadeye') this.effect('deadeye', e, 0xffdf75, 12, .24, angle);
     this.damageEnemy(e, shot.damage, shot.evolution === 'blade' ? weaponRules.warrior.knockback : 4, { angle });
     if (this.hasWon()) break;
     if (shot.evolution === 'orb') this.splitOrb(shot, e);
     if (shot.kind === 'magic' || shot.evolution) {
      const color = shot.evolution === 'arrow' ? 0xbbff8f : shot.evolution === 'blade' ? 0x68f5e3 : shot.evolution ? 0xff83ca : 0xad8dff;
-     this.effect('crystal', shot.evolution ? e : shot, color, shot.evolution === 'shard' ? 11 : 20, .24);
+     this.effect(shot.evolution === 'orb' ? 'orbSplit' : 'shotImpact', shot.evolution ? e : shot, color, shot.evolution === 'shard' ? 11 : 20, .24, angle);
     }
     shot.damage *= shot.pierceScale ?? 1;
     shot.pierce--;
@@ -856,8 +867,8 @@ export class GameSimulation {
   if (burning.length && burning.every(field => field.remaining <= 1e-9)) this.burnExposure = new WeakMap();
   s.groundFields = s.groundFields.filter(field => field.remaining > 1e-9);
  }
- private addHazard(center: Vec, radius: number, delay: number, damage: number, owner: Hazard['owner'], kind: Hazard['kind'], impactSound?: CombatSound) {
-  if (this.state.hazards.length < W.maxHazards) this.state.hazards.push({ id: ++this.serial, x: center.x, y: center.y, radius, delay, life: delay + .45, damage, owner, kind, fired: false, windup: delay, impactSound });
+ private addHazard(center: Vec, radius: number, delay: number, damage: number, owner: Hazard['owner'], kind: Hazard['kind'], impactSound?: CombatSound, waves = 1, formation?: Hazard['formation']) {
+  if (this.state.hazards.length < W.maxHazards) this.state.hazards.push({ id: ++this.serial, x: center.x, y: center.y, radius, delay, life: delay * waves + .45, damage, owner, kind, fired: false, windup: delay, impactSound, ...(formation ? { formation } : {}), ...(waves > 1 ? { wavesLeft: waves } : {}) });
  }
  private updateHazards(dt: number, frozen: boolean) {
   for (const h of this.state.hazards) {
@@ -876,10 +887,16 @@ export class GameSimulation {
     }
     continue;
    }
-   if (h.delay <= 0 && !h.fired) {
-    h.fired = true;
+   while (h.delay <= 1e-9 && !h.fired) {
+    if (h.wavesLeft && h.wavesLeft > 1) {
+     h.wavesLeft--;
+     h.delay += h.windup ?? 0;
+    } else h.fired = true;
     if (h.impactSound) this.onSound?.(h.impactSound);
-    if (h.owner === 'player') this.aoe(h, h.radius, h.damage, 'ring', 0xdcecc3);
+    if (h.owner === 'player') {
+     this.aoe(h, h.radius, h.damage, 'ring', 0xdcecc3);
+     if (this.hasWon()) return;
+    }
     else {
      this.effect('ring', h, 0xee936d, h.radius, .4);
      if (distance(h, this.state.player) < h.radius) this.damagePlayer(h.damage, h.impactSound === 'grormSlam' ? 'slam' : 'ground', h);
@@ -916,7 +933,8 @@ export class GameSimulation {
    this.onSound?.('victory');
    return;
   }
-  if (isBoss(enemy.kind)) this.onSound?.('grormDefeat');
+  if (enemy.kind === 'boss') this.onSound?.('grormDefeat');
+  if (enemy.kind === 'briar') this.onSound?.('briarDefeat');
   const wave = isBoss(enemy.kind) ? MIDDLE_BOSS_WAVES.find(w => w.at === enemy.middleWave) : undefined;
   const reward = wave?.enemies.find(member => member.kind === enemy.kind);
   this.dropPickup(enemy, reward?.gold);

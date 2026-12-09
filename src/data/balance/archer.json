@@ -71,15 +71,16 @@
     "rain": {
       "name": "화살비",
       "subtitle": "SKYFALL",
-      "description": "적이 모인 곳을 조준해 {delay}초 뒤 작은 원 안에 화살비를 한 번 쏟습니다.",
+      "description": "적이 모인 곳에 {duration}초 동안 {interval}초마다 화살비를 쏟아 최대 {waves}회 피해를 줍니다.",
       "icon": "rain",
       "color": "#a5d7b5",
       "cooldown": 3.75,
-      "radius": 34,
+      "radius": 40,
       "radiusPerLevel": 5.333333333333333,
-      "damageMultiplier": 4.2,
+      "damageMultiplier": 4.8,
       "effect": {
-        "delay": 0.65
+        "interval": 0.4,
+        "waves": 3
       }
     },
     "windWard": {
@@ -89,8 +90,8 @@
       "icon": "windWard",
       "color": "#84ebcb",
       "effect": {
-        "radius": [120, 150, 180, 210],
-        "slow": [0.45, 0.55, 0.65, 0.75]
+        "radius": [114, 144, 174, 204],
+        "slow": [0.42, 0.52, 0.62, 0.72]
       }
     },
     "ricochet": {
@@ -136,7 +137,7 @@
     "deadeye": {
       "name": "매의 눈",
       "subtitle": "DEADEYE",
-      "description": "보스 → 정예 → 일반 적 순으로 한 명을 조준합니다. 같은 우선순위에서는 남은 체력이 가장 높은 적을 맞힙니다.",
+      "description": "보스 → 정예 → 일반 적 순으로 한 명에게 화살을 쏩니다. 같은 우선순위에서는 남은 체력이 가장 높은 적을 겨냥합니다.",
       "icon": "deadeye",
       "color": "#ffdf95",
       "cooldown": 4.5,

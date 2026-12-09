@@ -141,6 +141,8 @@ test('each combat cue renders a different audible waveform', async ({ page }) =>
     ...Object.keys(COMBAT_SOUNDS).map(cue => ({ cue, style: 'default' })),
     ...Object.keys(STORYBOOK_CUES).map(cue => ({ cue, style: 'storybook' })),
     ...Object.keys(MINI_WORLD_CUES).map(cue => ({ cue, style: 'mini' })),
+    ...(['warrior','archer','mage'] as const).map(cue => ({ cue, style: 'mini-evolved' })),
+    ...['archer','mage'].map(cue => ({ cue, style: 'mini-basic' })),
     ...['swing', 'sword', 'parry'].map(cue => ({ cue, style: 'mini-weapon' })),
     ...(['contact', 'projectile', 'charge', 'ground', 'slam'] as const).map(cue => ({ cue, style: 'mini-hurt' })),
     ...['classic', 'polished'].map(cue => ({ cue, style: 'mini-level-up' })),
@@ -162,7 +164,9 @@ test('each combat cue renders a different audible waveform', async ({ page }) =>
     } as unknown as typeof AudioContext;
     const audio = new GameAudio(undefined, style.startsWith('mini'));
     audio.unlock();
-    if (style === 'mini-weapon') {
+    if (style === 'mini-evolved' || style === 'mini-basic') {
+     audio.attack(cue as Parameters<typeof audio.attack>[0], style === 'mini-evolved');
+    } else if (style === 'mini-weapon') {
      audio.attack('warrior');
      if (cue === 'sword' || cue === 'parry') audio.openingImpact(cue);
     } else if (style === 'mini-hurt') {

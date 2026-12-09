@@ -441,3 +441,327 @@ test('mobile gravity draws an observable pull before targets reach one point', a
   return sim.state.enemies.find(enemy => enemy.id === id)?.x;
  }, mobId)).toBeCloseTo(253);
 });
+
+test('mobile deadeye shows an arrow in flight and a separate impact on the chosen target', async ({ page }, testInfo) => {
+ await start(page, 'archer');
+ await page.evaluate(() => {
+  const { sim } = (window as unknown as FixturePage).openingApp;
+  sim.state.enemies = [];
+  sim.state.projectiles = [];
+  sim.state.timeStopRemaining = 2;
+  sim.state.skills.deadeye = 1;
+  Object.assign(sim, { attackTimer: 999 });
+  const { x, y } = sim.state.player;
+  sim.spawnEnemy('brute', x, y - 126)!.hp = 1000;
+  sim.spawnEnemy('boss', x, y - 300)!.hp = 1000;
+ });
+ const read = () => page.evaluate(() => {
+  const { sim } = (window as unknown as FixturePage).openingApp;
+  return {
+   shot: sim.state.projectiles.find(shot => shot.skillShot === 'deadeye')?.kind,
+   hit: sim.state.effects.some(effect => effect.kind === 'deadeye'),
+   hp: sim.state.enemies.map(enemy => enemy.hp),
+  };
+ });
+ await page.clock.runFor(92);
+ expect(await read()).toEqual({ shot: 'arrow', hit: false, hp: [1000, 1000] });
+ await page.screenshot({ path: testInfo.outputPath('deadeye-flight.png') });
+ await page.clock.runFor(135);
+ expect(await read()).toEqual({ shot: undefined, hit: true, hp: [1000, 910] });
+ await page.screenshot({ path: testInfo.outputPath('deadeye-impact.png') });
+});
+
+test('mobile archer renders the revised bows and three arrow rain waves', async ({ page }, testInfo) => {
+ await start(page, 'archer');
+ const targetId = await page.evaluate(() => {
+  const { sim } = (window as unknown as FixturePage).openingApp;
+  sim.state.enemies = [];
+  sim.state.projectiles = [];
+  sim.state.skills.rain = 1;
+  sim.state.skills.windWard = 1;
+  Object.assign(sim, { attackTimer: 0, spawnTimer: 999 });
+  const { x, y } = sim.state.player;
+  const target = sim.spawnEnemy('skeleton', x + 98, y - 62)!;
+  target.speed = 0;
+  target.timer = 999;
+  target.hp = target.maxHp = 1000;
+  return target.id;
+ });
+ await page.clock.runFor(120);
+ const rain = () => page.evaluate(id => {
+  const { sim } = (window as unknown as FixturePage).openingApp;
+  return {
+   arrow: sim.state.projectiles.some(shot => shot.kind === 'arrow'),
+   hp: sim.state.enemies.find(enemy => enemy.id === id)?.hp,
+   waves: sim.state.hazards.find(hazard => hazard.kind === 'rain')?.wavesLeft,
+  };
+ }, targetId);
+ expect(await rain()).toEqual({ arrow: true, hp: 1000, waves: 3 });
+ await page.screenshot({ path: testInfo.outputPath('archer-bows-and-arrow.png') });
+ await page.evaluate(() => {
+  const { sim } = (window as unknown as FixturePage).openingApp;
+  sim.state.projectiles = [];
+  Object.assign(sim, { attackTimer: 999 });
+ });
+ for (const [time, hits] of [[360, 1], [400, 2], [400, 3]]) {
+  await page.clock.runFor(time);
+  expect((await rain()).hp).toBeCloseTo(1000 - 9.6 * hits);
+ }
+ await page.screenshot({ path: testInfo.outputPath('arrow-rain-third-wave.png') });
+ await page.locator('.hud-loadout').tap();
+ await page.getByText('화살비', { exact: true }).tap();
+ const details = page.locator('details[open]');
+ await expect(details).toContainText('낙하당 피해 9.6');
+ await expect(details).toContainText('3회 합계 28.8');
+});
+
+test('mobile basic weapon cards and pause details explain each hero’s evolution', async ({ page }, testInfo) => {
+ for (const [hero, name, passive] of [
+  ['warrior', '새벽의 검', '강인한 일격'], ['archer', '바람의 활', '신속한 손놀림'], ['mage', '별빛 지팡이', '생명의 뿌리'],
+ ] as const) {
+  await start(page, hero);
+  await page.evaluate(async () => {
+   const { sim } = (window as unknown as FixturePage).openingApp;
+   const { availableUpgrades } = await import('../src/game/progression');
+   const options = availableUpgrades(sim.state);
+   sim.state.choices = [options.find(option => option.id === 'weapon')!, ...options.filter(option => option.id.startsWith('skill:')).slice(0, 2)];
+   sim.state.status = 'upgrade';
+  });
+  await page.clock.runFor(50);
+  const conditions = `${name} 5단계, ${passive} 3단계 이상`;
+  const card = page.locator('.upgrade-card[data-id="weapon"]');
+  await expect(card.locator('.upgrade-evolution-hint')).toHaveText(conditions);
+  await expect(page.locator('.upgrade-card').last()).toBeInViewport({ ratio: 1 });
+  if (hero === 'archer') await page.screenshot({ path: testInfo.outputPath('upgrade-weapon-evolution.png') });
+  await page.getByRole('button', { name: '보유 스킬', exact: true }).tap();
+  const weapon = page.locator('.pause-skills details').first();
+  await weapon.locator('summary').tap();
+  await expect(weapon.locator('.pause-skill-detail p').last()).toHaveText(conditions);
+  await page.getByRole('button', { name: '강화 선택으로 돌아가기' }).tap();
+  await card.tap();
+  await page.locator('[data-action="pause"]').tap();
+  await weapon.locator('summary').tap();
+  await expect(weapon.locator('.pause-skill-detail p').last()).toHaveText(conditions);
+  if (hero === 'archer') await page.screenshot({ path: testInfo.outputPath('pause-weapon-evolution.png') });
+ }
+});
+
+test('mobile title party uses the battle hero sheets after returning from an expedition', async ({ page }, testInfo) => {
+ await start(page, 'archer');
+ await page.locator('[data-action="pause"]').tap();
+ await page.getByRole('button', { name: '원정 종료 · 원정 마치고 타이틀로' }).tap();
+ await expect(page.getByRole('button', { name: '모험 시작' })).toBeVisible();
+ await page.clock.runFor(70);
+ const heroes = await page.evaluate(() => {
+  const { scene } = (window as unknown as FixturePage).openingApp;
+  return scene.children.list
+   .filter(child => child.type === 'Image')
+   .map(child => child as Phaser.GameObjects.Image)
+   .filter(image => image.visible && /^(field-|mini-motion-)/.test(image.texture.key))
+   .map(image => [image.texture.key, Number(image.frame.name)])
+   .sort((a, b) => String(a[0]).localeCompare(String(b[0])));
+ });
+ expect(heroes).toEqual([['mini-motion-archer', 0], ['mini-motion-mage', 0], ['mini-motion-warrior', 7]]);
+ await page.screenshot({ path: testInfo.outputPath('title-party.png') });
+});
+
+test('Morva ring tell and volley agree through two full pattern cycles', async ({ page }) => {
+ await start(page, 'warrior');
+ const results = await page.evaluate(async () => {
+  const { sim, scene } = (window as unknown as FixturePage).openingApp;
+  const { renderMiniBossTell } = await import('../src/game/mini-enemies');
+  const gfx = (scene as unknown as { hazardFx: Phaser.GameObjects.Graphics }).hazardFx;
+  const mark = gfx.fillTriangle.bind(gfx);
+  const results = [];
+  for (const enraged of [false, true]) {
+   const turns = [];
+   sim.state.enemies = [];
+   const boss = sim.spawnEnemy('warden', 216, 210)!;
+   Object.assign(sim, { spawnTimer: 999, attackTimer: 999 });
+   if (enraged) boss.hp = boss.maxHp / 2;
+   for (let turn = 0; turn < 8; turn++) {
+    let spokes = 0;
+    boss.timer = .3;
+    gfx.fillTriangle = (...args) => { spokes++; return mark(...args); };
+    renderMiniBossTell(gfx, boss);
+    gfx.fillTriangle = mark;
+    sim.state.projectiles = [];
+    sim.state.hazards = [];
+    boss.timer = 0;
+    sim.update(.01);
+    if ((boss.phase as string) === 'warn') {
+     boss.timer = 0;
+     sim.update(.01);
+    }
+    turns.push([spokes, sim.state.projectiles.filter(shot => shot.sprite === 'warden-thorn').length]);
+   }
+   results.push(turns);
+  }
+  return results;
+ });
+ expect(results).toEqual([10, 14].map(count => [[0, 0], [0, 5], [count, count], [0, 2], [0, 0], [0, 5], [count, count], [0, 2]]));
+});
+
+test('boss telegraph boundaries match the rectangular vines and fan sector', async ({ page }) => {
+ await start(page, 'warrior');
+ const geometry = await page.evaluate(async () => {
+  const { sim, scene } = (window as unknown as FixturePage).openingApp;
+  const { renderMiniBossTell, renderMiniBossHazard } = await import('../src/game/mini-enemies');
+  const gfx = (scene as unknown as { hazardFx: Phaser.GameObjects.Graphics }).hazardFx;
+  const rects: number[][] = [], arcs: number[][] = [];
+  const fill = gfx.fillRect.bind(gfx), arc = gfx.arc.bind(gfx);
+  gfx.fillRect = (...args) => { rects.push(args); return fill(...args); };
+  gfx.arc = (...args) => { arcs.push(args.slice(0, 5) as number[]); return arc(...args); };
+  for (const horizontal of [true, false]) {
+   renderMiniBossHazard(gfx, { id: 1, owner: 'enemy', kind: 'vines', x: 200, y: 280,
+    horizontal, delay: .3, life: 1.4, radius: 18, damage: 1, fired: false }, .65);
+  }
+  const boss = sim.spawnEnemy('warden', 216, 240)!;
+  Object.assign(boss, { phase: 'warn', timer: .45, aim: { x: 1, y: 0 } });
+  renderMiniBossTell(gfx, boss);
+  gfx.fillRect = fill;
+  gfx.arc = arc;
+  return { rects, arcs };
+ });
+ expect(geometry.rects).toEqual(expect.arrayContaining([[128, 262, 144, 36], [182, 208, 36, 144]]));
+ expect(geometry.arcs).toEqual(expect.arrayContaining([[216, 240, 257, -.42, .42]]));
+});
+
+for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }]) {
+ test(`captures seeded combat effects and performance at ${viewport.width}×${viewport.height}`, async ({ page }, testInfo) => {
+  await page.setViewportSize(viewport);
+  const capture = (name: string) => page.screenshot({ path: testInfo.outputPath(`${name}.png`) });
+  const snapshots = [];
+  for (const hero of ['mage', 'warrior', 'archer'] as const) {
+   await start(page, hero);
+   await page.evaluate(() => {
+    const { sim } = (window as unknown as FixturePage).openingApp;
+    const s = sim.state;
+    Object.assign(sim, { random: () => .5, spawnTimer: 999, attackTimer: 0 });
+    s.enemies = []; s.projectiles = []; s.effects = []; s.hazards = []; s.groundFields = [];
+    s.elapsed = 242; s.nextBoss = Infinity;
+    const y = s.player.y - 70;
+    for (const dx of [-31, 0, 43]) {
+     const enemy = sim.spawnEnemy('brute', s.player.x + dx, y + dx * .2)!;
+     enemy.hp = enemy.maxHp = 1600; enemy.speed = 0;
+    }
+   });
+   if (hero === 'mage') {
+    await page.clock.runFor(100);
+    await capture('mage-basic-after-4m');
+    await page.evaluate(() => {
+     const { sim } = (window as unknown as FixturePage).openingApp;
+     Object.assign(sim, { attackTimer: 0 });
+     Object.assign(sim.state, { projectiles: [], evolved: true, weaponLevel: 5 });
+    });
+    await page.clock.runFor(202);
+    await capture('mage-evolution');
+    await page.evaluate(() => {
+     const { sim } = (window as unknown as FixturePage).openingApp;
+     sim.state.skills = { prism: 3, duskSeal: 3, frost: 2 };
+    });
+   } else if (hero === 'warrior') {
+    await page.evaluate(() => {
+     const { sim } = (window as unknown as FixturePage).openingApp;
+     sim.state.skills = { lunge: 3, twinCut: 3, whirl: 2 };
+    });
+   } else {
+    await page.evaluate(() => {
+     const { sim } = (window as unknown as FixturePage).openingApp;
+     sim.state.skills = { pierce: 3, forkShot: 3, windWard: 2 };
+     const { x, y } = sim.state.player;
+     sim.state.projectiles.push({ id: 800, x: x - 120, y: y + 17, vx: 135, vy: 0,
+      kind: 'enemy', sprite: 'enemy-arrow', hit: new Set(), life: 2, damage: 10, radius: 4, pierce: 1 });
+    });
+   }
+   await page.clock.runFor(130);
+   await capture(`${hero}-combined`);
+   snapshots.push(await page.evaluate(() => {
+    const { sim } = (window as unknown as FixturePage).openingApp;
+    const s = sim.state;
+    return { hero: s.hero, enemies: s.enemies.map(({ hp, x, y }) => [hp, x, y].map(v => +v.toFixed(3))),
+     shots: s.projectiles.map(({ kind, damage, skillShot, evolution }) => [kind, damage, skillShot, evolution]) };
+   }));
+  }
+  await page.evaluate(() => {
+   const { sim } = (window as unknown as FixturePage).openingApp;
+   const s = sim.state;
+   Object.assign(sim, { spawnTimer: 999, attackTimer: 999 });
+   Object.assign(s, { elapsed: 480, nextBoss: Infinity, skills: {}, enemies: [], projectiles: [], hazards: [], effects: [] });
+   s.player.hp = s.player.maxHp = 2000;
+   for (const x of [138, 296]) {
+    const wolf = sim.spawnEnemy('boss', x, 344)!;
+    Object.assign(wolf, { timer: .9, phase: 'warn', aim: { x: x < 200 ? .42 : -.42, y: .907 } });
+   }
+   for (const [x, flowerSupport] of [[111, true], [327, false]] as const) {
+    const ent = sim.spawnEnemy('briar', x, 430)!;
+    Object.assign(ent, { timer: 0, flowerSupport });
+   }
+  });
+  await page.clock.runFor(510);
+  await capture('8m-mixed-signals');
+  await page.clock.runFor(440);
+  await capture('8m-vines-release');
+
+  await page.evaluate(() => {
+   const { sim } = (window as unknown as FixturePage).openingApp;
+   const s = sim.state;
+   Object.assign(s, { elapsed: 609, finalSpawned: true, enemies: [], projectiles: [], hazards: [], effects: [] });
+   const boss = sim.spawnEnemy('warden', s.player.x - 64, 340)!;
+   Object.assign(boss, { timer: .35, phase: 'warn', aim: { x: .4, y: .916515139 }, wardenAttack: 2 });
+  });
+  await page.clock.runFor(110);
+  await capture('10m-fan-tell');
+  await page.clock.runFor(260);
+  await capture('10m-fan-release');
+  await page.evaluate(() => {
+   const { sim } = (window as unknown as FixturePage).openingApp;
+   const s = sim.state;
+   Object.assign(s.enemies[0], { timer: .4, wardenAttack: 2, hp: s.enemies[0].maxHp / 2 });
+   const shaman = sim.spawnEnemy('shaman', 60, 420)!;
+   shaman.timer = 0;
+   sim.speedMultiplier = 2;
+  });
+  await page.clock.runFor(80);
+  await capture('10m-ring-and-poison');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.clock.runFor(160);
+  await capture('10m-ring-2x-reduced-motion');
+  await page.evaluate(() => {
+   const { sim } = (window as unknown as FixturePage).openingApp;
+   sim.state.hazards = [];
+   sim.state.projectiles = [];
+   Object.assign(sim.state.enemies[0], { timer: 0, wardenAttack: 3, phase: 'chase' });
+  });
+  await page.clock.runFor(96);
+  await capture('10m-diagonal-2x-reduced-motion');
+  const metrics = await page.context().newCDPSession(page);
+  await metrics.send('Performance.enable');
+  const taskDuration = async () => (await metrics.send('Performance.getMetrics')).metrics
+   .find(metric => metric.name === 'TaskDuration')!.value;
+  const before = await taskDuration();
+  const frames = await page.evaluate(() => {
+   const { sim, scene } = (window as unknown as FixturePage).openingApp;
+   const frame = (scene as unknown as { update(time: number, delta: number): void }).update.bind(scene);
+   const { x, y } = sim.state.player;
+   sim.state.skills = { pierce: 4, windWard: 4, rain: 4, blastArrow: 4, ricochet: 4 };
+   Object.assign(sim, { random: () => .5, spawnTimer: 999 });
+   for (let i = 0; i < 32; i++) {
+    const enemy = sim.spawnEnemy(i % 4 ? 'brute' : 'skeleton', 55 + (i * 31) % 320, y - 45 - (i * 41) % 250)!;
+    enemy.hp = enemy.maxHp = 500;
+   }
+   for (let i = 0; i < 24; i++) {
+    sim.state.projectiles.push({ id: 900 + i, x: x - 160 + (i * 32) % 310, y: y - 130 - (i * 19) % 190,
+     vx: i % 2 ? 36 : -36, vy: 90, kind: 'enemy', sprite: 'warden-thorn', hit: new Set(),
+     life: 2, damage: 10, radius: 4, pierce: 1 });
+   }
+   for (let i = 0; i < 110; i++) frame(i * (1000 / 60), 1000 / 60);
+   return 110;
+  });
+  const taskMsPerUpdate = ((await taskDuration()) - before) * 1000 / frames;
+  await metrics.detach();
+  expect(taskMsPerUpdate).toBeGreaterThan(0);
+  const performance = { taskMsPerUpdate };
+  await writeFile(testInfo.outputPath('comparison.json'), JSON.stringify({ snapshots, performance }, null, 2));
+ });
+}

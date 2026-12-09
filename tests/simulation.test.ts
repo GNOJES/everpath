@@ -97,7 +97,7 @@ describe('skills, bosses and bounded encounters', () => {
    else expect(enemy.hp).toBeLessThan(before);
   });
  }
- it.each([[1, 102], [2, 118], [3, 134], [4, 134]])('limits rank %i arrow rain to one third of its former radius', (rank, oldRadius) => {
+ it.each([[1, 40], [2, 136 / 3], [3, 152 / 3], [4, 152 / 3]])('keeps rank %i arrow rain inside its expanded radius', (rank, expectedRadius) => {
   const sim = new GameSimulation('archer', parseSave(null), () => .5);
   sim.state.timeStopRemaining = 1;
   sim.state.skills.rain = rank;
@@ -107,7 +107,7 @@ describe('skills, bosses and bounded encounters', () => {
   for (const enemy of [center, nearby, outside]) enemy.hp = enemy.maxHp = 1000;
   sim.update(.05);
   const rain = sim.state.hazards.find(hazard => hazard.kind === 'rain')!;
-  expect(rain.radius).toBeCloseTo(oldRadius / 3);
+  expect(rain.radius).toBeCloseTo(expectedRadius);
   expect(rain.x).toBe(center.x);
   tick(sim, .7);
   expect(nearby.hp).toBeLessThan(nearby.maxHp);

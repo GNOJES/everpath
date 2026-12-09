@@ -606,12 +606,13 @@ it('deals one burn tick per half second in overlapping fields with different str
 
 it.each(['boss', 'elite', 'regular'] as const)('prioritizes %s for deadeye and breaks ties by remaining health', priority => {
  const sim = new GameSimulation('archer', parseSave(null), () => .5);
+ Object.assign(sim, { attackTimer: 999 });
  const { player } = sim.state;
  sim.state.skills.deadeye = 1;
  sim.state.timeStopRemaining = 2;
  const far = sim.spawnEnemy('brute', player.x, player.y - 300)!;
- const chosen = sim.spawnEnemy(priority === 'boss' ? 'boss' : 'brute', player.x, player.y - 90)!;
- const weak = sim.spawnEnemy(priority === 'boss' ? 'briar' : 'brute', player.x, player.y - 200)!;
+ const chosen = sim.spawnEnemy(priority === 'boss' ? 'boss' : 'brute', player.x, player.y - 200)!;
+ const weak = sim.spawnEnemy(priority === 'boss' ? 'briar' : 'brute', player.x, player.y - 90)!;
  const outOfRange = sim.spawnEnemy('warden', player.x, player.y - 460)!;
  chosen.hp = priority === 'regular' ? 200 : 120;
  far.hp = priority === 'regular' ? 110 : 400;
@@ -619,6 +620,13 @@ it.each(['boss', 'elite', 'regular'] as const)('prioritizes %s for deadeye and b
  if (priority !== 'regular') weak.elite = chosen.elite = true;
  if (priority === 'boss') far.elite = true;
  sim.update(.05);
+ const shot = sim.state.projectiles.find(shot => shot.target === chosen.id);
+ expect(shot).toMatchObject({ kind: 'arrow', damage: 90 });
+ expect(chosen.hp).toBe(priority === 'regular' ? 200 : 120);
+ expect(sim.state.effects.some(effect => effect.kind === 'deadeye')).toBe(false);
+ sim.update(.05);
+ sim.update(.05);
+ expect(sim.state.effects.some(effect => effect.kind === 'deadeye')).toBe(true);
  expect(chosen.hp).toBe((priority === 'regular' ? 200 : 120) - 90);
  expect(far.hp).toBe(priority === 'regular' ? 110 : 400);
  expect(weak.hp).toBe(100);
@@ -899,6 +907,29 @@ it('evolved warrior launches a short piercing blade instead of damaging at cast 
  expect(targets.map(enemy=>Math.round(enemy.maxHp-enemy.hp))).toEqual([Math.round(sim.damage),Math.round(sim.damage),0]);
 });
 
+it('arrow rain hits at 0.4, 0.8 and 1.2 seconds and divides total damage between the waves', () => {
+ const impacts: string[] = [];
+ const sim = new GameSimulation('archer', parseSave(null), () => .5);
+ Object.assign(sim, {spawnTimer:999, attackTimer:999});
+ sim.onSound = cue => { if (cue === 'rainImpact') impacts.push(cue); };
+ sim.state.skills.rain = 1;
+ sim.state.timeStopRemaining = 4;
+ const { player } = sim.state;
+ const target = sim.spawnEnemy('brute', player.x, player.y - 120)!;
+ const outside = sim.spawnEnemy('brute', player.x + 70, target.y)!;
+ for (const enemy of [target, outside]) enemy.hp = enemy.maxHp = 1000;
+ const dt = 1 / 120;
+ sim.update(dt);
+ expect(sim.state.hazards[0].radius).toBe(40);
+ for (let frame = 1; frame <= 180; frame++) {
+  if (frame > 1) sim.update(dt);
+  const hits = Math.min(3, Math.floor(frame / 48));
+  expect(impacts).toHaveLength(hits);
+  expect(target.hp).toBeCloseTo(1000 - 9.6 * hits);
+  expect(outside.hp).toBe(1000);
+ }
+});
+
 it.each([['skeleton','enemy-arrow'], ['boss','grorm-orb']] as const)(
  'wind ward rank one gives time to dodge a real %s shot',
  (kind, sprite) => {
@@ -926,8 +957,8 @@ it.each([['skeleton','enemy-arrow'], ['boss','grorm-orb']] as const)(
   const normal = trial(0), slowed = trial(1);
   expect(Number.isFinite(normal)).toBe(true);
   expect(Number.isFinite(slowed)).toBe(true);
-  expect(slowed - normal).toBeGreaterThan(.3);
-  expect(trial(1, normal + .025)).toBe(Infinity);
+  expect(slowed - normal).toBeGreaterThan(.24);
+  expect(trial(1, normal - .05)).toBe(Infinity);
  }
 );
 
@@ -936,14 +967,14 @@ it('slows only the portion of a projectile step inside wind ward and restores sp
  Object.assign(sim,{spawnTimer:999,attackTimer:999});
  const {player,projectiles} = sim.state;
  sim.state.skills.windWard = 1;
- const shot = {id:1, x:player.x-121, y:player.y, vx:100, vy:0, radius:4, damage:10, life:1,
+ const shot = {id:1, x:player.x-115, y:player.y, vx:100, vy:0, radius:4, damage:10, life:1,
   kind:'enemy' as const, hit:new Set<number>(), pierce:1};
  projectiles.push(shot);
  sim.update(.04);
- expect(shot.x).toBeCloseTo(player.x-118.35);
- expect(shot.life).toBeCloseTo(.9735);
+ expect(shot.x).toBeCloseTo(player.x-112.26);
+ expect(shot.life).toBeCloseTo(.9726);
  player.y += 150;
  sim.update(.04);
- expect(shot.x).toBeCloseTo(player.x-114.35);
- expect(shot.life).toBeCloseTo(.9335);
+ expect(shot.x).toBeCloseTo(player.x-108.26);
+ expect(shot.life).toBeCloseTo(.9326);
 });

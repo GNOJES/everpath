@@ -3,9 +3,10 @@ import blossoms from './assets/kenney/blossoms.png?no-inline';
 import shrub from './assets/kenney/shrub.png?no-inline';
 import sprout from './assets/kenney/sprout.png?no-inline';
 import clickSample from './assets/kenney/click-001.mp3?no-inline';
+import { effects } from './hero-balance';
 import { createArt, preloadPack, type PreviewPack } from './art';
 import { MIDDLE_BOSS_WAVES } from './encounters';
-import { miniEnemyPose, miniEnemyTexture, renderMiniBossHazard, renderMiniBossTell } from './mini-enemies';
+import { miniEnemyPose, miniEnemyTexture, renderMiniBossHazard, renderMiniBossTell, renderWardenSweep } from './mini-enemies';
 import { storybookShot, storybookSlash } from './storybook-effects';
 import { BOSS_PATTERN, WORLD as W, HEROES, ENEMIES, FROST_AURA, WIND_WARD, SKILLS, isBoss, enemyDefeatDuration } from './config';
 import { PlayerInput } from './input';
@@ -13,7 +14,7 @@ import { GameSimulation } from './simulation';
 import { GameAudio } from './audio';
 import { OpeningFeedback } from './opening-feedback';
 import { clamp } from './math';
-import { renderArcherField, renderArrowRain, renderFrostAura, renderMeteorShower, renderShield, renderSkillEffect, renderSkillShot, renderSwordCut, renderWindWard } from './skill-effects';
+import { renderArcherField, renderArrowRain, renderArrowShot, renderFrostAura, renderMageShot, renderMeteorShower, renderShield, renderSkillEffect, renderSkillShot, renderSwordCut, renderWindWard } from './skill-effects';
 import type { InputObservation } from '../diagnostics/types';
 import type { Effect, Projectile, Enemy, EnemyKind, RunState, Vec } from './types';
 import wardenHydraAtlas from './assets/preview-packs/mini/warden-hydra.png?no-inline';
@@ -44,9 +45,12 @@ class ImagePool {
 export class ForestScene extends Phaser.Scene {
  simulation?: GameSimulation; controls!: PlayerInput; audio: GameAudio;
  onReady?: () => void; onFrame?: (state?: RunState, endFxTime?: number) => void; onPause?: () => void; onInputObservation?: (event: InputObservation) => void; onInputFrame?: (at: number) => void;
- private announcedBosses = new Set<number>(); private lastShotSound = 0;
+ private announcedBosses = new Set<number>();
  private miniStrike?: { angle: number; time: number };
  private miniWalkTime = 0;
+ private magicTrail = new WeakMap<Projectile, Vec[]>();
+ private wardenSweep?: { from: Vec; angle: number; time: number };
+
  private miniIsWalking = false;
  private enemyClock = 0;
  private shoves = new Map<Enemy, { from: Vec; to: Vec; start: number }>();
@@ -97,11 +101,11 @@ export class ForestScene extends Phaser.Scene {
    }
    for (const [x, y] of [[133, 480], [299, 1010]]) { const image = this.add.image(x, y, 'lantern').setOrigin(.5, 1).setScale(1.8); this.scenery.push({ image, x, y }); }
   }
-  this.actors = new ImagePool(this); this.shots = new ImagePool(this); this.hero = this.addFieldHero(216, 515, 'warrior');
+  this.actors = new ImagePool(this); this.shots = new ImagePool(this); this.hero = this.addTitleHero(216, 515, 'warrior');
   if (this.openingPreview) this.opening = new OpeningFeedback();
   this.fallenWarden = this.add.image(0, 0, 'warden').setOrigin(.5, .8).setVisible(false);
   if (this.miniEnemies) this.fallenWarden.setTexture(bossSheets.warden.key, 7).setOrigin(.5, bossSheets.warden.foot);
-  this.companions = [this.addFieldHero(174, 559, 'archer'), this.addFieldHero(263, 548, 'mage')];
+  this.companions = [this.addTitleHero(174, 559, 'archer'), this.addTitleHero(263, 548, 'mage')];
   this.controls = new PlayerInput(this.game.canvas, () => this.onPause?.(), event => this.onInputObservation?.(event));
   this.events.once('shutdown', () => this.controls.destroy()); this.onReady?.();
  }
@@ -115,11 +119,16 @@ export class ForestScene extends Phaser.Scene {
   this.simulation = sim;
   if (sim) {
    sim.onSound = cue => this.audio.playCue(cue, this.storybookOpening(sim.state));
-   if (this.previewPack === 'mini') sim.onBasicAttack = angle => {
-    this.miniStrike = { angle, time: this.clock };
-    if (sim.state.hero === 'warrior') this.audio.attack('warrior');
+   sim.onBasicAttack = angle => {
+    if (this.previewPack === 'mini') this.miniStrike = { angle, time: this.clock };
+    this.audio.attack(sim.state.hero, sim.state.evolved);
    };
-   if (this.miniEnemies) sim.onEnemyAttack = enemy => this.enemyAttacks.set(enemy, this.enemyClock);
+   if (this.miniEnemies) sim.onEnemyAttack = enemy => {
+    this.enemyAttacks.set(enemy, this.enemyClock);
+    if (enemy.kind === 'warden' && enemy.phase === 'warn') {
+     this.wardenSweep = { from: { x: enemy.x, y: enemy.y }, angle: Math.atan2(enemy.aim.y, enemy.aim.x), time: this.enemyClock };
+    }
+   };
    sim.onFeedback = event => {
     const polished = this.combatEffectsEnabled;
     if (event.kind === 'shove') {
@@ -147,8 +156,9 @@ export class ForestScene extends Phaser.Scene {
   this.lastEffect = 0;
   this.endFxTime = 0;
   this.announcedBosses.clear();
-  this.lastShotSound = 0;
   this.miniStrike = undefined;
+  this.magicTrail = new WeakMap();
+  this.wardenSweep = undefined;
   this.miniWalkTime = 0;
   this.miniIsWalking = false;
   this.enemyClock = 0;
@@ -187,9 +197,9 @@ export class ForestScene extends Phaser.Scene {
   const moving = s?.status === 'running' && Math.hypot(this.controls.direction().x, this.controls.direction().y) > .01;
   const fall = defeated ? 1 - Math.pow(1 - clamp(this.endFxTime / .36, 0, 1), 3) : 0;
   const bob = defeated || motion ? 0 : moving ? Math.sin(this.clock * 18) * 1.5 : Math.sin(this.clock * 2) * .7;
-  const heroTexture = motion?.key ?? `field-${s?.hero ?? 'warrior'}`;
-  if (this.hero.texture.key !== heroTexture || (motion && Number(this.hero.frame.name) !== motion.frame)) {
-   this.hero.setTexture(heroTexture, motion?.frame).setOrigin(this.heroOrigin(this.hero), 1);
+  const art = s ? motion ?? { key: `field-${s.hero}`, frame: undefined } : this.titleHeroArt('warrior');
+  if (this.hero.texture.key !== art.key || (art.frame !== undefined && Number(this.hero.frame.name) !== art.frame)) {
+   this.hero.setTexture(art.key, art.frame).setOrigin(this.heroOrigin(this.hero), 1);
   }
   this.hero.setTint(defeated ? 0xd7b3a5 : s?.evolved ? 0xffe9a8 : 0xffffff);
   this.hero.setPosition(p.x, p.y + bob + fall * 5).setDepth(100 + p.y).setScale(facingLeft ? -heroScale : heroScale, heroScale)
@@ -206,6 +216,12 @@ export class ForestScene extends Phaser.Scene {
   this.renderWardenFall(s);
   if (s) {
    this.renderEnemies(s); this.renderShots(s); this.renderHazards(s); this.renderPickups(s); this.renderEffects(s);
+   if (this.wardenSweep) {
+    const { from, angle, time } = this.wardenSweep;
+    const opacity = 1 - (this.enemyClock + this.endFxTime - time) / .2;
+    if (opacity > 0) renderWardenSweep(this.hazardFx, from, angle, opacity, this.reducedMotion.matches);
+    else this.wardenSweep = undefined;
+   }
    this.opening?.draw(this.fx, s, this.clock + this.endFxTime, this.combatEffectsEnabled && !this.reducedMotion.matches);
    if (s.meteorShower && !defeated) renderMeteorShower(this.fx, s.meteorShower.elapsed);
    if (p.shield) renderShield(this.fx, p.x, p.y - 12, SKILLS.shield.radius, .9);
@@ -220,8 +236,6 @@ export class ForestScene extends Phaser.Scene {
   for (let i = 0; i < 17; i++) { const x = ((i * 107 + Math.sin(this.clock * .6 + i) * 18) % 430 + 430) % 430, y = (i * 61 + this.clock * (6 + i % 4)) % 768; this.fx.fillStyle(0xf5dca0, .15 + (Math.sin(this.clock * 1.3 + i) + 1) * .15); this.fx.fillRect(x, y, 2, 2); }
   if (s?.status === 'running') {
    for (const e of s.enemies) if (isBoss(e.kind) && !this.announcedBosses.has(e.id)) { this.announcedBosses.add(e.id); this.audio.boss(this.storybook && e.middleWave === MIDDLE_BOSS_WAVES[0].at); }
-   const newestBasicShot = s.projectiles.reduce((latest, shot) => shot.kind === 'enemy' || shot.skillShot ? latest : Math.max(latest, shot.id), this.lastShotSound);
-   if (newestBasicShot > this.lastShotSound) { this.lastShotSound = newestBasicShot; this.audio.attack(s.hero); }
   }
   this.renderJoystick(s); this.audio.syncMusic(s?.status, s?.finalSpawned); this.onFrame?.(s, this.endFxTime);
  }
@@ -239,8 +253,15 @@ export class ForestScene extends Phaser.Scene {
   const column = striking ? 4 + Math.floor(attackTime / .09) : Math.floor(this.miniWalkTime * 11) % 4;
   return { key, frame: row * 7 + column, left: row === 0 && x < 0 };
  }
- private addFieldHero(x: number, y: number, hero: RunState['hero']) {
-  const image = this.add.image(x, y, `field-${hero}`);
+ private titleHeroArt(hero: RunState['hero']) {
+  const motionKey = `mini-motion-${hero}`;
+  return this.previewPack === 'mini' && this.textures.exists(motionKey)
+   ? { key: motionKey, frame: hero === 'warrior' ? 7 : 0 }
+   : { key: `field-${hero}`, frame: undefined };
+ }
+ private addTitleHero(x: number, y: number, hero: RunState['hero']) {
+  const { key, frame } = this.titleHeroArt(hero);
+  const image = this.add.image(x, y, key, frame);
   return image.setScale(heroScale).setOrigin(this.heroOrigin(image), 1);
  }
  private heroOrigin(image: Phaser.GameObjects.Image) {
@@ -333,6 +354,13 @@ export class ForestScene extends Phaser.Scene {
      this.fx.lineStyle(1, 0xe7ccff, .83).lineBetween(x, y - 10, x + dx / length * 7, y - 10 + dy / length * 7);
     }
    }
+   const frostRank = (s.skills.frost ?? 0) - 1;
+   if (frostRank >= 0 && e.kind !== 'warden' && FROST_AURA.slow[frostRank] > 0 &&
+       (e.x - s.player.x) ** 2 + (e.y - s.player.y) ** 2 < (FROST_AURA.radius[frostRank] + e.radius) ** 2) {
+    const feet = y + 6 + (pose?.lift ?? 0) - lift;
+    this.fx.lineStyle(1.3, 0x247991, .73).strokeEllipse(x, feet, 13, 4);
+    this.fx.fillStyle(0xbaf4ff, .83).fillTriangle(x - 2, feet, x + 2, feet, x, feet - 5);
+   }
    if (flash) opacity = 1;
    image.setAlpha(opacity); this.shadow(x, y + 5, e.radius * 1.2, 5);
    if (boss) this.renderBossHealth(e, pose ? y + 8 + pose.lift - lift - pose.headHeight - 12 : e.y - image.height * 2.9 * .8 - 12);
@@ -409,23 +437,31 @@ export class ForestScene extends Phaser.Scene {
   this.fx.fillStyle(final ? 0xcaa1ff : boss.kind === 'briar' ? 0x7ee5c6 : 0xffab4f, 1).fillRect(x, y, fill, 7);
   this.fx.fillStyle(0xffffff, .48).fillRect(x, y, fill, 2);
  }
- private renderEvolvedShot(shot: Projectile, angle: number) {
-  const {x,y,evolution} = shot;
+ private renderEvolvedBlade({ x, y }: Projectile, angle: number) {
   const dx = Math.cos(angle), dy = Math.sin(angle);
   const g = this.fx;
-  if (evolution === 'blade') {
-   g.lineStyle(8, 0x087c78, .72).beginPath().arc(x - dx * 7, y - dy * 7, 20, angle - 1.15, angle + 1.15).strokePath();
-   g.lineStyle(3, 0xa0fff2, 1).beginPath().arc(x - dx * 7, y - dy * 7, 20, angle - 1.15, angle + 1.15).strokePath();
-   g.lineStyle(2, 0x6be9d1, .6).lineBetween(x, y, x - dx * 30, y - dy * 30);
-  } else if (evolution === 'arrow') {
-   g.lineStyle(5, 0x46b77e, .65).lineBetween(x - dx * 39, y - dy * 39, x, y);
-   g.lineStyle(2, 0xf2ffe0, 1).lineBetween(x - dx * 27, y - dy * 27, x, y);
-   g.fillStyle(0xf2ffe0, 1).fillTriangle(x + dx * 8, y + dy * 8, x - dx * 5 + dy * 5, y - dy * 5 - dx * 5, x - dx * 5 - dy * 5, y - dy * 5 + dx * 5);
-  } else {
-   const radius = evolution === 'shard' ? 5 : 9;
-   g.lineStyle(radius, 0xdd3b9f, .52).lineBetween(x - dx * radius * 3, y - dy * radius * 3, x, y);
-   g.fillStyle(0xfa77ca, .9).fillCircle(x,y,radius);
-   g.fillStyle(0xffe1f7, 1).fillCircle(x,y,radius * .52);
+  g.lineStyle(7, 0x135c6c, .83).beginPath().arc(x - dx * 8, y - dy * 8, 20, angle - 1.18, angle + 1.18).strokePath();
+  g.lineStyle(2.7, 0xdefde5, .98).beginPath().arc(x - dx * 8, y - dy * 8, 21, angle - 1.12, angle + 1.12).strokePath();
+  const tipX = x + dx * 14, tipY = y + dy * 14;
+  g.fillStyle(0xeaffd7, .92).fillTriangle(tipX, tipY, x - dx * 5 + dy * 3, y - dy * 5 - dx * 3, x - dx * 5 - dy * 3, y - dy * 5 + dx * 3);
+  g.lineStyle(1.8, 0x8ee0ab, .55).lineBetween(x - dx * 4, y - dy * 4, x - dx * 31, y - dy * 31);
+ }
+ private renderMagicTrail(shot: Projectile, angle: number) {
+  let trail = this.magicTrail.get(shot);
+  if (!trail) {
+   trail = [];
+   this.magicTrail.set(shot, trail);
+  }
+  if (this.reducedMotion.matches) {
+   trail.length = 0;
+   renderMageShot(this.fx, shot, angle, trail);
+   return;
+  }
+  renderMageShot(this.fx, shot, angle, trail);
+  const last = trail.at(-1);
+  if (!last || (shot.x - last.x) ** 2 + (shot.y - last.y) ** 2 >= 16) {
+   if (trail.length >= 5) trail.shift();
+   trail.push({ x: shot.x, y: shot.y });
   }
  }
  private renderShots(s: RunState) {
@@ -437,17 +473,30 @@ export class ForestScene extends Phaser.Scene {
     const rank = s.skills.windWard;
     if (rank && WIND_WARD.slow[rank - 1] > 0 && Math.hypot(shot.x - s.player.x, shot.y - s.player.y) <= WIND_WARD.radius[rank - 1]) {
      const dx = Math.cos(angle), dy = Math.sin(angle);
-     this.fx.lineStyle(2, 0xacffdb, .64).lineBetween(shot.x - 14 * dx, shot.y - 14 * dy, shot.x, shot.y);
+     for (const side of [-1, 1]) {
+      const x = shot.x - dy * side * 3, y = shot.y + dx * side * 3;
+      this.fx.lineStyle(1.5, 0x92f2c5, .72).lineBetween(x - 12 * dx, y - 12 * dy, x - 3 * dx, y - 3 * dy);
+     }
     }
     return;
    }
-   if (shot.evolution) {
-    this.renderEvolvedShot(shot, angle);
+   if (shot.kind === 'arrow') {
+    image.setVisible(false);
+    renderArrowShot(this.fx, shot, angle);
+    return;
+   }
+   if (shot.kind === 'magic' && (this.previewPack === 'mini' || shot.evolution)) {
+    image.setVisible(false);
+    this.renderMagicTrail(shot, angle);
+    return;
+   }
+   if (shot.evolution === 'blade') {
+    this.renderEvolvedBlade(shot, angle);
     image.setVisible(false);
     return;
    }
    if (shot.skillShot) {
-    image.setTint(shot.skillShot === 'ricochet' ? 0xb2eeff : shot.skillShot === 'blade' ? 0xa8ffea : 0xffd281);
+    image.setTint(0xa8ffea);
     renderSkillShot(this.fx, shot, angle);
     return;
    }
@@ -455,12 +504,12 @@ export class ForestScene extends Phaser.Scene {
     storybookShot(this.fx, shot, angle);
     return;
    }
-   const length = shot.kind === 'arrow' ? 29 : 19;
-   const color = shot.kind === 'magic' ? 0x795dff : shot.kind === 'blade' ? 0x1badb7 : 0xe85e33;
+   const length = 19;
+   const color = shot.kind === 'magic' ? 0x795dff : 0x1badb7;
    const dx = Math.cos(angle), dy = Math.sin(angle);
    const tip = { x: shot.x + dx * 4, y: shot.y + dy * 4 };
    const tail = { x: shot.x - dx * length, y: shot.y - dy * length };
-   const spread = shot.kind === 'arrow' ? 3 : 6;
+   const spread = 6;
    this.fx.fillStyle(color, .55).fillTriangle(tail.x, tail.y,
     tip.x - dy * spread, tip.y + dx * spread, tip.x + dy * spread, tip.y - dx * spread);
    this.fx.lineStyle(1.6, 0xfff5e3, .9)
@@ -482,10 +531,11 @@ export class ForestScene extends Phaser.Scene {
    const hostile = h.owner === 'enemy', color = hostile ? 0xd92e61 : 0x4fc3f7;
    const progress = h.fired ? 1 : clamp(1 - h.delay / (h.windup ?? .65), 0, 1);
    if (!hostile && h.kind === 'rain') {
-    renderArrowRain(ally, this.fx, h, progress);
+    const waves = effects.rain.waves;
+    renderArrowRain(ally, this.fx, h, progress, waves - (h.wavesLeft ?? 1));
     continue;
    }
-   if ((this.miniEnemies || h.kind === 'vines') && hostile && renderMiniBossHazard(foe, h, progress)) continue;
+   if ((this.miniEnemies || h.kind === 'vines') && hostile && renderMiniBossHazard(foe, h, progress, this.reducedMotion.matches)) continue;
    const target = hostile ? foe : ally;
    if (hostile) {
     target.fillStyle(color, h.fired ? .31 : .10 + progress * .10).fillCircle(h.x, h.y, h.radius);
@@ -644,7 +694,6 @@ export class ForestScene extends Phaser.Scene {
     else this.audio.hit();
    }
    if (e.kind === 'death' && polished && !this.reducedMotion.matches) continue;
-   if (e.id > this.lastEffect && e.kind === 'slash' && s.status === 'running' && this.previewPack !== 'mini') this.audio.attack(s.hero);
    if (renderSkillEffect(g, e, f)) continue;
    g.lineStyle(2, e.color, f);
    if (e.kind === 'slash') {
@@ -682,7 +731,17 @@ export class ForestScene extends Phaser.Scene {
      g.fillStyle(i % 2 ? e.color : 0xfff1ff, f).fillTriangle(x, y - 8, x + 4, y, x - 3, y + 4);
     }
    }
-   else if (e.kind === 'ring') { g.strokeCircle(e.x, e.y, e.radius * (.7 + progress * .3)); g.lineStyle(1, e.color, f * .3).strokeCircle(e.x, e.y, e.radius * (.5 + progress * .3)); }
+   else if (e.kind === 'ring') {
+    const reach = e.radius * (.7 + progress * .3);
+    g.lineStyle(1.3, e.color, f * .64).strokeCircle(e.x, e.y, reach);
+    if (!this.reducedMotion.matches) {
+     for (let i = 0; i < 4; i++) {
+      const angle = i * Math.PI / 2 + .23;
+      g.lineStyle(1.8, e.color, f * .68).beginPath()
+       .arc(e.x, e.y, reach - 2, angle, angle + .34).strokePath();
+     }
+    }
+   }
    else { for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; g.fillStyle(e.color, f).fillRect(e.x + Math.cos(a) * e.radius * progress, e.y + Math.sin(a) * e.radius * progress, 3, 3); } }
   }
   this.lastEffect = s.effects.reduce((max, e) => Math.max(max, e.id), this.lastEffect); for (let i = labelIndex; i < this.labels.length; i++) this.labels[i].setVisible(false);

@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { METEOR_SHOWER, WORLD } from './config';
-import type { Effect, GroundField, Hazard, Projectile } from './types';
+import type { Effect, GroundField, Hazard, Projectile, Vec } from './types';
 
 // A tapered edge travels through the same sector that the simulation hit.
 export function renderSwordCut(g: Phaser.GameObjects.Graphics, effect: Effect, opacity: number) {
@@ -12,6 +12,14 @@ export function renderSwordCut(g: Phaser.GameObjects.Graphics, effect: Effect, o
  const heel = Math.max(0, (elapsed - .22) * 1.25);
  const alpha = Math.min(1, opacity * 1.8);
  const arcs = heavy ? 2 : 1;
+ if (heavy) {
+  // Dust on the outside edge distinguishes the broad sweep from a single blade.
+  for (const fraction of [-.78, -.36, .1, .56]) {
+   const direction = angle + span * fraction, reach = radius * (.68 + elapsed * .25);
+   g.fillStyle(0xda8847, alpha * .68).fillEllipse(x + Math.cos(direction) * reach, y + Math.sin(direction) * reach, 7, 3);
+  }
+ }
+
  for (let layer = 0; layer < arcs; layer++) {
   const reach = radius * (1 - .22 * layer);
   const width = (heavy ? 17 : 8) * (1 - .35 * layer);
@@ -34,72 +42,117 @@ export function renderSwordCut(g: Phaser.GameObjects.Graphics, effect: Effect, o
  }
 }
 
-export function renderSkillShot(g: Phaser.GameObjects.Graphics, shot: Projectile, angle: number) {
- const { x, y, skillShot } = shot;
- if (!skillShot) return;
+const arrowColors = {
+ standard: { head: 0xf4faf6, shaft: 0xf3cd92, feathers: 0xf17054, length: 19 },
+ volley: { head: 0xfff2cc, shaft: 0xe6b370, feathers: 0xf9a64d, length: 16 },
+ ricochet: { head: 0xdaf8ff, shaft: 0xb5d6e4, feathers: 0x53c4ff, length: 21 },
+ deadeye: { head: 0xfff0b3, shaft: 0xffdda1, feathers: 0xe79841, length: 26 },
+ pierce: { head: 0xfff5d5, shaft: 0xf5c471, feathers: 0xe19d45, length: 29 },
+ blast: { head: 0xffc56a, shaft: 0xf3b080, feathers: 0xff6539, length: 21 },
+ evolved: { head: 0xf2ffe0, shaft: 0xd8f8c3, feathers: 0x69ee9b, length: 25 },
+ fork: { head: 0xdeffe4, shaft: 0xe1ca8e, feathers: 0x77dd90, length: 20 },
+ rain: { head: 0xfff3bd, shaft: 0xe7c890, feathers: 0xb3e48d, length: 16 },
+};
+
+function flightArrow(g: Phaser.GameObjects.Graphics, x: number, y: number, angle: number, style: keyof typeof arrowColors, alpha = 1) {
+ const { head, shaft, feathers, length } = arrowColors[style];
  const dx = Math.cos(angle), dy = Math.sin(angle);
- switch (skillShot) {
-  case 'blade':
-   for (const side of [-1, 1]) {
-    const wingX = x - dx * 12 - dy * 11 * side, wingY = y - dy * 12 + dx * 11 * side;
-    g.fillStyle(0x207679, .93).fillTriangle(wingX, wingY, x + dx * 9, y + dy * 9, x - dx * 4, y - dy * 4);
-    g.lineStyle(2.5, 0xbfffee, .98).lineBetween(wingX, wingY, x + dx * 9, y + dy * 9);
-    g.lineStyle(2, 0x5ccebf, .65).lineBetween(wingX - dx * 15, wingY - dy * 15, wingX - dx * 3, wingY - dy * 3);
-   }
-   break;
-  case 'volley':
-   g.lineStyle(2.2, 0xffdda1, .94).lineBetween(x - dx * 23, y - dy * 23, x + dx * 8, y + dy * 8);
-   for (const side of [-1, 1]) {
-    const tx = x - dx * 25 - dy * side * 5, ty = y - dy * 25 + dx * side * 5;
-    g.lineStyle(2, 0xea8640, .85).lineBetween(tx - dx * 9, ty - dy * 9, tx + dx * 4, ty + dy * 4);
-   }
-   break;
-  case 'ricochet':
-   g.lineStyle(2.5, 0x97deff, .95).lineBetween(x - dx * 20, y - dy * 20, x + dx * 5, y + dy * 5);
-   g.fillStyle(0xe6fcff, 1).fillTriangle(x + dx * 11, y + dy * 11, x - dy * 4, y + dx * 4, x + dy * 4, y - dx * 4);
-   for (const side of [-1, 1]) {
-    g.lineStyle(2, 0x52baf4, .95).lineBetween(x - dx * 14, y - dy * 14, x - dx * 22 + dy * side * 4, y - dy * 22 - dx * side * 4);
-   }
-   break;
-  case 'pierce':
-   g.fillStyle(0xae652d, .88).fillTriangle(x - dx * 57, y - dy * 57, x - dy * 5, y + dx * 5, x + dy * 5, y - dx * 5);
-   g.fillStyle(0xfff0b3, .98).fillTriangle(x + dx * 13, y + dy * 13, x - dy * 6, y + dx * 6, x + dy * 6, y - dx * 6);
-   g.lineStyle(1.8, 0xfff8d1, .92).lineBetween(x - dx * 44, y - dy * 44, x, y);
-   break;
-  case 'blast':
-   g.fillStyle(0x8c312e, .8).fillCircle(x, y, 9);
-   g.fillStyle(0xff962e, .95).fillCircle(x, y, 6);
-   g.fillStyle(0xffedae, 1).fillCircle(x, y, 3);
-   g.fillStyle(0xd65b37, .72).fillTriangle(x - dx * 30, y - dy * 30, x - dy * 6, y + dx * 6, x + dy * 6, y - dx * 6);
-   g.fillStyle(0xffc26d, .89).fillTriangle(x - dx * 19, y - dy * 19, x - dy * 3, y + dx * 3, x + dy * 3, y - dx * 3);
-   break;
+ const tailX = x - dx * length, tailY = y - dy * length;
+ const at = (along: number, across = 0) => ({ x: x + dx * along - dy * across, y: y + dy * along + dx * across });
+ const triangle = (a: { x: number; y: number }, b: typeof a, c: typeof a) => g.fillTriangle(a.x, a.y, b.x, b.y, c.x, c.y);
+ g.lineStyle(3.4, 0x493128, alpha).lineBetween(tailX, tailY, x, y);
+ g.lineStyle(1.5, shaft, alpha).lineBetween(tailX, tailY, x, y);
+ for (const side of [-1, 1]) {
+  g.fillStyle(0x493128, alpha);
+  triangle(at(-length - 2, side * 3.8), at(-length + 7), at(-length - 1));
+  g.fillStyle(feathers, alpha);
+  triangle(at(-length - 1, side * 2.8), at(-length + 5), at(-length));
+ }
+ g.fillStyle(0x493128, alpha);
+ triangle(at(9), at(-2, -4.6), at(-2, 4.6));
+ g.fillStyle(head, alpha);
+ triangle(at(6.5), at(-1, -2.9), at(-1, 2.9));
+}
+
+export function renderArrowShot(g: Phaser.GameObjects.Graphics, shot: Projectile, angle: number) {
+ const style = shot.evolution === 'arrow' ? 'evolved' : shot.skillShot;
+ if (style === 'blast' || style === 'evolved' || style === 'pierce') {
+  const dx = Math.cos(angle), dy = Math.sin(angle);
+  const { feathers, length } = arrowColors[style];
+  for (let i = 0; i < 3; i++) {
+   const d = length + 6 + i * 5, side = i % 2 ? -2 : 2;
+   g.fillStyle(feathers, .67 - i * .17).fillCircle(shot.x - dx * d - dy * side, shot.y - dy * d + dx * side, 1.8 - i * .4);
+  }
+ }
+ flightArrow(g, shot.x, shot.y, angle, style && style !== 'blade' ? style : 'standard');
+}
+
+export function renderMageShot(g: Phaser.GameObjects.Graphics, shot: Projectile, angle: number, trail: readonly Vec[]) {
+ const { x, y, evolution } = shot;
+ const orb = evolution === 'orb', shard = evolution === 'shard';
+ const ink = orb ? 0x822957 : shard ? 0x7c416f : 0x392664;
+ const color = orb ? 0xff6bc0 : shard ? 0xffa9dc : 0x9a78f3;
+ const light = orb || shard ? 0xffe2f3 : 0xe9e0ff;
+ const radius = orb ? 9 : shard ? 5 : 7;
+ for (let i = 0; i < trail.length; i++) {
+  const from = trail[i], to = trail[i + 1] ?? shot;
+  const weight = (i + 1) / (trail.length + 1);
+  g.lineStyle(1 + radius * weight * .57, color, .2 + weight * .48)
+   .lineBetween(from.x, from.y, to.x, to.y);
+ }
+ const point = (offset: number, reach: number) => new Phaser.Math.Vector2(
+  x + Math.cos(angle + offset) * reach, y + Math.sin(angle + offset) * reach);
+ const facets = [point(0, radius + 2), point(Math.PI / 2, radius * .76),
+  point(Math.PI, radius), point(-Math.PI / 2, radius * .76)];
+ g.fillStyle(ink, .98).fillPoints(facets, true);
+ g.lineStyle(1.6, color, .97).strokePoints(facets, true);
+ g.fillStyle(light, .97).fillTriangle(x, y - radius * .48, x + radius * .55, y, x, y + radius * .44);
+ g.fillStyle(color, .92).fillTriangle(x, y - radius * .48, x - radius * .55, y, x, y + radius * .44);
+}
+
+export function renderParrySpark(g: Phaser.GameObjects.Graphics, effect: Effect, opacity: number) {
+ const { x, y, angle } = effect;
+ for (let i = -1; i <= 1; i++) {
+  const a = angle + Math.PI + i * .48, dx = Math.cos(a), dy = Math.sin(a);
+  const spread = 4 + (1 - opacity) * (16 - Math.abs(i) * 4);
+  g.lineStyle(i === 0 ? 2.4 : 1.5, i ? 0xffa751 : 0xffedbf, opacity)
+   .lineBetween(x + dx * spread * .38, y + dy * spread * .38, x + dx * spread, y + dy * spread);
  }
 }
 
-export function renderArrowRain(ground: Phaser.GameObjects.Graphics, air: Phaser.GameObjects.Graphics, h: Hazard, progress: number) {
+export function renderSkillShot(g: Phaser.GameObjects.Graphics, shot: Projectile, angle: number) {
+ const { x, y } = shot;
+ const dx = Math.cos(angle), dy = Math.sin(angle);
+ for (const side of [-1, 1]) {
+  const wingX = x - dx * 12 - dy * 11 * side, wingY = y - dy * 12 + dx * 11 * side;
+  g.fillStyle(0x207679, .93).fillTriangle(wingX, wingY, x + dx * 9, y + dy * 9, x - dx * 4, y - dy * 4);
+  g.lineStyle(2.5, 0xbfffee, .98).lineBetween(wingX, wingY, x + dx * 9, y + dy * 9);
+  g.lineStyle(2, 0x5ccebf, .65).lineBetween(wingX - dx * 15, wingY - dy * 15, wingX - dx * 3, wingY - dy * 3);
+ }
+}
+
+export function renderArrowRain(ground: Phaser.GameObjects.Graphics, air: Phaser.GameObjects.Graphics, h: Hazard, progress: number, wave: number) {
  const { x, y, radius } = h;
  const fade = h.fired ? Math.min(1, h.life / .45) : 1;
  ground.fillStyle(0x527b41, fade * .12).fillCircle(x, y, radius);
- ground.lineStyle(1.5, 0x4c6133, fade * .73).strokeCircle(x, y, radius);
- const drop = Math.max(0, (progress - .34) / .66);
- for (let i = 0; i < 10; i++) {
-  const a = i * 2.399, r = Math.sqrt((i + .5) / 10) * radius * .9;
+ ground.lineStyle(1.5, 0x4c6133, fade * .68).strokeCircle(x, y, radius);
+ for (let i = 0; i < 9; i++) {
+  const a = i * 2.399 + wave * .63, r = Math.sqrt((i + .5) / 9) * radius * .9;
   const px = x + Math.cos(a) * r, py = y + Math.sin(a) * r;
-  ground.fillStyle(0xffdfa4, fade * .81).fillEllipse(px, py, 5, 2.5);
-  if (!drop) continue;
-  const lift = h.fired ? 0 : (1 - drop) * (63 + (i % 3) * 23);
-  air.lineStyle(3.5, 0x56543c, fade).lineBetween(px - lift * .25 - 4, py - lift - 17, px - lift * .25, py - lift);
-  air.lineStyle(1.5, 0xfff3bd, fade).lineBetween(px - lift * .25 - 3, py - lift - 15, px - lift * .25, py - lift);
+  ground.fillStyle(0xffdfa4, fade * .55).fillEllipse(px, py, 5, 2.5);
+  const fall = Math.max(0, (progress - .1 * (i % 3)) / (1 - .1 * (i % 3)));
+  const lift = (1 - fall) * (76 + (i % 3) * 16);
+  flightArrow(air, px - lift * .28, py - lift, 1.3, 'rain', fade * Math.min(1, fall * 5));
  }
 }
 
 export function renderArcherField(g: Phaser.GameObjects.Graphics, field: GroundField, scroll: number, clock: number) {
  const { x, radius } = field;
  const y = field.groundY + scroll, fade = Math.min(1, field.remaining * 3);
- g.fillStyle(0xf59c50, .09 * fade).fillCircle(x, y, radius);
+ g.fillStyle(0xe48142, .16 * fade).fillCircle(x, y, radius);
  for (let i = 0; i < 8; i++) {
   const angle = i * Math.PI / 4;
-  g.lineStyle(1.6, 0xffba67, .61 * fade).beginPath()
+  g.lineStyle(1.6, 0xef994f, .68 * fade).beginPath()
    .arc(x, y, radius - 1, angle, angle + .52).strokePath();
   const reach = radius * (.29 + (i % 3) * .25);
   const height = 4 + (Math.sin(clock * 7 + i * 1.88) + 1) * 3;
@@ -182,27 +235,69 @@ export function renderSkillEffect(g: Phaser.GameObjects.Graphics, effect: Effect
  const alpha = Math.min(1, opacity * 1.6);
  switch (kind) {
   case 'twinCut': {
-   const reach = radius * (.6 + progress);
-   g.lineStyle(4, color, alpha).beginPath().arc(x - 4, y, reach, -.95, 1.2).strokePath();
-   if (progress > .16) g.lineStyle(3, 0xffedc5, alpha).beginPath().arc(x + 4, y, reach, 2.1, 4.2).strokePath();
+   const hand = angle + Math.PI / 2;
+   const pairedCut = (time: number, side: number, tint: number) => {
+    if (time < 0 || time > 1) return;
+    const strength = Math.sin(Math.PI * time) ** .6;
+    const shift = side * (3 + time * 9), cx = x + Math.cos(hand) * shift, cy = y + Math.sin(hand) * shift;
+    const strokeAngle = angle + side * .68;
+    const dx = Math.cos(strokeAngle), dy = Math.sin(strokeAngle), reach = radius * (1.06 + time * .4);
+    g.fillStyle(tint, strength * .9).fillTriangle(cx - dx * reach, cy - dy * reach,
+     cx + dx * reach, cy + dy * reach, cx - dy * 6 * side, cy + dx * 6 * side);
+    g.lineStyle(2.2, 0xfff0cf, strength).lineBetween(cx - dx * reach * .75, cy - dy * reach * .75,
+     cx + dx * reach, cy + dy * reach);
+    g.fillStyle(tint, strength).fillRect(cx + dx * 10 - 1, cy + dy * 10 - 1, 3, 3);
+   };
+   pairedCut(progress * 1.48 + .13, -1, 0xf4a54c);
+   pairedCut((progress - .25) * 1.5, 1, 0xda794e);
    break;
   }
   case 'forkShot': {
-   const t = Math.min(1, progress * 4);
-   const dx = x2 - x, dy = y2 - y, length = Math.hypot(dx, dy) || 1;
-   const tx = x + dx * t, ty = y + dy * t;
-   g.lineStyle(2, color, alpha).lineBetween(tx - dx * .24, ty - dy * .24, tx, ty);
-   const ux = dx / length, uy = dy / length;
-   g.fillStyle(0xe3ffe2, alpha).fillTriangle(tx, ty, tx - 9*ux + 4*uy, ty - 9*uy - 4*ux, tx - 9*ux - 4*uy, ty - 9*uy + 4*ux);
+   const t = Math.min(1, .45 + progress * 3.6);
+   const dx = x2 - x, dy = y2 - y;
+   flightArrow(g, x + dx * t, y + dy * t, Math.atan2(dy, dx), 'fork', alpha * (t < 1 ? 1 : opacity));
    break;
   }
   case 'duskSeal': {
-   const reach = radius * (1.1 - .75 * progress);
-   g.lineStyle(2, color, alpha).strokeCircle(x, y, reach);
-   g.lineStyle(3, 0xffccff, alpha).beginPath().moveTo(x,y-reach).lineTo(x+reach*.55,y)
-    .lineTo(x,y+reach).lineTo(x-reach*.55,y).closePath().strokePath();
+   const closing = Math.min(1, progress * 2.65), reach = radius * (1 - .78 * closing);
+   for (let i = 0; i < 4; i++) {
+    const a = Math.PI / 4 + i * Math.PI / 2 + (1 - closing) * .45;
+    const dx = Math.cos(a), dy = Math.sin(a), cx = x + dx * reach, cy = y + dy * reach;
+    g.fillStyle(0x4b265b, alpha).fillTriangle(cx - dy * 5, cy + dx * 5, cx + dy * 5, cy - dx * 5,
+     cx - dx * 9, cy - dy * 9);
+    g.lineStyle(1.75, color, alpha).lineBetween(cx, cy, cx - dx * 8, cy - dy * 8);
+   }
+   if (closing > .7) {
+    const burst = (closing - .7) / .3;
+    g.fillStyle(0xffdaf5, alpha).fillCircle(x, y, 3 + 3 * burst);
+    g.lineStyle(2, color, opacity * burst).strokeCircle(x, y, 7 + radius * progress);
+   }
    break;
   }
+  case 'orbSplit': {
+   const flare = Math.min(1, opacity * 1.7), reach = 5 + radius * progress;
+   g.fillStyle(0xffd5f3, opacity * .6).fillCircle(x, y, Math.max(1, 7 * opacity));
+   for (const offset of [-1.55, Math.PI, 1.55]) {
+    const a = angle + offset, dx = Math.cos(a), dy = Math.sin(a);
+    const edge = x + dx * reach, height = y + dy * reach;
+    g.fillStyle(0xff84c7, flare).fillTriangle(edge + dx * 5, height + dy * 5,
+     edge - dx * 4 - dy * 4, height - dy * 4 + dx * 4, edge - dx * 4 + dy * 4, height - dy * 4 - dx * 4);
+    g.lineStyle(1.4, 0xffe3f4, flare).lineBetween(edge, height, edge - dx * 5, height - dy * 5);
+   }
+   break;
+  }
+  case 'shotImpact': {
+   const reach = 4 + radius * progress;
+   for (const offset of [-.92, -.46, .46, .92]) {
+    const a = angle + offset, dx = Math.cos(a), dy = Math.sin(a);
+    g.lineStyle(1.5, color, opacity).lineBetween(x + dx * reach * .48, y + dy * reach * .48, x + dx * reach, y + dy * reach);
+   }
+   g.fillStyle(0xfff4df, opacity).fillEllipse(x, y, 4 + 3 * opacity, 3);
+   break;
+  }
+  case 'parrySpark':
+   renderParrySpark(g, effect, opacity);
+   break;
   case 'whirl':
    renderSwordCut(g, effect, opacity);
    break;
@@ -247,33 +342,46 @@ export function renderSkillEffect(g: Phaser.GameObjects.Graphics, effect: Effect
    g.lineStyle(2, color, opacity).strokeCircle(x2, y2, radius * (.4 + progress));
    break;
   }
-  case 'lance':
-  case 'deadeye':
+  case 'deadeye': {
+   const reach = radius * (.5 + progress);
+   g.lineStyle(2, color, alpha).strokeCircle(x, y - 6, reach * .55);
+   for (const offset of [-.9, -.42, .42, .9]) {
+    const a = angle + offset, dx = Math.cos(a), dy = Math.sin(a);
+    g.lineStyle(1.8, 0xffecbc, alpha).lineBetween(x + dx * reach * .45, y - 6 + dy * reach * .45,
+     x + dx * reach, y - 6 + dy * reach);
+   }
+   break;
+  }
+  case 'lance': {
+   const dx = x2 - x, dy = y2 - y, length = Math.hypot(dx, dy) || 1;
+   const ux = dx / length, uy = dy / length;
+   const advance = Math.min(1, .33 + progress * 4);
+   const tipX = x + dx * advance, tipY = y + dy * advance;
+   const backX = tipX - ux * Math.min(length * advance, 56);
+   const backY = tipY - uy * Math.min(length * advance, 56);
+   g.lineStyle(3, 0xcb7940, opacity * .5).lineBetween(x + ux * 12, y + uy * 12, backX, backY);
+   const width = Math.min(12, radius * .46);
+   g.fillStyle(0x783d30, alpha).fillTriangle(backX - uy * width, backY + ux * width,
+    backX + uy * width, backY - ux * width, tipX, tipY);
+   g.fillStyle(0xffc46a, alpha).fillTriangle(backX - uy * width * .55, backY + ux * width * .55,
+    backX + uy * width * .55, backY - ux * width * .55, tipX, tipY);
+   g.lineStyle(2, 0xfff2c8, alpha).lineBetween(backX, backY, tipX, tipY);
+   if (progress < .42) g.lineStyle(2, color, opacity).lineBetween(x + ux * 19 - uy * 8, y + uy * 19 + ux * 8,
+    x + ux * 19 + uy * 8, y + uy * 19 - ux * 8);
+   break;
+  }
   case 'prism': {
    const dx = x2 - x, dy = y2 - y, length = Math.hypot(dx, dy) || 1;
-   const width = kind === 'lance' ? radius * alpha : kind === 'prism' ? 8 : 4;
-   const ox = dy / length * width, oy = -dx / length * width;
-   if (kind === 'lance') {
-    g.fillStyle(color, alpha * .86).fillTriangle(x - ox, y - oy, x + ox, y + oy, x2, y2);
-    const tip = Math.min(1, .22 + progress * 4), tx = x + dx * tip, ty = y + dy * tip;
-    g.fillStyle(0xfff1b4, alpha).fillTriangle(tx, ty, tx - dx * .22 + ox * .48, ty - dy * .22 + oy * .48,
-     tx - dx * .22 - ox * .48, ty - dy * .22 - oy * .48);
-   } else {
-    g.lineStyle(width + 3, kind === 'deadeye' ? 0xa45026 : color, alpha * .66).lineBetween(x, y, x2, y2);
-    if (kind === 'prism') g.lineStyle(2, 0x65f1ea, alpha).lineBetween(x + ox, y + oy, x2, y2);
-   }
-   g.lineStyle(kind === 'deadeye' ? 2 : 3, 0xfff5d5, alpha).lineBetween(x, y, x2, y2);
-   const marker = radius * (.65 + progress * .72);
-   g.lineStyle(2, color, alpha).strokeCircle(x2, y2, kind === 'lance' ? marker * .45 : marker);
-   if (kind === 'prism') {
-    g.lineStyle(1.5, 0xfbdeff, alpha).lineBetween(x - ox * .56, y - oy * .56, x2, y2);
-    g.fillStyle(0xc2fffa, alpha).fillTriangle(x2 - marker, y2, x2, y2 - marker, x2 + marker, y2);
-    g.fillStyle(0x856ee1, alpha * .9).fillTriangle(x2 - marker, y2, x2, y2 + marker, x2 + marker, y2);
-   } else if (kind === 'deadeye') {
-    g.lineBetween(x2 - marker - 6, y2, x2 - marker + 4, y2).lineBetween(x2 + marker - 4, y2, x2 + marker + 6, y2)
-     .lineBetween(x2, y2 - marker - 6, x2, y2 - marker + 4).lineBetween(x2, y2 + marker - 4, x2, y2 + marker + 6);
-    g.fillStyle(0xffd68d, alpha).fillTriangle(x2 - ox, y2 - oy, x2 + ox, y2 + oy, x2 + dx / length * 14, y2 + dy / length * 14);
-   }
+   const ox = dy / length * 4, oy = -dx / length * 4;
+   g.lineStyle(4, 0x7751c9, alpha * .8).lineBetween(x, y, x2, y2);
+   g.lineStyle(1.6, 0xc5fff9, alpha).lineBetween(x + ox, y + oy, x2, y2);
+   g.lineStyle(1.4, 0xf2a7ff, alpha).lineBetween(x - ox, y - oy, x2, y2);
+   const reach = 5 + radius * progress * .65;
+   const facets = [new Phaser.Math.Vector2(x2, y2 - reach), new Phaser.Math.Vector2(x2 + reach * .68, y2),
+    new Phaser.Math.Vector2(x2, y2 + reach), new Phaser.Math.Vector2(x2 - reach * .68, y2)];
+   g.fillStyle(0x393568, opacity * .9).fillPoints(facets, true);
+   g.lineStyle(2, 0xc9fff8, alpha).strokePoints(facets, true);
+   g.fillStyle(0xf4d7ff, alpha).fillTriangle(x2, y2 - reach * .64, x2 + reach * .45, y2, x2, y2 + reach * .55);
    break;
   }
   case 'ricochetImpact': {

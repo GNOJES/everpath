@@ -80,6 +80,9 @@ it('plays distinct final boss attacks and exactly one clear cue', () => {
  warden.timer = 0;
  sim.update(.05);
  expect(cues.at(-1)).toBe('wardenRing');
+ warden.timer = 0;
+ sim.update(.05);
+ expect(cues.at(-1)).toBe('wardenDiagonal');
  sim.damageEnemy(warden, 1e6);
  sim.damageEnemy(warden, 1e6);
  expect(cues.filter(cue => cue === 'victory')).toHaveLength(1);
@@ -99,4 +102,17 @@ it('defines distinct sound profiles for shaman, pickups, and weapon evolution', 
  const profiles = additions.map(id => COMBAT_SOUNDS[id]);
  expect(profiles.every(Boolean)).toBe(true);
  expect(new Set(profiles.map(profile => JSON.stringify(profile))).size).toBe(profiles.length);
+});
+
+it('signals skeleton arrow release and flower spirit defeat separately', () => {
+ const sim = new GameSimulation('warrior', parseSave(null), () => .5);
+ const cues: CombatSound[] = [];
+ sim.onSound = cue => cues.push(cue);
+ const archer = sim.spawnEnemy('skeleton', 216, 340)!;
+ archer.timer = 0;
+ sim.update(.05);
+ expect(cues.filter(cue => cue === 'enemyBow')).toHaveLength(1);
+ const spirit = sim.spawnEnemy('briar', 216, 180)!;
+ sim.damageEnemy(spirit, 1e6);
+ expect(cues.at(-1)).toBe('briarDefeat');
 });

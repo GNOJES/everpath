@@ -43,6 +43,9 @@ export const COMBAT_SOUNDS: Record<CombatSound, SoundProfile> = {
  healPickup: { tones: [[523, 587, .12, .065, 'sine'], [659, 784, .18, .065, 'triangle', .06], [988, 1046, .22, .055, 'sine', .12]] },
  evolve: { tones: [[392, 392, .16, .08, 'triangle'], [523, 523, .18, .08, 'triangle', .08], [659, 659, .22, .085, 'sine', .16], [1046, 1046, .42, .095, 'triangle', .24]], noise: [2400, .18, .07, .22] },
  // Enemy telegraphs, releases and outcomes.
+ enemyBow: { tones: [[268, 154, .058, .043, 'triangle']], noise: [2700, .063, .072, 0, 1050], tail: [1240, .035, .044, .018, 620] },
+ briarDefeat: { tones: [[235, 92, .20, .09, 'triangle'], [698, 696, .22, .052, 'sine', .11], [1047, 1040, .28, .043, 'sine', .18]], noise: [1490, .16, .13, 0, 510] },
+ wardenDiagonal: { tones: [[392, 233, .10, .068, 'triangle'], [494, 294, .10, .065, 'triangle', .085], [587, 349, .14, .062, 'triangle', .17]], noise: [1900, .22, .085, 0, 710] },
  shamanCast: { tones: [[148, 215, .14, .065, 'sine'], [215, 132, .18, .055, 'triangle', .07]], noise: [760, .20, .095] },
  shamanImpact: { tones: [[164, 72, .22, .11, 'triangle'], [310, 128, .20, .07, 'sine', .03]], noise: [1180, .26, .16] },
  grormWarn: { tones: [[62, 103, .32, .13, 'triangle'], [115, 84, .27, .068, 'triangle', .18]], noise: [290, .32, .12] },

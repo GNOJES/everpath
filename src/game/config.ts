@@ -20,6 +20,11 @@ export const PERMANENT: Record<PermanentId, { name: string; subtitle: string; ic
 export const BOSS_PATTERN = { windup: 1.15, dashSpeed: 660, dashDuration: .25, recover: 1.6, chase: 3.2, slamRadius: 75, slamDelay: 1.35, slamDamage: 1.4 };
 export const PAIRED_GRORM = { recover: 2.15, slamRadius: 60 };
 export const FIRST_GRORM = { volleyRange: 150, volleySpeed: 205, volleyDamage: .72 };
+export const WARDEN_ATTACKS = ['roots', 'fan', 'ring', 'diagonal'] as const;
+export const WARDEN_FAN = { radius: 245 + WORLD.playerRadius, halfAngle: .42, windup: .90, enragedWindup: .78 };
+export const nextWardenAttack = (index = 0) => WARDEN_ATTACKS[index % WARDEN_ATTACKS.length];
+export const wardenRingCount = (enraged: boolean) => enraged ? 14 : 10;
+
 
 export const CAMPAIGN = { finalAt: 600, approachAt: 585, arenaLimit: 100, reinforcementInterval: 4, maxReinforcements: 3, clearGold: 300, arenaHeal: .2, rankMax: 3 };
 export const TIME_STOP = { maxCharges: 3, duration: 2, prices: [180, 320, 500] };

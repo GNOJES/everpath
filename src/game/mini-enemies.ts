@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { BOSS_PATTERN, FLOWER_VINES, WORLD as W } from './config';
+import { BOSS_PATTERN, FLOWER_VINES, WARDEN_FAN, nextWardenAttack, wardenRingCount, WORLD as W } from './config';
 import { clamp } from './math';
 import type { Enemy, EnemyKind, Hazard, Vec } from './types';
 
@@ -43,7 +43,7 @@ export function renderMiniBossTell(g: Graphics, e: Enemy, clearCharge = false) {
  if (e.kind === 'boss' && e.phase === 'warn') renderChargeLane(g, e, clearCharge);
  if (e.kind !== 'warden') return;
  if (e.phase === 'warn') renderFan(g, e);
- else if (e.phase === 'chase' && (e.wardenAttack ?? 0) % 3 === 2 && e.timer < .55) renderRing(g, e);
+ else if (e.phase === 'chase' && nextWardenAttack(e.wardenAttack) === 'ring' && e.timer < .55) renderRing(g, e);
 }
 
 function renderChargeLane(g: Graphics, {x, y, aim, radius, timer}: Enemy, clearCharge: boolean) {
@@ -66,50 +66,64 @@ function renderChargeLane(g: Graphics, {x, y, aim, radius, timer}: Enemy, clearC
  }
 }
 
+function wardenSector(g: Graphics, x: number, y: number, angle: number, radius: number) {
+ const { halfAngle } = WARDEN_FAN;
+ g.beginPath().moveTo(x, y).arc(x, y, radius, angle - halfAngle, angle + halfAngle).closePath();
+ return g;
+}
+
 function renderFan(g: Graphics, { x, y, aim, timer, hp, maxHp }: Enemy) {
  const { ink, light, fill } = telegraphs.warden;
- const windup = hp <= maxHp / 2 ? .78 : .90;
- const progress = clamp(1 - timer / windup, 0, 1);
+ const { radius, halfAngle, windup, enragedWindup } = WARDEN_FAN;
+ const progress = clamp(1 - timer / (hp <= maxHp / 2 ? enragedWindup : windup), 0, 1);
  const angle = Math.atan2(aim.y, aim.x);
- const fan = [new Phaser.Math.Vector2(x, y)];
- const sweep = [new Phaser.Math.Vector2(x, y)];
- const reach = 245;
- for (let i = -2; i <= 2; i++) {
-  const spoke = angle + i * .21;
-  fan.push(new Phaser.Math.Vector2(x + Math.cos(spoke) * reach, y + Math.sin(spoke) * reach));
-  sweep.push(new Phaser.Math.Vector2(x + Math.cos(spoke) * reach * progress, y + Math.sin(spoke) * reach * progress));
- }
- g.fillStyle(fill, .18 + progress * .18).fillPoints(fan, true);
- if (progress > .04) g.fillStyle(ink, .22 + progress * .2).fillPoints(sweep, true);
- g.lineStyle(3, ink, .82).strokePoints(fan, true);
- for (const point of fan.slice(1)) {
-  g.lineStyle(1.5, light, .95).lineBetween(x, y, point.x, point.y);
- }
+ wardenSector(g.fillStyle(fill, .14 + progress * .1), x, y, angle, radius).fillPath();
+ if (progress > .04) wardenSector(g.fillStyle(ink, .12 + progress * .12), x, y, angle, radius * progress).fillPath();
+ wardenSector(g.lineStyle(2.3, ink, .87), x, y, angle, radius).strokePath();
+ // A bright arc marks the actual contact boundary. The projectile lanes appear only on release.
+ g.lineStyle(1.3, light, .9).beginPath().arc(x, y, radius - 1.4, angle - halfAngle, angle + halfAngle).strokePath();
+}
+
+export function renderWardenSweep(g: Graphics, from: Vec, angle: number, opacity: number, reduced: boolean) {
+ const { radius, halfAngle } = WARDEN_FAN;
+ const { ink, light } = telegraphs.warden;
+ if (!reduced) wardenSector(g.fillStyle(ink, opacity * .23), from.x, from.y, angle, radius).fillPath();
+ g.lineStyle(2.4, light, opacity).beginPath().arc(from.x, from.y, radius, angle - halfAngle, angle + halfAngle).strokePath();
 }
 
 function renderRing(g: Graphics, e: Enemy) {
  const { ink, light } = telegraphs.warden;
- const count = e.hp <= e.maxHp / 2 ? 14 : 10;
+ const count = wardenRingCount(e.hp <= e.maxHp / 2);
  const reach = e.radius + 13 + 14 * clamp(1 - e.timer / .55, 0, 1);
  for (let i = 0; i < count; i++) {
   const angle = e.seed + i * 2 * Math.PI / count;
   const dx = Math.cos(angle), dy = Math.sin(angle);
   const x = e.x + dx * reach, y = e.y + dy * reach;
   g.lineStyle(5, ink, .86).lineBetween(x - dx * 13, y - dy * 13, x, y);
-  g.lineStyle(2, light, 1).lineBetween(x - dx * 13, y - dy * 13, x, y);
+  g.fillStyle(light, .96).fillTriangle(
+   x + dx * 2, y + dy * 2,
+   x - dx * 6 - dy * 2.5, y - dy * 6 + dx * 2.5,
+   x - dx * 6 + dy * 2.5, y - dy * 6 - dx * 2.5,
+  );
  }
 }
 
-export function renderMiniBossHazard(g: Graphics, h: Hazard, progress: number) {
+export function renderMiniBossHazard(g: Graphics, h: Hazard, progress: number, reduced = false) {
  if (h.kind === 'vines') {
   const { halfWidth, halfHeight } = FLOWER_VINES;
   const point = (along: number, across: number) => new Phaser.Math.Vector2(
    h.x + (h.horizontal ? along : across), h.y + (h.horizontal ? across : along),
   );
-  const grow = h.fired ? 1 : .46 + progress * .54;
+  const grow = h.fired || reduced ? 1 : .46 + progress * .54;
   const life = h.fired ? clamp(h.life / FLOWER_VINES.duration, 0, 1) : 1;
-  g.fillStyle(0x98db8a, (h.fired ? .22 : .08 + progress * .09) * life)
-   .fillEllipse(h.x, h.y, 2 * (h.horizontal ? halfHeight : halfWidth), 2 * (h.horizontal ? halfWidth : halfHeight));
+  const width = 2 * (h.horizontal ? halfHeight : halfWidth), height = 2 * (h.horizontal ? halfWidth : halfHeight);
+  const left = h.x - width / 2, top = h.y - height / 2;
+  g.fillStyle(0x5d9a5b, (h.fired ? .24 : .08 + progress * .09) * life).fillRect(left, top, width, height);
+  g.lineStyle(1.15, 0x3c7654, .65 * life).strokeRect(left, top, width, height);
+  for (const along of [-halfHeight, halfHeight]) {
+   const a = point(along, -halfWidth), b = point(along, halfWidth);
+   g.lineStyle(2, 0xd9f8b6, .72 * life).lineBetween(a.x, a.y, b.x, b.y);
+  }
   for (const side of [-1, 1]) {
    const path = [];
    for (let along = -halfHeight; along <= halfHeight; along += 6) {
@@ -132,8 +146,8 @@ export function renderMiniBossHazard(g: Graphics, h: Hazard, progress: number) {
  if (!kind) return false;
  const { ink, light, fill } = telegraphs[kind];
  const { x, y, radius } = h;
- const fade = kind === 'grorm' && h.fired ? clamp(h.life / .45, 0, 1) : 1;
- g.fillStyle(fill, (h.fired ? .4 : .13 + progress * .12) * fade).fillCircle(x, y, radius);
+ const fade = h.fired ? clamp(h.life / .45, 0, 1) : 1;
+ g.fillStyle(fill, (h.fired ? .31 : .10 + progress * .12) * fade).fillCircle(x, y, radius);
  g.lineStyle(2, ink, .7 * fade).strokeCircle(x, y, radius);
  g.lineStyle(1.3, light, .85 * fade).strokeCircle(x, y, radius - 2);
  if (!h.fired && progress > 0) {
@@ -143,30 +157,43 @@ export function renderMiniBossHazard(g: Graphics, h: Hazard, progress: number) {
  const detail = kind === 'briar' ? .56 : .48;
  const size = radius * detail * (h.fired ? 1.2 : .85 + progress * .15);
  if (kind === 'briar') {
+  const bloom = h.fired ? (reduced ? 1 : 1 + .45 * (1 - fade)) : .4 + progress * .6;
   for (let i = 0; i < 6; i++) {
    const a = i * Math.PI / 3 + Math.PI / 6;
-   const petalX = x + Math.cos(a) * size * .67, petalY = y + Math.sin(a) * size * .67;
-   const petal = 2 + progress * 2 + (h.fired ? 2 : 0);
-   g.fillStyle(i % 2 ? 0x92e3aa : 0xf2b6d2, h.fired ? .87 : .65)
-    .fillEllipse(petalX, petalY, petal * 1.5, petal);
+   const petalX = x + Math.cos(a) * size * bloom, petalY = y + Math.sin(a) * size * bloom;
+   const petal = 3 + progress * 2 + (h.fired ? 2 : 0);
+   g.lineStyle(1.4, ink, fade * .72).lineBetween(x, y, petalX, petalY);
+   g.fillStyle(h.fired ? 0xf29abb : 0xeec0d0, fade * .88).fillEllipse(petalX, petalY, petal * 1.65, petal);
   }
-  g.fillStyle(light, .9).fillCircle(x, y, 2 + 2 * progress);
+  g.fillStyle(light, fade).fillCircle(x, y, h.fired ? 5 : 2 + 2 * progress);
  } else if (kind === 'warden') {
-  const root = [[x, y - size], [x, y + size * .1], [x - size * .4, y + size * .38], [x - size * .75, y + size * .38]]
-   .map(([px, py]) => new Phaser.Math.Vector2(px, py));
-  const branch = [[x, y - size * .16], [x + size * .42, y + size * .03], [x + size * .72, y + size * .48]]
-   .map(([px, py]) => new Phaser.Math.Vector2(px, py));
-  g.lineStyle(5, ink, .88).strokePoints(root, false).strokePoints(branch, false);
-  g.lineStyle(2, light, .95).strokePoints(root, false).strokePoints(branch, false);
- } else if (kind === 'shaman') {
-  for (let i = 0; i < 3; i++) {
-   const a = i * Math.PI * 2 / 3 - Math.PI / 6, bx = x + Math.cos(a) * size * .58, by = y + Math.sin(a) * size * .58;
-   const r = (4 + 3 * progress) * (h.fired ? 1.25 : 1);
-   g.lineStyle(2, ink, .9).strokeCircle(bx, by, r);
-   g.fillStyle(light, .85).fillCircle(bx, by, r * .45);
+  const axis = h.formation === 'diagonal' ? Math.atan2(36, 68) : -Math.PI / 2;
+  const growth = h.fired && !reduced ? 1 + .25 * (1 - fade) : .75 + progress * .25;
+  const point = (along: number, across: number) => new Phaser.Math.Vector2(
+   x + size * growth * (Math.cos(axis) * along - Math.sin(axis) * across),
+   y + size * growth * (Math.sin(axis) * along + Math.cos(axis) * across),
+  );
+  const trunk = [point(-.85, 0), point(-.27, -.08), point(.16, .12), point(.83, 0)];
+  const forks = [[point(-.27, -.08), point(.02, -.45), point(.65, -.58)],
+   [point(.16, .12), point(.42, .50), point(.68, .59)]];
+  g.lineStyle(5, ink, .9 * fade).strokePoints(trunk, false);
+  for (const branch of forks) g.strokePoints(branch, false);
+  g.lineStyle(1.8, light, .9 * fade).strokePoints(trunk, false);
+  for (const branch of forks) g.strokePoints(branch, false);
+  if (h.formation === 'diagonal') {
+   const tips = [point(.47, -.38), point(.91, 0), point(.47, .38)];
+   g.lineStyle(2.5, 0xf5c9dc, .9 * fade).strokePoints(tips, false);
   }
-  g.lineStyle(2, ink, .88).lineBetween(x - size * .4, y, x + size * .4, y).lineBetween(x, y - size * .4, x, y + size * .4);
-  g.fillStyle(light, 1).fillCircle(x, y, 2.5);
+ } else if (kind === 'shaman') {
+  const popping = h.fired && !reduced ? (1 - fade) : 0;
+  for (let i = 0; i < 4; i++) {
+   const a = i * Math.PI * .5 - Math.PI / 5;
+   const bx = x + Math.cos(a) * size * (.32 + i * .14), by = y + Math.sin(a) * size * .66 - popping * 6;
+   const r = (3.4 + i % 3 * 1.4 + progress * 2) * (1 + popping * .5);
+   g.lineStyle(1.6, ink, .83 * fade).strokeCircle(bx, by, r);
+   if (h.fired) g.lineStyle(1.5, light, fade).beginPath().arc(bx, by, r - 1, -2.7, .55).strokePath();
+   else g.fillStyle(light, .85).fillCircle(bx - r * .3, by - r * .3, 1.5);
+  }
  } else {
   // Keep the warning readable around the boss's feet. The three cracks open outward on impact.
   const reach = h.fired ? radius * (.50 + .34 * (1 - fade)) : radius * (.42 + .1 * progress);

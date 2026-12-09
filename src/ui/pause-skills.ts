@@ -2,7 +2,7 @@ import { ARCHER_FIELDS, BALANCE, BLAST_ARROW_AIM_RANGE, EVOLUTIONS, FROST_AURA, 
 import { effects } from '../game/hero-balance';
 import { archerHitLimit, attackSkillStats, warriorBlockLimit } from '../game/skill-stats';
 import type { GameSimulation } from '../game/simulation';
-import type { PassiveId, SkillId, Upgrade } from '../game/types';
+import type { HeroId, PassiveId, SkillId, Upgrade } from '../game/types';
 import { escapeHtml } from './html';
 import { skillIcon } from './skill-icons';
 
@@ -25,7 +25,10 @@ function primaryStats(sim: GameSimulation, id: SkillId, rank: number): Stat[] {
  }
  const { damage } = attackSkillStats(id, rank, sim.power, sim.haste);
  if (id === 'blastArrow') return [{ label: '폭발 피해', value: number(damage) }, { label: '장판 1회 피해', value: number(damage * ARCHER_FIELDS.burnDamageScale) }];
- if (id === 'meteor') return [{ label: '낙하당 피해', value: number(damage / METEOR_SHOWER.waves) }, { label: `${METEOR_SHOWER.waves}회 합계`, value: number(damage) }];
+ if (id === 'rain' || id === 'meteor') {
+  const { waves } = id === 'rain' ? effects.rain : METEOR_SHOWER;
+  return [{ label: '낙하당 피해', value: number(damage / waves) }, { label: `${waves}회 합계`, value: number(damage) }];
+ }
  const labels: Partial<Record<SkillId, string>> = {
   blade: '검기당 첫 피해', multishot: '화살당 피해', prism: '광선당 피해', ricochet: '첫 대상 피해',
   twinCut: '타격당 피해', forkShot: '화살당 피해', duskSeal: '단일 피해',
@@ -90,7 +93,7 @@ function extraSkillValues(sim: GameSimulation, id: SkillId, rank: number): strin
   case 'sunder': return [interval, `사거리 ${radius}`];
   case 'multishot': return [interval, `화살 ${cfg.count + (level - 1) * effects.multishot.countStep}발`];
   case 'pierce': return [interval, '관통 횟수 제한 없음'];
-  case 'rain': return [interval, `낙하 반경 ${number(radius)}`];
+  case 'rain': return [interval, `낙하 반경 ${number(radius)}`, `${seconds(effects.rain.interval)}마다 ${effects.rain.waves}회`];
   case 'ricochet': return [interval, `최대 ${cfg.count + index}명 명중`];
   case 'blastArrow': return [interval, `반경 ${radius} · ${seconds(effects.blastArrow.duration[index])} 지속`, `조준 거리 ${BLAST_ARROW_AIM_RANGE}`];
   case 'deadeye': return [interval, `사거리 ${radius}`];
@@ -118,13 +121,18 @@ function passiveStats(id: PassiveId, level: number): Stat[] {
  return stats;
 }
 
+export function weaponEvolutionHint(hero: HeroId) {
+ const { passive, requiredPassiveLevel } = EVOLUTIONS[hero];
+ return `${HEROES[hero].weapon} ${BALANCE.weaponMax}단계, ${PASSIVES[passive].name} ${requiredPassiveLevel}단계 이상`;
+}
+
 export function renderPauseSkills(sim: GameSimulation) {
  const { hero, skills, weaponLevel, evolved, passives } = sim.state;
  const { weapon, upgradeDescription, icon: weaponIcon } = HEROES[hero];
  const evolution = EVOLUTIONS[hero];
  const learned = [
   { name: evolved ? evolution.name : weapon, icon: weaponIcon, rank: evolved ? '진화' : `Lv.${weaponLevel} / ${BALANCE.weaponMax}`,
-   description: evolved ? evolution.description : upgradeDescription, values: weaponValues(sim) },
+   description: evolved ? evolution.description : upgradeDescription, evolutionHint: evolved ? '' : weaponEvolutionHint(hero), values: weaponValues(sim) },
   ...HEROES[hero].skills.filter(id => skills[id] > 0).map(id => {
    const skill = SKILLS[id];
    return { ...skill, rank: `Lv.${skills[id]} / ${skillRankLimit(skill)}`, values: [...primaryStats(sim, id, skills[id]).map(statText), ...extraSkillValues(sim, id, skills[id])] };
@@ -136,6 +144,6 @@ export function renderPauseSkills(sim: GameSimulation) {
  ];
  return `<ul class="pause-skills">${learned.map(skill => `<li><details name="pause-loadout">
   <summary>${skillIcon(skill.icon)}<span class="pause-skill-name"><strong>${escapeHtml(skill.name)}</strong><small>${skill.values[0]}</small></span><b>${skill.rank}</b><i aria-hidden="true"></i></summary>
-  <div class="pause-skill-detail"><p>${escapeHtml(skill.description)}</p><ul class="pause-skill-values">${skill.values.map(value => `<li>${value}</li>`).join('')}</ul></div>
+  <div class="pause-skill-detail"><p>${escapeHtml(skill.description)}</p>${'evolutionHint' in skill && skill.evolutionHint ? `<p><strong>${escapeHtml(skill.evolutionHint)}</strong></p>` : ''}<ul class="pause-skill-values">${skill.values.map(value => `<li>${value}</li>`).join('')}</ul></div>
  </details></li>`).join('')}</ul>`;
 }
