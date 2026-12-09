@@ -3,7 +3,7 @@ import { BALANCE as B, WORLD as W, HEROES, EVOLUTIONS, ENEMIES, SKILLS, PERMANEN
 import { effects, weaponRules } from './hero-balance';
 import { clamp, distance, normalize, unit } from './math';
 import { availableUpgrades, rollUpgrades } from './progression';
-import { MIXED_WAVE_RECOVERY, spawnInterval, chooseEnemyKind, MIDDLE_BOSS_WAVES, openingProgress } from './encounters';
+import { MIXED_WAVE_RECOVERY, spawnInterval, chooseEnemyKind, MIDDLE_BOSS_WAVES, openingProgress, regularXpScale } from './encounters';
 import { archerHitLimit, attackSkillStats, warriorBlockLimit } from './skill-stats';
 import type { CombatFeedback, CombatSound, DamageCause, FieldShot, GroundField, Hazard, HeroId, SaveData, RunState, Vec, EnemyKind, Enemy, Projectile, Pickup, Effect, PassiveId, RunResult, SkillId, SkillShot } from './types';
 const SHIELD_FX_COLOR = 0x8ce6ff;
@@ -94,7 +94,11 @@ export class GameSimulation {
    }
    if (s.finalSpawned && s.elapsed >= CAMPAIGN.finalAt + CAMPAIGN.arenaLimit) { p.shield = 0; p.invincible = 0; this.damagePlayer(p.hp); return; }
    this.spawnTimer -= dt;
-   if (this.spawnTimer <= 0) { this.spawnWave(); this.spawnTimer = spawnInterval(s.elapsed); }
+   if (this.spawnTimer <= 0) {
+    this.spawnWave();
+    this.spawnTimer = spawnInterval(s.elapsed);
+    if (s.elapsed < 120 && s.enemies.length <= 3) this.spawnTimer *= .7 + .3 * openingProgress(s.elapsed);
+   }
    if (!s.finalSpawned && s.elapsed >= s.nextBoss) this.spawnMiddleBossWave();
    this.moveEnemies(dt); if (p.hp <= 0) return;
   }
@@ -170,8 +174,8 @@ export class GameSimulation {
   const { elapsed, player, enemies, finalSpawned } = this.state;
   if (finalSpawned && enemies.filter(enemy => enemy.reinforcement && enemy.hp > 0).length >= CAMPAIGN.maxReinforcements) return;
   if (this.state.spawned === 0) {
-   for (const x of [164, 216, 268]) {
-    if (this.spawnEnemy('slime', x, 171)) this.regularSpawns++;
+   for (const [x, y] of [[94, 128], [216, 110], [338, 128], [146, 171], [216, 171], [286, 171]]) {
+    if (this.spawnEnemy('slime', x, y)) this.regularSpawns++;
    }
    return;
   }
@@ -938,7 +942,6 @@ export class GameSimulation {
   const wave = isBoss(enemy.kind) ? MIDDLE_BOSS_WAVES.find(w => w.at === enemy.middleWave) : undefined;
   const reward = wave?.enemies.find(member => member.kind === enemy.kind);
   this.dropPickup(enemy, reward?.gold);
-  const openingXp = .78 * (1 - openingProgress(s.elapsed));
   let xp = ENEMIES[enemy.kind].xp;
   if (wave && reward) {
    // Use one level threshold for the whole wave, however long it takes to finish.
@@ -947,7 +950,7 @@ export class GameSimulation {
    this.middleWaveXpBase.set(wave.at, base);
    xp = Math.max(xp, base * (reward.xpBars + (firstKill ? wave.firstKillBonus : 0)));
   } else if (!isBoss(enemy.kind)) {
-   xp *= (B.regularXpScale + openingXp) * (enemy.elite ? 2 : 1);
+   xp *= regularXpScale(s.elapsed) * (enemy.elite ? 2 : 1);
   }
   this.pendingKillXp.push({ at: this.combatTime + deathDuration, xp: Math.round(xp) });
  }

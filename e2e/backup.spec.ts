@@ -6,7 +6,7 @@ test('download, preview, cancel and restore into a fresh installation', async ({
   version: 1, progressionEconomy: 2, gold: 286, invested: 87, upgrades: { attack: 2, speed: 1 },
   history: [{ runId: 'portable', time: 618, kills: 1312, hero: 'mage' }]
  })));
- await page.goto('/');
+ await page.goto('/?devtools');
  await page.getByRole('button', { name: '설정', exact: true }).click();
  const downloading = page.waitForEvent('download');
  await page.getByRole('button', { name: 'JSON 백업 내보내기' }).click();

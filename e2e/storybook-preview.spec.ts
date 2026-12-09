@@ -358,7 +358,8 @@ test('Mini World polish shows compact menus and a temporary guide on a small tou
    expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(568);
   };
   await page.getByRole('button', {name:'설정',exact:true}).tap();
-  await expect(page.getByRole('heading',{name:'소리와 저장'})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'사운드'})).toBeVisible();
+  await expect(page.locator('[data-action="diagnostics"], .backup-controls')).toHaveCount(0);
   await noScroll();
   await page.getByRole('button',{name:'설정 완료'}).tap();
   await page.getByRole('button',{name:'모험 시작'}).tap();

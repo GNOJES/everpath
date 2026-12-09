@@ -18,7 +18,7 @@ import { exportDiagnosticLog } from '../diagnostics/export';
 import type { HeroId, PermanentId, RunState, RunResult } from '../game/types';
 
 type Screen = 'title' | 'select' | 'run' | 'result' | 'shop' | 'settings' | 'diagnostics' | 'history';
-const battleMusicOptions = [[1, '미니 월드'], [2, '후렴 편곡'], [3, '예전 원곡']] as const;
+const battleMusicOptions = [[1, '미니 월드'], [2, '바람마루의 등불'], [3, '예전 원곡']] as const;
 const bossHints: Record<number, string> = {
  120: '바닥 화살표가 가리키는 돌진 경로에서 옆으로 벗어나세요.',
  240: '두 늑대의 돌진 경로를 살피고 옆으로 피하세요.',
@@ -32,7 +32,9 @@ export class App {
  private historyPage = 0;
  private historyReturn: Screen = 'settings';
  private rank = 0; private refundConfirm = false;
- private diagnostics = new DiagnosticsMonitor(); private diagnosticReturn: Screen = 'settings'; private diagnosticExporting = false; private diagnosticMessage = '';
+ private readonly previewRidge = import.meta.env.DEV && new URLSearchParams(location.search).get('music') === 'ridge';
+ private readonly developerTools = import.meta.env.DEV && new URLSearchParams(location.search).has('devtools');
+ private diagnostics = new DiagnosticsMonitor(this.developerTools); private diagnosticReturn: Screen = 'settings'; private diagnosticExporting = false; private diagnosticMessage = '';
  private scene: ForestScene; private game: Phaser.Game;
  private screen: Screen = 'title'; private hero: HeroId; private sim?: GameSimulation;
  private root: HTMLElement; private overlay: HTMLElement; private hud: HTMLElement; private previousStatus = ''; private lastHud = 0;
@@ -51,7 +53,7 @@ export class App {
   this.scene = new ForestScene(storybook, art === 'storybook-cc0', pack,
    pack === 'mini' && (this.miniPolish || preview?.get('enemies') === 'mini'), this.miniPolish,
    this.miniPolish, this.combatPolish);
-  this.scene.audio.bgm = preview?.get('music') === 'reprise' ? 2 : this.store.data.settings.bgm ?? 1;
+  this.scene.audio.bgm = this.previewRidge ? 2 : this.store.data.settings.bgm ?? 1;
   element.classList.toggle('storybook-preview', storybook);
   element.classList.toggle('mini-world', pack === 'mini');
   element.classList.toggle('mini-polish', this.miniPolish);
@@ -171,6 +173,7 @@ export class App {
  }
  private onSlider(event: Event) { if ((event.target as HTMLElement).id === 'diagnostics-note') { this.diagnostics.note = (event.target as HTMLTextAreaElement).value.slice(0, 200); return; } const input = event.target as HTMLInputElement; const key = input.dataset.volume as 'music' | 'sfx' | undefined; if (!key) return; this.scene.audio.unlock(); const value = Number(input.value) / 100; this.store.data.settings[key] = value; this.scene.audio[key] = value; this.store.write(); const label = this.overlay.querySelector(`#volume-${key}`); if (label) label.textContent = `${input.value}%`; this.syncSound(); }
  private startRun() {
+  this.scene.audio.bgm = this.previewRidge ? 2 : battleMusicOptions[Math.floor(Math.random() * battleMusicOptions.length)][0];
   this.store.data.lastHero = this.hero; this.store.write(); this.sim = new GameSimulation(this.hero, this.store.data, Math.random, this.rank); this.scene.setRun(this.sim); this.screen = 'run'; this.previousStatus = 'running'; this.render();
  }
  suspendForNative() { this.diagnostics.setForeground(false, 'native'); this.suspendInBackground(); this.store.write(); }
@@ -248,7 +251,7 @@ export class App {
   const warning = this.root.querySelector<HTMLElement>('#save-warning')!;
   warning.hidden = available;
  }
- private topbar(title: string, action: string) { return `<div class="modal-topbar"><button class="icon-button" data-action="${action}" aria-label="뒤로">${icon('back')}</button><span>${title}</span><span class="purse">${icon('coin')} ${this.store.data.gold}</span></div>`; }
+ private topbar(title: string, action: string) { return `<div class="modal-topbar"><button class="icon-button" data-action="${action}" aria-label="뒤로">${icon('back')}</button><span>${title}</span><span class="purse">${icon('coin')} ${this.store.data.gold.toLocaleString()}</span></div>`; }
  private render(upgradeEntrance = false) {
   this.scene.audio.syncMusic(this.sim?.state.status, this.sim?.state.finalSpawned);
   this.syncDiagnosticContext();
@@ -372,10 +375,10 @@ export class App {
    return `<label><span>${icon(key === 'music' ? 'leaf' : 'sound')} ${name}<b id="volume-${key}">${pct}%</b></span>
     <input aria-label="${name} 음량" type="range" min="0" max="100" value="${pct}" data-volume="${key}"></label>`;
   }).join('')}</div>`;
-  const utilities = `<button class="button secondary" data-action="diagnostics">실기기 진단 · 로그</button>
+  const utilities = `${this.developerTools ? '<button class="button secondary" data-action="diagnostics">실기기 진단 · 로그</button>' : ''}
    <button class="button secondary" data-action="history">최근 원정 기록</button>`;
   this.overlay.innerHTML = `<div class="menu-panel settings-panel">${this.topbar('설정', 'settings-back')}
-   <div class="menu-heading"><h2>${this.miniPolish ? '소리와 저장' : '설정'}</h2></div>
+   <div class="menu-heading"><h2>${this.miniPolish ? '사운드' : '설정'}</h2></div>
    ${sliders}
    ${this.miniPolish ? `<div class="bgm-picker" role="group" aria-label="탐험곡 선택">
     ${battleMusicOptions.map(([id, name]) => `<button type="button" data-action="bgm" data-bgm="${id}" aria-pressed="${this.scene.audio.bgm === id}"><b>BGM ${id}</b><span>${name}</span></button>`).join('')}
@@ -385,7 +388,7 @@ export class App {
     <p>${this.miniPolish ? '자동 공격 · 일시정지는 상단 버튼 또는 ESC' : '일시정지 · ESC 또는 상단 버튼'}</p>
    </details>
    <div class="save-info">${icon('shield')} ${this.store.persistent ? '진행 기록과 설정이 이 기기에 저장됩니다.' : '저장 공간에 접근할 수 없어 새로고침하면 초기화됩니다.'}</div>
-   ${this.backupControls()}
+   ${this.developerTools ? this.backupControls() : ''}
    <div class="menu-bottom">${this.miniPolish ? `<div class="menu-utility-actions">${utilities}</div>` : utilities}
     <button class="button primary" data-action="settings-back">설정 완료 ${icon('check')}</button>
    </div>
@@ -441,7 +444,7 @@ export class App {
      ${icons.map(item => `<span title="${escapeHtml(item.name)}">${skillIcon(item.icon)}</span>`).join('')}
     </button>
    </div>
-   <span class="hud-time"><strong id="hud-time">00:00</strong></span>
+   <span class="hud-time">${icon('watch')}<strong id="hud-time">00:00</strong></span>
    <button class="pause-button" data-action="pause" aria-label="일시정지" ${s.status === 'gameover' || s.status === 'victory' ? 'disabled' : ''}>${icon('pause')}</button>
   </div><div class="hud-vitals">
    ${icon('heart')}<div class="hud-bars"><div class="hp-track"><div id="hp-fill"></div></div><div class="xp-track"><div id="xp-fill"></div></div></div>
@@ -495,12 +498,12 @@ export class App {
     <div class="pause-speed" role="group" aria-label="게임 속도"><span>게임 속도</span>
      ${[1, 2].map(speed => `<button type="button" data-action="run-speed" data-speed="${speed}" aria-pressed="${sim.speedMultiplier === speed}">${speed}배속</button>`).join('')}
     </div>
-    <div class="pause-skills-heading"><h3>습득한 스킬</h3><span>이름을 눌러 효과 확인</span></div>
+    <div class="pause-skills-heading"><h3>습득한 스킬</h3></div>
     ${renderPauseSkills(sim)}
    </div>
    <footer class="pause-footer">
     <button class="button primary" data-action="resume">${icon('play')} 모험 계속하기</button>
-    <div class="pause-actions"><button class="text-button" data-action="settings">설정</button><button class="text-button" data-action="diagnostics">실기기 진단 · 로그</button><button class="text-button" data-action="title" aria-label="원정 종료 · 원정 마치고 타이틀로">원정 종료</button></div>
+    <div class="pause-actions"><button class="text-button" data-action="settings">설정</button><button class="text-button" data-action="title" aria-label="원정 종료 · 원정 마치고 타이틀로">원정 종료</button></div>
    </footer>
   </section>`;
   this.followOpenSkill();

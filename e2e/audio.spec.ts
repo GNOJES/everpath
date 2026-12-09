@@ -75,7 +75,7 @@ for (const mini of [false, true]) test(`music pauses on pause and background and
  await page.getByRole('button', {name:'숲으로 떠나기'}).click();
  type AudioProbe = {
   scene: { audio: { context: AudioContext; musicGate?: GainNode; musicSource?: AudioBufferSourceNode } };
-  sim: { gainXp(amount: number): void; state: {elapsed:number}; update(seconds:number):void };
+  sim: { gainXp(amount: number): void; state: {elapsed:number;xpNext:number}; update(seconds:number):void };
  };
  const music = () => page.evaluate(() => {
   const scope = window as unknown as {musicTest:AudioProbe;originalMusic?:AudioBufferSourceNode};
@@ -91,7 +91,7 @@ for (const mini of [false, true]) test(`music pauses on pause and background and
  await page.evaluate(() => {
   const scope = window as unknown as {musicTest:AudioProbe;originalMusic?:AudioBufferSourceNode};
   scope.originalMusic = scope.musicTest.scene.audio.musicSource;
-  scope.musicTest.sim.gainXp(16);
+  scope.musicTest.sim.gainXp(scope.musicTest.sim.state.xpNext);
  });
  await expect(page.locator('.upgrade-panel')).toBeVisible();
  await expect.poll(async () => (await music()).volume).toBeCloseTo(.3, 1);
@@ -122,7 +122,7 @@ for (const mini of [false, true]) test(`music pauses on pause and background and
  await advance(179.99);
  expect((await music()).same).toBe(true);
  await warden;
- if (mini) expect((await music()).duration).toBeGreaterThan(66);
+ if (mini) expect((await music()).duration).toBeGreaterThan(50);
  await advance(599.99);
  await expect.poll(async () => (await music()).duration ?? 0).toBeGreaterThan(40);
  await expect.poll(async () => (await music()).duration ?? 0).toBeLessThan(50);
@@ -199,7 +199,7 @@ test('each combat cue renders a different audible waveform', async ({ page }) =>
  expect(new Set(values.map(value => value.signature)).size).toBe(values.length);
 });
 
-test('chooses all three exploration tracks from pause settings and retains the choice', async ({ browser }) => {
+test('draws a fresh exploration track at start and allows manual changes while paused', async ({ browser }) => {
  const context = await browser.newContext({viewport:{width:320,height:568},isMobile:true,hasTouch:true});
  try {
   const page = await context.newPage();
@@ -219,12 +219,18 @@ test('chooses all three exploration tracks from pause settings and retains the c
    };
   });
   const duration = () => page.evaluate(() => (window as unknown as {musicDuration:number}).musicDuration);
-  const start = async () => {
+  const start = async (draw: number) => {
    await page.getByRole('button',{name:'모험 시작'}).tap();
-   await page.getByRole('button',{name:'숲으로 떠나기'}).tap();
+   await page.evaluate(value => {
+    const random = Math.random;
+    try {
+     Math.random = () => value;
+     document.querySelector<HTMLButtonElement>('[data-action="start"]')!.click();
+    } finally { Math.random = random; }
+   }, draw);
   };
   await page.goto('/');
-  await start();
+  await start(.1);
   await expect.poll(duration).toBeCloseTo(66.67,1);
   await page.getByRole('button',{name:'일시정지',exact:true}).tap();
   await page.getByRole('button',{name:'설정',exact:true}).tap();
@@ -236,7 +242,7 @@ test('chooses all three exploration tracks from pause settings and retains the c
 
   await page.getByRole('button',{name:'설정 완료'}).tap();
   await page.getByRole('button',{name:'모험 계속하기'}).tap();
-  await expect.poll(duration).toBeCloseTo(80,1);
+  await expect.poll(duration).toBeCloseTo(60,1);
   await page.getByRole('button',{name:'일시정지',exact:true}).tap();
   await page.getByRole('button',{name:'설정',exact:true}).tap();
   const bgm3 = page.getByRole('button',{name:/BGM 3/});
@@ -251,13 +257,16 @@ test('chooses all three exploration tracks from pause settings and retains the c
   await page.getByRole('button',{name:'설정',exact:true}).tap();
   await expect(bgm3).toHaveAttribute('aria-pressed','true');
   await page.getByRole('button',{name:'설정 완료'}).tap();
-  await start();
-  await expect.poll(duration).toBeCloseTo(74.8,1);
+  await start(.5);
+  await expect.poll(duration).toBeCloseTo(60,1);
   await page.getByRole('button',{name:'일시정지',exact:true}).tap();
   await page.getByRole('button',{name:'설정',exact:true}).tap();
   await page.getByRole('button',{name:/BGM 1/}).tap();
   await page.getByRole('button',{name:'설정 완료'}).tap();
   await page.getByRole('button',{name:'모험 계속하기'}).tap();
   await expect.poll(duration).toBeCloseTo(66.67,1);
+  await page.reload();
+  await start(.95);
+  await expect.poll(duration).toBeCloseTo(74.8,1);
  } finally { await context.close(); }
 });

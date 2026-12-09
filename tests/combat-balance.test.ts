@@ -321,10 +321,11 @@ it('the warrior sweeps away an approaching enemy projectile without a melee targ
  expect(player.hp).toBe(player.maxHp);
 });
 
-it('puts three enemies on the field on the first frame of a normal expedition', () => {
+it('puts six slimes on the field on the first frame of a normal expedition', () => {
  const sim = new GameSimulation('warrior', parseSave(null), () => .5);
  sim.update(.016);
- expect(sim.state.spawned).toBe(3);
+ expect(sim.state.spawned).toBe(6);
+ expect(sim.state.enemies.every(enemy => enemy.kind === 'slime')).toBe(true);
  expect(sim.state.enemies.every(enemy => enemy.y > 0)).toBe(true);
 });
 

@@ -24,11 +24,19 @@ it('gives single-target builds time to level before fast enemies build up', () =
  expect(chooseEnemyKind(49.99, () => .95)).toBe('goblin');
  expect(chooseEnemyKind(50, () => .95)).toBe('bat');
  expect(chooseEnemyKind(94.99, () => .95)).toBe('bat');
+});
+
+it.each([[0, 12], [180, 11], [600, 13]])('awards brute XP after its death animation at %is', (seconds, xp) => {
  const sim = new GameSimulation('mage', parseSave(null), () => .5);
- for (let i = 0; i < 4; i++) sim.damageEnemy(sim.spawnEnemy('slime', 216, 280)!, 99);
+ sim.state.elapsed = seconds;
+ sim.state.nextBoss = Infinity;
+ sim.state.xp = sim.state.xpNext - xp;
+ const enemy = sim.spawnEnemy('brute', 216, 280)!;
+ sim.damageEnemy(enemy, enemy.hp);
  expect(sim.state.level).toBe(1);
  for (let step = 0; step < 6; step++) sim.update(.05);
  expect(sim.state.level).toBe(2);
+ expect(sim.state.xp).toBe(0);
  expect(sim.state.status).toBe('upgrade');
 });
 

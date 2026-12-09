@@ -12,6 +12,13 @@ export function spawnInterval(seconds: number): number {
  return normal / (1 - approach * 2 / 3);
 }
 
+// Regular kills grant less XP at the entrance, then more toward the end of the expedition.
+export function regularXpScale(seconds: number): number {
+ const early = clamp(seconds / 180, 0, 1);
+ const late = clamp((seconds - 300) / 300, 0, 1);
+ return 1.50 + (BALANCE.regularXpScale - 1.50) * early + .15 * late;
+}
+
 // HP and damage already include the growth up to the scheduled minute (challenge rank 0).
 const openingWolf = { kind: 'boss', ...enemyBalance.waves.openingWolf } as const;
 const pairedWolf = { kind: 'boss', ...enemyBalance.waves.pairedWolf } as const;

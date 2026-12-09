@@ -48,6 +48,7 @@ for note in score["events"] as! [[Double]] {
     events.append(Event(frame: end, instrument: instrument, key: key, velocity: 0))
 }
 events.sort { a, b in a.frame == b.frame ? a.velocity < b.velocity : a.frame < b.frame }
+let outputGain = Float(score["outputGain"] as? Double ?? 1.0)
 let frames = Int64((score["duration"] as! Double) * rate)
 try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 512)
 try engine.start()
@@ -71,7 +72,7 @@ while cursor < frames {
         let at = cursor + Int64(i)
         let fade = Float(min(1, Double(at) / 150, Double(frames - at) / 550))
         for channel in 0..<2 {
-            let x = channels[channel][i] * fade
+            let x = channels[channel][i] * fade * outputGain
             peak = max(peak, abs(x))
             energy += Double(x * x)
             channels[channel][i] = x

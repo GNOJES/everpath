@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 test('mobile diagnostics records raw frames and touch timing, exports JSON and retains opt-in', async ({ browser }) => {
  const context = await browser.newContext({ viewport: { width: 360, height: 640 }, isMobile: true, hasTouch: true });
  const page = await context.newPage(), errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
- await page.goto('/'); await expect(page.locator('#diagnostics-hud')).toBeHidden();
+ await page.goto('/?devtools'); await expect(page.locator('#diagnostics-hud')).toBeHidden();
  await page.getByRole('button', { name: '설정', exact: true }).click();
  await page.locator('#overlay [data-action="diagnostics"]').click();
  await page.locator('[data-action="diagnostics-toggle"]').click();
@@ -53,10 +53,10 @@ test('mobile diagnostics records raw frames and touch timing, exports JSON and r
 
 test('small phone diagnostics scrolls without horizontal overflow', async ({ browser }) => {
  const context = await browser.newContext({ viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true });
- const page = await context.newPage(); await page.goto('/'); await page.getByRole('button', { name: '설정', exact: true }).click();
+ const page = await context.newPage(); await page.goto('/?devtools'); await page.getByRole('button', { name: '설정', exact: true }).click();
  await page.locator('#overlay [data-action="diagnostics"]').click();
  const downloadPromise = page.waitForEvent('download'); await page.locator('[data-action="diagnostics-export"]').click(); await downloadPromise;
  expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
- await page.locator('[data-action="diagnostics-back"]').last().click(); await expect(page.getByRole('heading', { name: '소리와 저장' })).toBeVisible();
+ await page.locator('[data-action="diagnostics-back"]').last().click(); await expect(page.getByRole('heading', { name: '사운드' })).toBeVisible();
  await context.close();
 });

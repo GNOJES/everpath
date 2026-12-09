@@ -22,6 +22,7 @@ test('common menus fit one small screen and refund buttons work without a reset'
  const context = await browser.newContext({ viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true });
  try {
   const page = await context.newPage();
+  const headerSizes = () => page.locator('.modal-topbar').evaluate(el => Array.from(el.querySelectorAll(':scope > span'), item => getComputedStyle(item).fontSize));
   const noScroll = async () => {
    const overflow = await page.locator('.menu-panel').evaluate(panel => ({
     panel: panel.scrollHeight - panel.clientHeight,
@@ -33,9 +34,15 @@ test('common menus fit one small screen and refund buttons work without a reset'
   await page.addInitScript(() => localStorage.setItem('everpath.save.v1', JSON.stringify({ version:1, progressionEconomy:2, gold:100 })));
   await page.goto('/');
   await page.getByRole('button', {name:'설정', exact:true}).tap();
+  const sizes = await headerSizes();
+  await expect(page.locator('.backup-controls, [data-action="diagnostics"]')).toHaveCount(0);
+  await page.locator('[data-action="history"]').tap();
+  expect(await headerSizes()).toEqual(sizes);
+  await page.locator('[data-action="history-back"]').first().tap();
   await noScroll();
   await page.getByRole('button', {name:'설정 완료'}).tap();
   await page.getByRole('button', {name:'영웅 강화'}).tap();
+  expect(await headerSizes()).toEqual(sizes);
   const shopPortrait = await page.locator('.shop-hero img').evaluate(async (image: HTMLImageElement) => {
    await image.decode();
    return { src: image.src, height: image.naturalHeight };
@@ -55,6 +62,7 @@ test('common menus fit one small screen and refund buttons work without a reset'
   await expect(page.locator('[data-action="downgrade"][data-id="attack"]')).toBeDisabled();
   await page.getByRole('button', {name:'원정 준비로 돌아가기'}).tap();
   await page.getByRole('button', {name:'모험 시작'}).tap();
+  expect(await headerSizes()).toEqual(sizes);
   await expect(page.locator('[data-hero="warrior"] img')).toHaveAttribute('src', shopPortrait.src);
   for (const hero of ['warrior', 'archer', 'mage']) {
    await page.locator(`[data-hero="${hero}"]`).tap();
@@ -263,6 +271,10 @@ test('pause loadout opens on touch and keeps resume in reach on a short phone', 
   await expect(panel.locator('.pause-objective')).toContainText('01:20');
   await expect(panel.locator('.pause-skills details')).toHaveCount(12);
   await page.screenshot({ path: testInfo.outputPath('pause-overview-mobile.png') });
+  await expect(panel.locator('[data-action="diagnostics"]')).toHaveCount(0);
+  await expect(panel).not.toContainText('이름을 눌러');
+  expect(await page.locator('.hud-loadout').evaluate(el =>
+   el.getBoundingClientRect().bottom <= document.querySelector('.hud-vitals')!.getBoundingClientRect().top)).toBe(true);
   const weapon = panel.locator('summary').filter({ hasText: '천체의 지팡이' });
   await weapon.tap();
   await expect(weapon.locator('..').locator('.pause-skill-values')).toContainText('첫 명중 피해 48.78');

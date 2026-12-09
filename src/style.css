@@ -56,10 +56,9 @@
 .overlay p,.hero-role,.starting-skills>span,.hero-base-stats,.quiet-note,.save-info,.settings-controls small,.shop-item-copy p{font-size:13px!important}
 .button,.button.secondary,.text-button,.shop-item h3,.backup-controls h3,.settings-controls h3,.settings-sliders label>span{font-size:15px}
 .title-logo{margin-top:16%}.title-actions{margin-top:auto}
-.modal-topbar>span:not(.purse){font-size:13px;letter-spacing:0}
-.screen-select .modal-topbar>span:not(.purse){font-size:clamp(20px,5.6cqw,26px);line-height:1.15}
-.screen-select .purse{font:750 clamp(17px,4.8cqw,22px)/1.15 system-ui;font-variant-numeric:tabular-nums}
-.screen-select .purse .icon{width:1em;height:1em}
+.modal-topbar>span:not(.purse){font-size:clamp(20px,5.6cqw,26px);line-height:1.15}
+.modal-topbar .purse{font:750 clamp(17px,4.8cqw,22px)/1.15 system-ui;font-variant-numeric:tabular-nums}
+.modal-topbar .purse .icon{width:1em;height:1em}
 .menu-heading h2,.overlay h2{font-size:clamp(22px,6cqw,31px)}
 .hero-card strong,.hero-detail-title h3,.upgrade-copy strong{font-size:17px}
 .hero-detail-title h3 small,.upgrade-description{font-size:13px}
@@ -681,3 +680,36 @@ html,body{overscroll-behavior-y:none}
  .result-panel .menu-bottom { padding-top:2px; gap:4px; }
  .result-panel .menu-bottom .button { min-height:40px; padding-block:5px; }
 }
+
+/* Expedition toolbar and field journal */
+.mini-world .hud { background: linear-gradient(100deg,#123c34,#205345); box-shadow: inset 0 -1px #77ae91; }
+.mini-world #hud-level { color: #f3ffd6; font: 750 12px/1.2 system-ui; }
+.mini-world .hud-time { gap: 4px; color: #fffae7; }
+.mini-world .hud-time .icon { width: 13px; height: 13px; color: #abd5ba; }
+.mini-world .hud-time strong { font: 750 18px/1 system-ui; font-variant-numeric: tabular-nums; }
+.mini-world .hud .pause-button { border-radius: 6px; background: #224f42; border-color: #78ad91; }
+.mini-world .hp-track #hp-fill { background: #f18773; }
+.mini-world .xp-track #xp-fill { background: #b8e89b; }
+.mini-world .pause-panel { border-radius: 10px; box-shadow: 0 4px 0 #183e33; }
+.mini-world .pause-heading { background: #184a3d; color: #fffbee; border-bottom: 2px solid #9ec3a0; padding: 10px 14px; }
+.mini-world .pause-heading h2 { color: #fffbee; }
+.mini-world .pause-heading span { color: #c3dfc9; }
+.mini-world .pause-heading time { color: #f6e9ad; }
+.mini-polish .pause-run-summary { grid-template-columns: repeat(auto-fit,minmax(65px,1fr)); gap: 4px; }
+.mini-polish .pause-run-summary > span {
+ display: grid; grid-template-columns: auto 1fr; justify-content: start;
+ gap: 2px 4px; padding: 5px 6px; background: #e6f1e6; font-size: 11px;
+}
+.mini-polish .pause-run-summary b { grid-column: 1 / -1; font: 750 14px/1.2 system-ui; font-variant-numeric: tabular-nums; }
+.mini-world .pause-actions .text-button { font-size: 13px; padding-inline: 7px; }
+.mini-world .pause-skills details[open] { border-color: #5b9174; background: #f8fff6; }
+.mini-world .settings-panel .menu-utility-actions:has(> :only-child) { grid-template-columns: 1fr; }
+
+.hud-loadout {
+ display: grid; grid-template-rows: repeat(2,16px); grid-auto-flow: column;
+ grid-auto-columns: 16px; align-content: center; justify-content: start;
+ max-width: 100%; height: 40px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
+}
+.hud-loadout:not(:has(> span:nth-child(6))) { grid-template-rows: 16px; }
+.hud-loadout::-webkit-scrollbar { display: none; }
+.hud-hero { height: 44px; }

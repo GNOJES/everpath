@@ -12,7 +12,8 @@ export class DiagnosticsMonitor {
  private blocked = new Set<string>(); private raf = 0; private startedAt = new Date().toISOString(); private sessionId = `${Date.now()}-${++sessionSerial}`;
  private metadata: Record<string, unknown> = {}; private metadataTask?: Promise<void>; private lastMove = -Infinity; private lastUi = 0; private contextKey = '';
  onChange?: () => void;
- constructor() {
+ constructor(available = true) {
+  if (!available) return;
   try { this.enabled = localStorage.getItem(FLAG) === 'true'; } catch { this.storageAvailable = false; }
   if (document.hidden) this.blocked.add('visibility');
   window.addEventListener('blur', () => this.setForeground(false, 'focus'));

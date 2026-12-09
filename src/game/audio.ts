@@ -3,7 +3,7 @@ import { DEFAULT_SFX_VOLUME } from './config';
 import { COMBAT_SOUNDS, MINI_WORLD_CUES, STORYBOOK_CUES } from './combat-sounds';
 
 const volume=(v:number)=>Number.isFinite(v)?Math.max(0,Math.min(1,v)):0;
-const battleTracks = { 1: 'battle', 2: 'reprise', 3: 'original' } as const;
+const battleTracks = { 1: 'battle', 2: 'ridge', 3: 'original' } as const;
 type BattleTrack = typeof battleTracks[BattleMusic];
 type MusicTrack = BattleTrack | 'warden';
 const hurtVoices = {
@@ -42,7 +42,7 @@ export class GameAudio {
  }
  get music(){return this.musicVolume;}set music(v:number){this.musicVolume=volume(v);if(this.musicBus)this.musicBus.gain.setTargetAtTime(this.musicVolume,this.context!.currentTime,.015);}
  get sfx(){return this.sfxVolume;}set sfx(v:number){this.sfxVolume=volume(v);if(this.sfxBus)this.sfxBus.gain.setTargetAtTime(this.sfxVolume * 1.6,this.context!.currentTime,.015);}
- get bgm(): BattleMusic { return this.battleTrack === 'original' ? 3 : this.battleTrack === 'reprise' ? 2 : 1; }
+ get bgm(): BattleMusic { return this.battleTrack === 'original' ? 3 : this.battleTrack === 'ridge' ? 2 : 1; }
  set bgm(value: BattleMusic) {
   const track = this.miniWorld ? battleTracks[value] : 'battle';
   if (track === this.battleTrack) return;

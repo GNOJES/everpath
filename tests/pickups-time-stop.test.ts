@@ -26,6 +26,8 @@ describe('field pickups', () => {
   for (const reverse of [false, true]) {
    const sim = new GameSimulation('warrior', parseSave(null), () => .5);
    const s = sim.state;
+   // Isolate the boss reward from gold earned by killing a regular enemy at the chest.
+   Object.assign(sim, { spawnTimer: Infinity });
    s.elapsed = at - .02;
    s.nextBoss = at;
    s.xpNext = 1000;

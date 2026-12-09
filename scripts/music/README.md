@@ -24,4 +24,14 @@ afconvert -f m4af -d 'aac ' -b 144000 -q 127 /tmp/everpath-mini.wav public/audio
 
 모르바 곡은 작곡 인자를 `warden`으로, 파일명을 `everpath-mini-warden.m4a`로 바꿉니다. 개발 서버 `/dev/mini-sound.html`에서 기존 곡과 시안을 비교합니다.
 
-작곡 인자 `reprise`로 기존 탐험곡의 8마디 주선율과 화성이 약 13초 지점에 나오는 80초 편곡을 만들 수 있습니다. 공통 악보는 `classic_theme.py`에 있습니다. 렌더링한 파일명은 `everpath-mini-reprise.m4a`입니다. 게임 설정에서 BGM 1(미니 월드), BGM 2(후렴 편곡), BGM 3(예전 원곡)을 선택할 수 있습니다. BGM 3은 기존 `everpath-battle.m4a`를 재생합니다. 선택은 저장되며 모르바전에서는 전용곡이 재생됩니다.
+## 바람마루의 등불 · BGM 2
+
+6/8박자 48마디, 점4분음표 96 BPM의 탐험곡입니다. 클라리넷과 오보에가 선율을 주고받고 뒤에서 호른·하프·저현이 받칩니다. 원정 시작 시 BGM 1(미니 월드), 2(바람마루의 등불), 3(예전 원곡) 중 한 곡을 무작위로 재생합니다. 모르바전에는 전용곡이 이어집니다.
+
+```sh
+python3 scripts/music/compose-ridge.py /tmp/ridge.json
+swift scripts/music/render.swift /tmp/ridge.json /System/Library/Components/CoreAudio.component/Contents/Resources/gs_instruments.dls /tmp/ridge.wav
+afconvert -f m4af -d 'aac ' -b 144000 -q 127 /tmp/ridge.wav public/audio/everpath-mini-ridge.m4a
+```
+
+이전 80초 후렴 편곡은 `compose-mini.py`에 `reprise`를 넘겨 재생성할 수 있습니다.
