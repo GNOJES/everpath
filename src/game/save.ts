@@ -1,7 +1,10 @@
 import { DEFAULT_SFX_VOLUME, BALANCE, HEROES, PERMANENT, REROLL_PRICES, TIME_STOP, permanentLimit } from './config';
 import { clamp } from './math';
-import type { SaveData, PermanentId, RunResult } from './types';
+import { edgeKey, routeKey, WORLD_NODES } from './world-map';
+import type { SaveData, PermanentId, RunResult, RunCheckpoint, WorldNodeId, RelicId, BlessingId } from './types';
 export const SAVE_KEY = 'everpath.save.v1';
+const validNodeIds = new Set<string>(WORLD_NODES.map(n => n.id));
+const isWorldNodeId = (v: unknown): v is WorldNodeId => typeof v === 'string' && validNodeIds.has(v);
 const permanentKeys = Object.keys(PERMANENT) as PermanentId[];
 const emptyUpgrades = (): SaveData['upgrades'] => ({ attack: 0, hp: 0, speed: 0, gold: 0, timeStop: 0, reroll: 0 });
 type UpgradePayments = NonNullable<SaveData['upgradePayments']>;
@@ -12,6 +15,11 @@ function cleanResult(value: unknown): RunResult | undefined {
  const r = value as Record<string, unknown>;
  if (typeof r.runId !== 'string' || !r.runId.length || r.runId.length >= 160 || typeof r.hero !== 'string' || !Object.hasOwn(HEROES, r.hero) || typeof r.time !== 'number' || !Number.isFinite(r.time) || r.time < 0) return;
  const result: RunResult = { runId: r.runId, hero: r.hero as RunResult['hero'], time: number(r.time, 1e8, true), level: number(r.level, 10000), kills: number(r.kills), bosses: number(r.bosses), gold: number(r.gold), cleared: r.cleared === true, outcome: r.outcome === 'victory' || r.outcome === 'defeat' || r.outcome === 'abandoned' ? r.outcome : undefined, rank: number(r.rank, 3) };
+ if (r.act === 1 || r.act === 2 || r.act === 3) result.act = r.act;
+ if (isWorldNodeId(r.nodeId)) result.nodeId = r.nodeId;
+ if (Array.isArray(r.route) && r.route.every(isWorldNodeId)) result.route = [...r.route];
+ if (typeof r.finalBoss === 'string' && r.finalBoss.length && r.finalBoss.length < 60) result.finalBoss = r.finalBoss;
+ if (r.worldCleared === true) result.worldCleared = true;
  if (r.combat && typeof r.combat === 'object') {
   const c = r.combat as Record<string, unknown>, keys = ['spawned', 'killed', 'missed', 'escaped', 'withdrawn', 'remaining'] as const;
   if (keys.every(k => typeof c[k] === 'number' && Number.isSafeInteger(c[k]) && (c[k] as number) >= 0 && (c[k] as number) <= 1e9)) {
@@ -21,10 +29,72 @@ function cleanResult(value: unknown): RunResult | undefined {
  }
  return result;
 }
+function cleanCheckpoint(value: unknown): RunCheckpoint | undefined {
+ if (!value || typeof value !== 'object') return;
+ const cp = value as Record<string, unknown>;
+ if (typeof cp.runId !== 'string' || !cp.runId.length || cp.runId.length >= 160) return;
+ if (typeof cp.hero !== 'string' || !Object.hasOwn(HEROES, cp.hero)) return;
+ if (cp.act !== 2 && cp.act !== 3) return;
+ if (!isWorldNodeId(cp.actNode)) return;
+ if (!Array.isArray(cp.route) || !cp.route.length || !cp.route.every(isWorldNodeId)) return;
+ if (!cp.relicStats || typeof cp.relicStats !== 'object') return;
+ const stats = cp.relicStats as Record<string, unknown>;
+ const cleanStats: RunCheckpoint['relicStats'] = {
+  damageBonus: number(stats.damageBonus, 10, true),
+  hasteBonus: number(stats.hasteBonus, 10, true),
+  speedBonus: number(stats.speedBonus, 10, true),
+  bossDamageBonus: number(stats.bossDamageBonus, 10, true),
+  damageReduction: number(stats.damageReduction, 0.9, true),
+  goldBonus: number(stats.goldBonus, 10, true),
+  xpBonus: number(stats.xpBonus, 10, true),
+  magnetBonus: number(stats.magnetBonus, 10, true),
+ };
+ const skills = cp.skills && typeof cp.skills === 'object'
+  ? Object.fromEntries(Object.entries(cp.skills as Record<string, unknown>).filter(([, v]) => typeof v === 'number' && Number.isFinite(v)).map(([k, v]) => [k, number(v, 10)]))
+  : {};
+ const pIn = (cp.passives && typeof cp.passives === 'object' ? cp.passives : {}) as Record<string, unknown>;
+ const passives = { power: number(pIn.power, 5), haste: number(pIn.haste, 5), vitality: number(pIn.vitality, 5), speed: number(pIn.speed, 3) };
+ const blessings = cp.blessings && typeof cp.blessings === 'object'
+  ? Object.fromEntries(Object.entries(cp.blessings as Record<string, unknown>).filter(([, v]) => typeof v === 'number' && Number.isFinite(v) && (v as number) > 0).map(([k, v]) => [k, number(v, 99)])) as Partial<Record<BlessingId, number>>
+  : {};
+ const out: RunCheckpoint = {
+  runId: cp.runId,
+  hero: cp.hero as RunCheckpoint['hero'],
+  rank: number(cp.rank, 3),
+  act: cp.act,
+  actNode: cp.actNode,
+  route: [...cp.route],
+  elapsed: number(cp.elapsed, 1e8, true),
+  playerHp: number(cp.playerHp, 1e6, true),
+  playerMaxHp: Math.max(1, number(cp.playerMaxHp, 1e6, true)),
+  playerShield: number(cp.playerShield, 10),
+  level: Math.max(1, number(cp.level, 1000)),
+  xp: number(cp.xp, 1e9, true),
+  xpNext: Math.max(1, number(cp.xpNext, 1e9, true)),
+  weaponLevel: Math.max(1, number(cp.weaponLevel, 5)),
+  evolved: cp.evolved === true,
+  skills,
+  passives,
+  relics: Array.isArray(cp.relics) ? cp.relics.filter((x): x is RelicId => typeof x === 'string') : [],
+  blessings,
+  relicStats: cleanStats,
+  rerolls: number(cp.rerolls, 99),
+  timeStopCharges: number(cp.timeStopCharges, 99),
+  kills: number(cp.kills),
+  spawned: number(cp.spawned),
+  escaped: number(cp.escaped),
+  bosses: number(cp.bosses),
+  gold: number(cp.gold),
+  goldRaw: number(cp.goldRaw, 1e9, true),
+ };
+ if (typeof cp.finalBossName === 'string' && cp.finalBossName.length && cp.finalBossName.length < 60) out.finalBossName = cp.finalBossName;
+ return out;
+}
 export function parseSave(raw: string | null): SaveData {
  const defaults: SaveData = { version: 1, progressionEconomy: 2, gold: 0, history: [], invested: 0, clears: { warrior: 0, archer: 0, mage: 0 }, challengeUnlocked: 0, upgrades: emptyUpgrades(), bestTime: 0, bestKills: 0, totalRuns: 0, lastHero: 'warrior', settings: { music: 1, sfx: DEFAULT_SFX_VOLUME }, settledRuns: [] };
  try {
   const data = raw ? JSON.parse(raw) : null; if (!data || data.version !== 1) return defaults;
+  if (data.playtestGoldGranted === true) defaults.playtestGoldGranted = true;
   if (Array.isArray(data.history)) defaults.history = data.history.slice(-20).map(cleanResult).filter((r: RunResult | undefined): r is RunResult => !!r);
   defaults.gold = number(data.gold); defaults.bestTime = number(data.bestTime, 1e8, true); defaults.bestKills = number(data.bestKills); defaults.totalRuns = number(data.totalRuns);
   for (const key of permanentKeys) {
@@ -49,6 +119,11 @@ export function parseSave(raw: string | null): SaveData {
   for (const key of ['music', 'sfx'] as const) if (typeof data.settings?.[key] === 'number') defaults.settings[key] = number(data.settings[key], 1, true);
   if (data.settings?.bgm === 1 || data.settings?.bgm === 2 || data.settings?.bgm === 3) defaults.settings.bgm = data.settings.bgm;
   if (Array.isArray(data.settledRuns)) defaults.settledRuns = data.settledRuns.filter((x: unknown) => typeof x === 'string' && x.length < 160).slice(-128);
+  const cp = cleanCheckpoint(data.checkpoint);
+  if (cp) defaults.checkpoint = cp;
+  if (Array.isArray(data.exploredNodes)) defaults.exploredNodes = data.exploredNodes.filter(isWorldNodeId);
+  if (Array.isArray(data.exploredEdges)) defaults.exploredEdges = data.exploredEdges.filter((x: unknown): x is string => typeof x === 'string' && x.length < 48);
+  if (Array.isArray(data.clearedRoutes)) defaults.clearedRoutes = data.clearedRoutes.filter((x: unknown): x is string => typeof x === 'string' && x.length < 96);
  } catch { /* A corrupt save must never prevent boot. */ }
  return defaults;
 }
@@ -123,10 +198,37 @@ export class SaveStore {
   delete this.data.upgradePayments;
   this.data.upgrades = emptyUpgrades(); this.write(); return refund;
  }
+ saveCheckpoint(checkpoint: RunCheckpoint, exploredRoute?: WorldNodeId[]) {
+  this.data.checkpoint = checkpoint;
+  this.mergeExploration(exploredRoute ?? checkpoint.route, false);
+  this.write();
+ }
+ clearCheckpoint() {
+  if (!this.data.checkpoint) return;
+  delete this.data.checkpoint;
+  this.write();
+ }
+ private mergeExploration(route: WorldNodeId[], routeCleared: boolean) {
+  if (!route.length) return;
+  const nodes = new Set<WorldNodeId>(this.data.exploredNodes ?? ['forest_1']);
+  for (const id of route) nodes.add(id);
+  this.data.exploredNodes = [...nodes];
+  const edges = new Set<string>(this.data.exploredEdges ?? []);
+  for (let i = 1; i < route.length; i++) edges.add(edgeKey(route[i - 1], route[i]));
+  this.data.exploredEdges = [...edges];
+  if (routeCleared) {
+   const routes = new Set<string>(this.data.clearedRoutes ?? []);
+   routes.add(routeKey(route));
+   this.data.clearedRoutes = [...routes];
+  }
+ }
  settle(result: RunResult): boolean {
   if (this.data.settledRuns.includes(result.runId)) return false;
   this.data.gold = Math.min(1e9, this.data.gold + number(result.gold)); this.data.bestTime = Math.max(this.data.bestTime, result.time); this.data.bestKills = Math.max(this.data.bestKills, result.kills); this.data.totalRuns++;
   if (result.cleared && Object.hasOwn(this.data.clears, result.hero)) { this.data.clears[result.hero]++; this.data.challengeUnlocked = Math.max(this.data.challengeUnlocked, Math.min(3, number(result.rank, 3) + 1)); }
+  else if ((result.act ?? 1) >= 2) { this.data.challengeUnlocked = Math.max(this.data.challengeUnlocked, Math.min(3, number(result.rank, 3) + 1)); }
+  if (result.route?.length) this.mergeExploration(result.route, result.worldCleared === true);
+  delete this.data.checkpoint;
   const record = cleanResult(result); if (record) { this.data.history.push(record); this.data.history = this.data.history.slice(-20); }
   this.data.settledRuns.push(result.runId); this.data.settledRuns = this.data.settledRuns.slice(-128); this.write(); return true;
  }

@@ -18,7 +18,11 @@
     "android:open": "cap open android",
     "android:install": "node scripts/android.mjs install",
     "test:campaign": "vitest run tests/campaign.test.ts tests/campaign-balance.test.ts tests/retry-economy.test.ts",
-    "test:campaign-browser": "playwright test e2e/campaign-play.spec.ts"
+    "test:campaign-browser": "playwright test e2e/campaign-play.spec.ts",
+    "balance": "node scripts/balance.mjs",
+    "balance:check": "node scripts/balance.mjs check",
+    "prebuild": "npm run balance:check",
+    "balance:ui": "node scripts/balance-editor.mjs"
   },
   "dependencies": {
     "@capacitor/android": "8.6.2",
@@ -36,7 +40,8 @@
     "@types/node": "^22.20.5",
     "typescript": "^5.9.3",
     "vite": "^7.2.2",
-    "vitest": "^4.0.8"
+    "vitest": "^4.0.8",
+    "zod": "^4.6.7"
   },
   "engines": {
     "node": ">=22.12.0"

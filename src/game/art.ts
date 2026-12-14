@@ -179,5 +179,37 @@ export function createArt(scene: Phaser.Scene, storybook = false, pack?: Preview
    }
   }
  }));
+ const biomePalettes = [
+  ['terrain-swamp', 217, '#4f7668', '#3c5e54', '#44685b', '#67745b', '#7b8464', '#8e9471', '#697254', '#8df2c2', '#6cd6d9'],
+  ['terrain-canyon', 309, '#b57252', '#8f533c', '#9c5d44', '#c7895e', '#d89a6a', '#e4af7d', '#b8764f', '#ff9c5a', '#ffd280'],
+  ['terrain-ruins', 411, '#40486d', '#313756', '#383f62', '#5b6289', '#6d749c', '#858bb4', '#50567a', '#c2d6ff', '#8d9eff'],
+  ['terrain-citadel', 523, '#4a3a5e', '#362849', '#3f3054', '#604b78', '#70598a', '#886ea3', '#534169', '#e09eff', '#8df5e2'],
+  ['terrain-caldera', 641, '#4c3336', '#372326', '#41292d', '#683f3a', '#7a4842', '#96594e', '#593430', '#ff734a', '#ffcf6b'],
+ ] as const;
+ for (const [key, seed, base, sideL, sideR, rim, path, core, stone, sparkA, sparkB] of biomePalettes) {
+  add(key, canvas(432, 1024, c => {
+   const rng = random(seed);
+   rect(c, base, 0, 0, 432, 1024);
+   for (let y = 0; y < 1024; y += 4) {
+    const sway = Math.sin(y / 1024 * Math.PI * 2);
+    const center = 216 + sway * 32;
+    const width = 160 + Math.sin(y / 1024 * Math.PI * 4) * 24;
+    rect(c, sideL, 0, y, 50 + sway * 13, 4);
+    rect(c, sideR, 375 + sway * 12, y, 74, 4);
+    rect(c, rim, center - width / 2 - 9, y, width + 18, 4);
+    rect(c, path, center - width / 2, y, width, 4);
+    rect(c, core, center - width / 2 + 8, y, width - 16, 4);
+   }
+   for (let i = 0; i < 380; i++) {
+    const x = rng() * 432, y = rng() * 1024;
+    const center = 216 + Math.sin(y / 1024 * Math.PI * 2) * 32;
+    if (Math.abs(x - center) < 62) rect(c, stone, x, y, 3 + rng() * 5, 2);
+    else {
+     rect(c, sideL, x, y, 2, 5);
+     if (i % 6 === 0) rect(c, i % 2 ? sparkA : sparkB, x - 1, y - 1, 3, 3);
+    }
+   }
+  }));
+ }
 }
 export function portrait(id: string, className = '') { return `<img class="pixel-portrait ${className}" src="${artUrls[`field-${id}`] ?? ''}" alt="" draggable="false">`; }

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ko">
+<head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1">
+ <meta name="theme-color" content="#183d31">
+ <title>밸런스 편집기 · EVERPATH</title>
+ <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+ <header class="brand"><div><strong>EVERPATH</strong><span>개발 도구</span></div></header>
+ <main>
+  <h1>밸런스 편집기</h1>
+  <section class="playtest" aria-label="폰 테스트판">
+   <div><h2>폰 테스트판</h2><p id="test-state" aria-live="polite">상태 확인 중…</p><a id="test-url" href="https://everpath-balance-test.vercel.app/" target="_blank" rel="noopener" hidden>테스트판 열기 ↗</a></div>
+   <div><button id="publish-test" disabled>테스트판 올리기</button> <button id="remove-test" disabled>테스트판 내리기</button></div>
+  </section>
+  <nav id="books" aria-label="편집 파일"></nav>
+  <div class="workspace">
+   <aside><h2>편집 항목</h2><nav id="sections" aria-label="편집 항목"></nav><label class="section-picker">편집 항목<select id="section-picker"></select></label></aside>
+   <section class="sheet">
+    <div class="sheet-head"><div><small id="filename"></small><h2 id="heading">불러오는 중…</h2></div><div id="portrait"></div></div>
+    <div id="fields"></div>
+    <div id="review"><details><summary id="change-count">변경 사항</summary><ol id="changes"></ol></details></div>
+    <div class="actions"><span id="status" role="status"></span><button id="reload" hidden>최신 파일 불러오기</button><button id="undo">변경 취소</button><button id="save">파일 저장</button></div>
+   </section>
+   <section id="preview" inert aria-labelledby="preview-title">
+    <h2 id="preview-title">전투 수치 비교</h2>
+    <div class="preview-modes" role="group" aria-label="비교 방식">
+     <button type="button" id="compare-class" aria-pressed="true">직업 전체</button>
+     <button type="button" id="compare-attack" aria-pressed="false">공격별 상세</button>
+    </div>
+    <div class="preview-pickers"><label id="preview-class">직업<select id="preview-hero"><option value="warrior">전사</option><option value="archer">궁수</option><option value="mage">마법사</option></select></label><label id="preview-rank-label">비교 단계<select id="preview-rank"></select></label><label id="preview-attack-label" hidden>비교할 공격<select id="preview-ability"></select></label></div>
+    <p class="preview-key">저장값 → 편집값 · 게임 시간 기준</p>
+    <div id="preview-output"></div>
+    <details id="scenario"><summary>계산 조건</summary>
+     <p>영구 강화 0. 적이 사거리 안에 머무르며 매번 명중한다고 가정합니다. 진화 행에는 필요한 최소 패시브 단계가 적용됩니다.</p>
+     <label>명중 가능한 적 수<input id="preview-targets" type="number" min="1" max="100" step="1" value="1"></label>
+     <label>공격 패시브 단계<select id="preview-power"></select></label>
+     <label>가속 패시브 단계<select id="preview-haste"></select></label>
+     <label><input id="preview-volley" type="checkbox"> 다중 화살·검기 전탄 명중</label>
+    </details>
+   </section>
+  </div>
+ </main>
+ <script type="module" src="./main.js"></script>
+</body>
+</html>

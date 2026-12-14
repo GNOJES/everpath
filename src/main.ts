@@ -1,7 +1,7 @@
 import './style.css';
 import { Capacitor } from '@capacitor/core';
 import { Preferences } from '@capacitor/preferences';
-import { SAVE_KEY } from './game/save';
+import { parseSave, SAVE_KEY } from './game/save';
 import { App } from './ui/app';
 import { connectNativeApp } from './platform/native';
 import { openNativeSave } from './platform/native-save';
@@ -21,6 +21,17 @@ async function boot() {
    root.querySelector('button')?.addEventListener('click', () => { void boot(); }, { once: true });
    return;
   }
+ }
+ if (import.meta.env.VITE_BUILD_VERSION?.startsWith('TEST-') && location.hostname === 'everpath-balance-test.vercel.app') {
+  try {
+   const raw = localStorage.getItem(SAVE_KEY);
+   const save = raw === null ? parseSave(null) : JSON.parse(raw);
+   if (save?.version === 1 && !save.playtestGoldGranted && Number.isSafeInteger(save.gold) && save.gold >= 0) {
+    save.gold = Math.min(1e9, save.gold + 100_000);
+    save.playtestGoldGranted = true;
+    localStorage.setItem(SAVE_KEY, JSON.stringify(save));
+   }
+  } catch (error) { console.warn('Playtest gold unavailable', error); }
  }
  const app = new App(root, store);
  const removeTouchGuard = !Capacitor.isNativePlatform() && navigator.maxTouchPoints > 0 ? preventPullToRefresh() : undefined;

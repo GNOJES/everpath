@@ -1,0 +1,99 @@
+import { attackTiming, weaponDamage, weaponHaste, regularSkillRanks, weaponRanks, meteorAfterglow } from '../../src/game/combat-scaling.ts';
+
+const number = n => Number(n.toFixed(3)).toString();
+function chainHits(count, retention) {
+ // Sum a geometric series. The number of struck enemies is bounded by the scenario.
+ let total = 0;
+ for (let i = 0; i < count; i++) total += retention ** i;
+ return total;
+}
+
+function weaponRow(book, rules, rank, evolved, scenario) {
+ const {hero, evolution, weapon} = book;
+ const passiveRank = key => Math.max(scenario[key], evolved && evolution.passive === key ? evolution.requiredPassiveLevel : 0);
+ const power = 1 + passiveRank('power') * rules.powerStep;
+ const haste = 1 + passiveRank('haste') * rules.hasteStep;
+ const first = weaponDamage(hero.weaponDamage, power, rank, evolved, rules);
+ const cooldown = hero.cooldown / weaponHaste(haste, rank, evolved, rules);
+ let hits = 1, weight = 1;
+ if (weapon.hitLimit) {
+  hits = Math.min(scenario.targets, evolved ? Infinity : weapon.hitLimit[rank - 1]);
+  weight = chainHits(hits,weapon.pierceScale);
+ } else if (weapon.blockLimit) hits = weight = scenario.targets;
+ const splits = evolved && 'retargetRange' in weapon;
+ const damage = first * (splits ? 2 : weight);
+ if (splits) return {label:'진화',damage,cooldown,dps:damage/cooldown,detail:`첫 명중 ${number(first)} · 후속 유도 ${number(first/3)} × 3발`};
+ return {label:evolved?'진화':rank+'단계', damage, cooldown, dps:damage / cooldown, detail:`첫 명중 ${number(first)} · ${hits}명 명중`};
+}
+
+function skillRow(id, skill, rules, rank, power, haste, scenario) {
+ const label = rank+'단계', ef = skill.effect;
+ if (id === 'shield') return {label, damage:0, cooldown:ef.recharge[rank-1]/haste, dps:0, detail:'방패 파괴 후 재충전'};
+ if (id === 'windWard') return {label, damage:0, cooldown:null, dps:0, detail:`적 탄환 감속 ${number(ef.slow[rank-1]*100)}% · 반경 ${ef.radius[rank-1]}`};
+ if (id === 'frost') return {label, damage:0, cooldown:null, dps:0, detail:`일반 적 감속 ${number(ef.slow[rank-1]*100)}% · 중간보스 ${number(ef.slow[rank-1]*ef.bossScale*100)}%`};
+ const {level, finalRank, damage:hit, cooldown} = attackTiming({...skill,damage:skill.damageMultiplier}, rank,power,haste,rules);
+ let damage = hit, period = cooldown, detail = '단일 명중';
+ const targets = scenario.targets;
+ switch (id) {
+  case 'twinCut':
+   damage = hit * 2;
+   detail = `한 대상에게 타격당 ${number(hit)} × 2회`;
+   break;
+  case 'forkShot': {
+   const hits = Math.min(targets,skill.count);
+   damage = hit * hits;
+   detail = `화살당 ${number(hit)} · 서로 다른 ${hits}명`;
+   break;
+  }
+  case 'multishot':
+  case 'blade': {
+   const shots = id === 'blade' ? level : skill.count + (level-1)*ef.countStep;
+   const hits = id === 'blade' ? Math.min(targets,ef.pierceBase+level-1) : 1;
+   const fired = scenario.fullVolley ? shots : 1;
+   damage = hit * fired * (id === 'blade' ? chainHits(hits,ef.pierceScale) : 1);
+   detail = `발당 첫 피해 ${number(hit)} · ${shots}발 중 ${fired}발 명중 · 발당 ${hits}명`;
+   break;
+  }
+  case 'ricochet':
+  case 'prism': {
+   const hits = Math.min(targets,skill.count + level-1 + Number(id === 'ricochet' && finalRank));
+   damage = hit * (id === 'ricochet' ? chainHits(hits,ef.damageRetention) : hits);
+   detail = `첫 피해 ${number(hit)} · 서로 다른 ${hits}명`;
+   break;
+  }
+  case 'meteor':
+   damage = hit * targets;
+   period = Math.max(cooldown,ef.waves * ef.interval + meteorAfterglow);
+   detail = `낙하당 ${number(hit/ef.waves)} × ${ef.waves}회 · ${targets}명 · 이전 낙하 종료 후 재발동`;
+   break;
+  case 'blastArrow': {
+   const duration = ef.duration[rank-1], ticks = Math.floor(duration / ef.interval + 1e-9);
+   const tick = hit * ef.tickScale;
+   damage = (hit + tick*ticks)*targets;
+   // Overlapping patches share one burn timer per enemy.
+   const burnPerSecond = duration >= cooldown ? tick / ef.interval : tick*ticks/cooldown;
+   return {label, damage, cooldown, dps:(hit/cooldown + burnPerSecond)*targets,
+    detail:`폭발 ${number(hit)} + 장판 ${number(tick)} × ${ticks}회 · ${targets}명 체류 · 중첩 장판 1개분 DPS`};
+  }
+  case 'chain':
+   if (finalRank) detail = `처치 시 다음 쿨타임 ${number(cooldown*ef.killCooldownScale)}초 · DPS는 미처치 기준`;
+   break;
+  case 'rain':
+   damage = hit * targets;
+   detail = `낙하당 ${number(hit / ef.waves)} × ${ef.waves}회 · ${number(ef.interval)}초 간격 · 범위 안 ${targets}명`;
+   break;
+  case 'whirl': case 'bash': case 'lunge': case 'quake': case 'pierce': case 'gravity': case 'runeCross':
+   damage = hit * targets;
+   detail = `대상당 ${number(hit)} · 범위 또는 경로 안 ${targets}명`;
+   break;
+ }
+ return {label,damage,cooldown,dps:damage/period,detail};
+}
+
+export function previewRows(book, rules, ability, scenario) {
+ if (ability === 'weapon') return Array.from({length:weaponRanks+1},(_,i)=>weaponRow(book,rules,Math.min(i+1,weaponRanks),i===weaponRanks,scenario));
+ const skill = book.skills[ability];
+ const count = ability === 'shield' ? skill.effect.recharge.length : (ability === 'frost' || ability === 'windWard') ? skill.effect.slow.length : regularSkillRanks+1;
+ const power = book.hero.skillPower*(1+scenario.power*rules.powerStep), haste=1+scenario.haste*rules.hasteStep;
+ return Array.from({length:count},(_,i)=>skillRow(ability,skill,rules,i+1,power,haste,scenario));
+}

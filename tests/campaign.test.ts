@@ -20,7 +20,7 @@ describe('ten minute objective',()=>{
   expect(sim.state.enemies.filter(e=>e.kind==='warden')).toHaveLength(1);sim.update(.05);expect(sim.state.enemies.filter(e=>e.kind==='warden')).toHaveLength(1);
  });
  it('final boss death wins once, clears dangers and freezes simulation',()=>{
-  const sim=new GameSimulation('mage',parseSave(null));sim.state.elapsed=605;const boss=sim.spawnEnemy('warden',216,160)!;
+  const sim=new GameSimulation('mage',parseSave(null),Math.random,0,{singleAct:true});sim.state.elapsed=605;const boss=sim.spawnEnemy('warden',216,160)!;
   sim.damageEnemy(boss,1e9);expect(sim.state.status).toBe('victory');expect(sim.result().cleared).toBe(true);expect(sim.state.hazards).toHaveLength(0);expect(sim.state.effects.some(effect => effect.kind === 'boss-death')).toBe(true);
   const snapshot=JSON.stringify(sim.state);sim.update(.05);sim.damageEnemy(boss,1e9);expect(JSON.stringify(sim.state)).toBe(snapshot);
  });

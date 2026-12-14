@@ -1,5 +1,6 @@
 import { BALANCE, HEROES, PASSIVES, SKILLS, EVOLUTIONS, FROST_AURA, SHIELD_RECHARGE, ATTACK_SKILL_UPGRADE, skillRankLimit } from './config';
 import { effects, cardDescriptions, describe } from './hero-balance';
+import { BLESSINGS } from './relics';
 import { archerHitLimit, warriorBlockLimit } from './skill-stats';
 import type { RunState, Upgrade, PassiveId } from './types';
 const attackSkillLimit = 4;
@@ -49,6 +50,12 @@ export function availableUpgrades(run: RunState): Upgrade[] {
   const passive = PASSIVES[id], level = run.passives[id];
   if (level < max && (level > 0 || run.level >= (passive.unlockLevel ?? 1))) options.push({ id: `passive:${id}`, ...passive, level, max, color: '#c7c2a0' });
  }
+ if (run.act > 1 && options.length < 3) {
+  for (const blessing of BLESSINGS) {
+   const level = run.blessings?.[blessing.id] ?? 0;
+   options.push({ ...blessing, level, max: 99 });
+  }
+ }
  return options;
 }
 export function rollUpgrades(run: RunState, random: () => number, previous: Upgrade[] = []): Upgrade[] {
@@ -58,11 +65,12 @@ export function rollUpgrades(run: RunState, random: () => number, previous: Upgr
  const repeats = pool.filter(option => previousIds.has(option.id));
  const fresh = pool.filter(option => !previousIds.has(option.id));
  const isFinalSkillRank = (option: Upgrade) => option.id.startsWith('skill:') && option.level === BALANCE.skillMax;
- const regular = fresh.filter(option => !isFinalSkillRank(option));
+ const regular = fresh.filter(option => !isFinalSkillRank(option) && !option.id.startsWith('blessing:'));
+ const blessings = fresh.filter(option => option.id.startsWith('blessing:'));
  const finalRanks = fresh.filter(isFinalSkillRank);
  const featured = finalRanks.length ? finalRanks[run.level % finalRanks.length] : undefined;
  if (featured) result.push(featured);
- for (const candidates of [regular, finalRanks.filter(option => option !== featured), repeats]) {
+ for (const candidates of [regular, finalRanks.filter(option => option !== featured), blessings, repeats]) {
   while (result.length < 3 && candidates.length) result.push(...candidates.splice(Math.min(candidates.length - 1, Math.floor(random() * candidates.length)), 1));
  }
  return [...result, ...reserveChoices].slice(0, 3);

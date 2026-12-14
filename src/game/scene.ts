@@ -15,19 +15,39 @@ import { GameAudio } from './audio';
 import { OpeningFeedback } from './opening-feedback';
 import { clamp } from './math';
 import { renderArcherField, renderArrowRain, renderArrowShot, renderFrostAura, renderMageShot, renderMeteorShower, renderShield, renderSkillEffect, renderSkillShot, renderSwordCut, renderWindWard } from './skill-effects';
+import { branchNodesFor, crossroadPads, worldNodeById } from './world-map';
 import type { InputObservation } from '../diagnostics/types';
-import type { Effect, Projectile, Enemy, EnemyKind, RunState, Vec } from './types';
+import type { BiomeTheme, BossStyle, Effect, Projectile, Enemy, EnemyKind, RunState, Vec } from './types';
 import wardenHydraAtlas from './assets/preview-packs/mini/warden-hydra.png?no-inline';
+import wardenNecromancerAtlas from './assets/preview-packs/mini/warden-necromancer.png?no-inline';
 import grormWolfAtlas from './assets/preview-packs/mini/grorm-wolf.png?no-inline';
+import grormBoarAtlas from './assets/preview-packs/mini/grorm-boar.png?no-inline';
 import flowerEntAtlas from './assets/preview-packs/mini/flower-ent.png?no-inline';
+import briarDragonAtlas from './assets/preview-packs/mini/briar-dragon.png?no-inline';
 import miniEnemyAtlas from './assets/preview-packs/mini/enemy-motion.png?no-inline';
 
 const heroScale = 2;
 const bossFoot = 50 / 56;
+const bossStyleSheets: Record<BossStyle, { key: string; url: string; foot: number; head: number; flipAim?: boolean }> = {
+ wolf: { key: 'mini-grorm-wolf', url: grormWolfAtlas, foot: bossFoot, head: 44, flipAim: true },
+ boar: { key: 'mini-grorm-boar', url: grormBoarAtlas, foot: bossFoot, head: 48, flipAim: true },
+ ent: { key: 'mini-flower-ent', url: flowerEntAtlas, foot: bossFoot, head: 76 },
+ dragon: { key: 'mini-briar-dragon', url: briarDragonAtlas, foot: bossFoot, head: 84, flipAim: true },
+ hydra: { key: 'mini-warden-hydra', url: wardenHydraAtlas, foot: bossFoot, head: 96 },
+ necromancer: { key: 'mini-warden-necromancer', url: wardenNecromancerAtlas, foot: bossFoot, head: 88 },
+};
 const bossSheets = {
- boss: { key: 'mini-grorm-wolf', url: grormWolfAtlas, foot: bossFoot, head: 44 },
- briar: { key: 'mini-flower-ent', url: flowerEntAtlas, foot: bossFoot, head: 76 },
- warden: { key: 'mini-warden-hydra', url: wardenHydraAtlas, foot: bossFoot, head: 96 },
+ boss: bossStyleSheets.wolf,
+ briar: bossStyleSheets.ent,
+ warden: bossStyleSheets.hydra,
+};
+const themeTints: Record<BiomeTheme, number> = {
+ forest: 0xffffff,
+ swamp: 0x76b89c,
+ canyon: 0xc98962,
+ ruins: 0x7f8eb8,
+ citadel: 0xa078b5,
+ caldera: 0xb56a5c,
 };
 // These trimmed silhouettes all share the same center line through the boots.
 const heroPivotX = 8.5;
@@ -64,6 +84,7 @@ export class ForestScene extends Phaser.Scene {
  private shadows!: Phaser.GameObjects.Graphics; private groundFx!: Phaser.GameObjects.Graphics; private hazardFx!: Phaser.GameObjects.Graphics; private fx!: Phaser.GameObjects.Graphics; private joystick!: Phaser.GameObjects.Graphics;
  private hero!: Phaser.GameObjects.Image; private fallenWarden!: Phaser.GameObjects.Image; private companions: Phaser.GameObjects.Image[] = []; private scenery: { image: Phaser.GameObjects.Image; y: number; x: number }[] = [];
  private labels: Phaser.GameObjects.Text[] = []; private titleScroll = 0; private clock = 0; private lastEffect = 0; private endFxTime = 0;
+ private currentTheme: BiomeTheme = 'forest'; private crossroadLabels: Phaser.GameObjects.Text[] = [];
  constructor(private readonly storybook = false, private readonly cc0 = false, private readonly previewPack?: PreviewPack, private readonly miniEnemies = false, miniAudio = false, private readonly openingPreview = false, private readonly combatPolish = false) {
   super('forest');
   this.audio = new GameAudio(cc0 ? clickSample : undefined, miniAudio);
@@ -72,7 +93,7 @@ export class ForestScene extends Phaser.Scene {
   if (this.previewPack) preloadPack(this, this.previewPack);
   if (this.miniEnemies) {
    this.load.spritesheet(miniEnemyTexture, miniEnemyAtlas, { frameWidth: 24, frameHeight: 24 });
-   for (const sheet of Object.values(bossSheets)) this.load.spritesheet(sheet.key, sheet.url, { frameWidth: 56, frameHeight: 56 });
+   for (const sheet of Object.values(bossStyleSheets)) this.load.spritesheet(sheet.key, sheet.url, { frameWidth: 56, frameHeight: 56 });
   }
   if (!this.cc0) return;
   this.load.image('kenney-blossoms', blossoms);
@@ -176,9 +197,9 @@ export class ForestScene extends Phaser.Scene {
   if (sim) {
    const direction = this.controls.direction();
    const { x, y } = sim.state.player;
-   if (sim.state.status === 'running') {
+   if (sim.state.status === 'running' || sim.state.status === 'crossroad') {
     this.onInputFrame?.(performance.now());
-    if (sim.state.timeStopRemaining <= 0) this.enemyClock += visualStep;
+    if (sim.state.status === 'running' && sim.state.timeStopRemaining <= 0) this.enemyClock += visualStep;
     sim.update(dt, direction);
     if (this.previewPack === 'mini') {
      this.miniIsWalking = x !== sim.state.player.x || y !== sim.state.player.y;
@@ -186,15 +207,25 @@ export class ForestScene extends Phaser.Scene {
     }
    }
   } else this.titleScroll += dt * 9;
-  if (sim?.state.status === 'victory' || sim?.state.status === 'gameover') this.endFxTime += dt;
-  const s = sim?.state, scroll = s?.scroll ?? this.titleScroll; this.ground.tilePositionY = -scroll;
+  const s = sim?.state;
+  const theme = s ? worldNodeById(s.actNode).theme : 'forest';
+  if (theme !== this.currentTheme) {
+   this.currentTheme = theme;
+   const terrainKey = theme === 'forest' ? (this.previewPack && this.textures.exists('pack-terrain') ? 'pack-terrain' : 'terrain') : `terrain-${theme}`;
+   if (this.textures.exists(terrainKey)) this.ground.setTexture(terrainKey);
+   const tint = themeTints[theme];
+   for (const prop of this.scenery) prop.image.setTint(tint);
+  }
+  if (s?.status === 'victory' || s?.status === 'gameover' || (s?.status === 'crossroad' && s.effects.some(e => e.kind === 'boss-death'))) this.endFxTime += dt;
+  else if (s?.status === 'running') this.endFxTime = 0;
+  const scroll = s?.scroll ?? this.titleScroll; this.ground.tilePositionY = -scroll;
   for (const prop of this.scenery) { const y = ((prop.y + scroll) % 1240 + 1240) % 1240 - 175; prop.image.setPosition(prop.x, y).setDepth(50 + y); }
   this.shadows.clear(); this.groundFx.clear(); this.hazardFx.clear(); this.fx.clear();
   const defeated = s?.status === 'gameover';
   const p = s?.player ?? { x: 216, y: 480, invincible: 0, facing: 0, shield: 0 };
   const motion = s && this.previewPack === 'mini' ? this.miniMotion(s) : undefined;
   const facingLeft = motion?.left ?? Math.cos(p.facing) < -.2;
-  const moving = s?.status === 'running' && Math.hypot(this.controls.direction().x, this.controls.direction().y) > .01;
+  const moving = (s?.status === 'running' || s?.status === 'crossroad') && Math.hypot(this.controls.direction().x, this.controls.direction().y) > .01;
   const fall = defeated ? 1 - Math.pow(1 - clamp(this.endFxTime / .36, 0, 1), 3) : 0;
   const bob = defeated || motion ? 0 : moving ? Math.sin(this.clock * 18) * 1.5 : Math.sin(this.clock * 2) * .7;
   const art = s ? motion ?? { key: `field-${s.hero}`, frame: undefined } : this.titleHeroArt('warrior');
@@ -214,6 +245,7 @@ export class ForestScene extends Phaser.Scene {
    this.heroShadow(image, groundY);
   });
   this.renderWardenFall(s);
+  this.renderCrossroad(s);
   if (s) {
    this.renderEnemies(s); this.renderShots(s); this.renderHazards(s); this.renderPickups(s); this.renderEffects(s);
    if (this.wardenSweep) {
@@ -275,8 +307,8 @@ export class ForestScene extends Phaser.Scene {
  protected miniActorPose(e: Enemy, s: RunState, useBossSheet = true) {
   const pose = miniEnemyPose(e, s.player, this.enemyClock, this.enemyAttacks.get(e));
   if (useBossSheet && (e.kind === 'boss' || e.kind === 'briar' || e.kind === 'warden')) {
-   const sheet = bossSheets[e.kind];
-   if (sheet === bossSheets.boss) {
+   const sheet = e.bossStyle ? bossStyleSheets[e.bossStyle] : bossSheets[e.kind];
+   if (sheet.flipAim) {
     const aimX = e.phase === 'warn' || e.phase === 'dash' ? e.aim.x : (e.entryTarget ?? s.player).x - e.x;
     pose.flip = aimX < 0;
    }
@@ -416,9 +448,14 @@ export class ForestScene extends Phaser.Scene {
   }
  }
  private renderWardenFall(s?: RunState) {
-  const impact = s?.status === 'victory' ? s.effects.filter(effect => effect.kind === 'boss-death').at(-1) : undefined;
+  const impact = (s?.status === 'victory' || s?.status === 'crossroad') ? s.effects.filter(effect => effect.kind === 'boss-death').at(-1) : undefined;
   this.fallenWarden.setVisible(impact !== undefined);
-  if (!impact) return;
+  if (!impact || !s) return;
+  const style = worldNodeById(s.actNode).bossStyle;
+  const sheet = bossStyleSheets[style] ?? bossSheets.warden;
+  if (this.miniEnemies && this.fallenWarden.texture.key !== sheet.key) {
+   this.fallenWarden.setTexture(sheet.key, 7).setOrigin(.5, sheet.foot);
+  }
   const progress = clamp(this.endFxTime / .7, 0, 1);
   const drop = progress * progress;
   const direction = impact.x > W.width / 2 ? -1 : 1;
@@ -426,6 +463,50 @@ export class ForestScene extends Phaser.Scene {
    .setDepth(99 + impact.y).setScale((this.miniEnemies ? 2 : 2.9) - drop * .42).setAngle(direction * 83 * drop)
    .setTint(progress < .14 ? 0xffecbc : 0xd1a6a1).setAlpha(1 - .28 * drop);
   this.shadow(impact.x + direction * drop * 23, impact.y + 5, 34 + drop * 17, 12);
+ }
+ private renderCrossroad(s?: RunState) {
+  const show = s?.status === 'crossroad';
+  if (!show || !s) {
+   for (const label of this.crossroadLabels) label.setVisible(false);
+   return;
+  }
+  const branches = branchNodesFor(s.actNode);
+  const pads = crossroadPads();
+  const hub = { x: 216, y: 390 };
+  const gf = this.groundFx;
+  const fx = this.fx;
+  const locked = s.crossroadLock > 0;
+  gf.lineStyle(22, 0x263136, .35);
+  for (const pad of [pads.left, pads.right, pads.back]) gf.lineBetween(hub.x, hub.y, pad.x, pad.y);
+  gf.lineStyle(12, 0xd8c39a, .55);
+  for (const pad of [pads.left, pads.right, pads.back]) gf.lineBetween(hub.x, hub.y, pad.x, pad.y);
+  const gates: Array<{ id: string; title: string; sub: string; x: number; y: number; color: number }> = [
+   ...(branches[0] ? [{ id: branches[0].id, title: `← ${branches[0].shortName}`, sub: `${branches[0].act}막 · ${branches[0].act === 3 ? '07:00' : '06:30'}`, x: pads.left.x, y: pads.left.y, color: parseInt(branches[0].accent.slice(1), 16) }] : []),
+   ...(branches[1] ? [{ id: branches[1].id, title: `${branches[1].shortName} →`, sub: `${branches[1].act}막 · ${branches[1].act === 3 ? '07:00' : '06:30'}`, x: pads.right.x, y: pads.right.y, color: parseInt(branches[1].accent.slice(1), 16) }] : []),
+   { id: 'return', title: '↓ 귀환 정산', sub: '승리로 마침', x: pads.back.x, y: pads.back.y, color: 0xf4cf78 },
+  ];
+  gates.forEach((gate, i) => {
+   const active = s.crossroadChoice === gate.id;
+   const alpha = locked ? .38 : active ? .95 : .74;
+   gf.fillStyle(0x162226, .68).fillCircle(gate.x, gate.y, 44);
+   gf.fillStyle(gate.color, active ? .34 : .16).fillCircle(gate.x, gate.y, 38);
+   gf.lineStyle(3, gate.color, alpha).strokeCircle(gate.x, gate.y, 42);
+   if (active && s.crossroadProgress > 0 && !locked) {
+    fx.lineStyle(5, 0xfff3b8, 1).beginPath()
+     .arc(gate.x, gate.y, 47, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * s.crossroadProgress)
+     .strokePath();
+   }
+   let label = this.crossroadLabels[i];
+   if (!label) {
+    label = this.add.text(0, 0, '', { fontFamily: 'sans-serif', fontSize: '14px', color: '#fff4d4', stroke: '#131d21', strokeThickness: 4, fontStyle: 'bold', align: 'center' }).setOrigin(.5).setDepth(2200);
+    this.crossroadLabels.push(label);
+   }
+   label.setText(`${gate.title}\n${locked ? '갈림길 개방 중...' : gate.sub}`)
+    .setPosition(gate.x, gate.y + (gate.id === 'return' ? -58 : -60))
+    .setAlpha(locked ? .72 : 1)
+    .setVisible(true);
+  });
+  for (let i = gates.length; i < this.crossroadLabels.length; i++) this.crossroadLabels[i].setVisible(false);
  }
  private renderBossHealth(boss: Enemy, head: number) {
   if (boss.entryTarget && head < 0) return;
@@ -747,7 +828,7 @@ export class ForestScene extends Phaser.Scene {
   this.lastEffect = s.effects.reduce((max, e) => Math.max(max, e.id), this.lastEffect); for (let i = labelIndex; i < this.labels.length; i++) this.labels[i].setVisible(false);
  }
  private renderJoystick(s?: RunState) {
-  const g = this.joystick; g.clear(); if (!this.controls.dragging || s?.status !== 'running') return;
+  const g = this.joystick; g.clear(); if (!this.controls.dragging || (s?.status !== 'running' && s?.status !== 'crossroad')) return;
   const c = this.controls.center, t = this.controls.thumb, dx = t.x - c.x, dy = t.y - c.y, len = Math.hypot(dx, dy), factor = Math.min(1, W.joystickRadius / (len || 1));
   g.fillStyle(0x172b28, .18).fillCircle(c.x, c.y, W.joystickRadius); g.lineStyle(1, 0xe5e8cd, .32).strokeCircle(c.x, c.y, W.joystickRadius); g.fillStyle(0xe5e8cd, .34).fillCircle(c.x + dx * factor, c.y + dy * factor, 18); g.lineStyle(1, 0xf8eed2, .4).strokeCircle(c.x + dx * factor, c.y + dy * factor, 18);
  }

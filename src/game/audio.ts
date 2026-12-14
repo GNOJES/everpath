@@ -318,7 +318,7 @@ export class GameAudio {
   this.trackGain = undefined;
  }
  syncMusic(status?: RunState['status'], finalBoss = false) {
-  const level = status === 'running' ? 1 : status === 'upgrade' ? .3 : 0;
+  const level = status === 'running' ? 1 : (status === 'upgrade' || status === 'relic' || status === 'crossroad') ? .3 : 0;
   const desiredTrack = finalBoss ? 'warden' : this.battleTrack;
   if (this.track !== desiredTrack) {
    const context = this.context;

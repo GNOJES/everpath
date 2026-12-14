@@ -56,3 +56,16 @@ it('spaces out late shaman arrivals and keeps only one active', () => {
  for (let i = 0; i < 120; i++) sim.update(.05);
  expect(sim.state.enemies.filter(enemy => enemy.kind === 'shaman' && enemy.hp > 0)).toHaveLength(0);
 });
+
+it.each([['warrior'], ['archer'], ['mage']] as const)('refills after an early full clear for %s', hero => {
+ const sim = new GameSimulation(hero, parseSave(null), () => .5);
+ sim.update(.016);
+ const { enemies } = sim.state;
+ for (const enemy of enemies.slice(1)) sim.damageEnemy(enemy, enemy.hp);
+ for (let i = 0; i < 8; i++) sim.update(.05);
+ expect(sim.state.spawned).toBe(8);
+ while (sim.state.choices.length) sim.chooseUpgrade(sim.state.choices[0].id);
+ sim.damageEnemy(enemies[0], enemies[0].hp);
+ for (let i = 0; i < 8; i++) sim.update(.05);
+ expect(sim.state.spawned).toBe(9);
+});

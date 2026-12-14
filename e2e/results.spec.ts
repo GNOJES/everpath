@@ -95,10 +95,9 @@ test('bosses descend into the field with their own bars before the final result'
  await page.clock.runFor(300);
  await expect(page.locator('.result-panel')).toHaveCount(0);
  await expect(page.locator('canvas')).toBeVisible();
- expect(await page.evaluate(() => JSON.parse(localStorage.getItem('everpath.save.v1')!).history[0].cleared)).toBe(true);
  await expect(page.getByRole('status')).toContainText('모르바 격파');
- await expect(page.locator('#campaign-goal')).toHaveText('원정 완료');
- await page.clock.runFor(1000);
+ await expect(page.locator('#campaign-goal')).toHaveText('갈림길 · 이동해 선택');
+ await page.clock.runFor(700);
  await expect(page.locator('.victory-banner')).toBeVisible();
  await expect(page.locator('.result-panel')).toHaveCount(0);
  const fallen = await page.evaluate(() => {
@@ -109,8 +108,14 @@ test('bosses descend into the field with their own bars before the final result'
  expect(fallen.visible).toBe(true);
  expect(fallen.angle).toBeGreaterThan(70);
  await page.screenshot({ path: 'test-results/warden-victory-effect.png' });
- await page.clock.runFor(530);
+ await page.clock.runFor(600);
+ await page.evaluate(() => {
+  const { sim } = (window as unknown as { bossTest: { sim: import('../src/game/simulation').GameSimulation } }).bossTest;
+  sim.chooseCrossroad('return');
+ });
+ await page.clock.runFor(1850);
  await expect(page.locator('.result-panel')).toContainText('모르바 격파');
+ expect(await page.evaluate(() => JSON.parse(localStorage.getItem('everpath.save.v1')!).history[0].cleared)).toBe(true);
  await expect(page.getByRole('region', { name: '습득한 스킬' })).toContainText('새벽의 검');
  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('everpath.save.v1')!).history.length)).toBe(1);
 });

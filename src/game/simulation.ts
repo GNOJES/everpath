@@ -5,15 +5,44 @@ import { clamp, distance, normalize, unit } from './math';
 import { availableUpgrades, rollUpgrades } from './progression';
 import { MIXED_WAVE_RECOVERY, spawnInterval, chooseEnemyKind, MIDDLE_BOSS_WAVES, openingProgress, regularXpScale } from './encounters';
 import { archerHitLimit, attackSkillStats, warriorBlockLimit } from './skill-stats';
-import type { CombatFeedback, CombatSound, DamageCause, FieldShot, GroundField, Hazard, HeroId, SaveData, RunState, Vec, EnemyKind, Enemy, Projectile, Pickup, Effect, PassiveId, RunResult, SkillId, SkillShot } from './types';
+import { actEnemyScale, actMiddleBossSchedule, branchNodesFor, chooseActEnemyKind, crossroadPads, worldNodeById } from './world-map';
+import { applyBlessing, applyRelic, emptyRelicStats, rollRelics } from './relics';
+import type { CombatFeedback, CombatSound, DamageCause, FieldShot, GroundField, Hazard, HeroId, SaveData, RunState, Vec, EnemyKind, Enemy, Projectile, Pickup, Effect, PassiveId, RunResult, SkillId, SkillShot, RunCheckpoint, WorldNodeId, RelicId, BlessingId } from './types';
+export interface SimulationOptions { singleAct?: boolean; checkpoint?: RunCheckpoint }
 const SHIELD_FX_COLOR = 0x8ce6ff;
 const DEADEYE_ARROW_SPEED = 1450;
 let runCounter = 0;
-export function createRun(hero: HeroId, save: SaveData, rank = 0): RunState {
- const config = HEROES[hero], maxHp = Math.round(config.hp * (1 + save.upgrades.hp * PERMANENT.hp.step));
+export function createRun(hero: HeroId, save: SaveData, rank = 0, options?: SimulationOptions): RunState {
+ const config = HEROES[hero], cp = options?.checkpoint;
+ if (cp) {
+  const node = worldNodeById(cp.actNode);
+  const schedule = actMiddleBossSchedule(cp.actNode);
+  return {
+   runId: cp.runId, hero: cp.hero, status: 'running', elapsed: cp.elapsed, rank: cp.rank, evolved: cp.evolved,
+   finalSpawned: false, rerolls: cp.rerolls, timeStopCharges: cp.timeStopCharges, timeStopRemaining: 0,
+   pickups: [], scroll: 0,
+   player: {
+    x: W.width / 2, y: 515, hp: clamp(cp.playerHp, 1, cp.playerMaxHp), maxHp: cp.playerMaxHp,
+    speed: config.speed * (1 + save.upgrades.speed * PERMANENT.speed.step + cp.passives.speed * B.speedStep),
+    invincible: 0, shield: cp.playerShield, facing: -Math.PI / 2,
+   },
+   enemies: [], projectiles: [], effects: [], hazards: [], groundFields: [],
+   level: cp.level, xp: cp.xp, xpNext: cp.xpNext, kills: cp.kills, spawned: cp.spawned,
+   escaped: cp.escaped, withdrawn: 0, bosses: cp.bosses, gold: cp.gold,
+   weaponLevel: cp.weaponLevel, skills: { ...cp.skills }, passives: { ...cp.passives }, choices: [],
+   nextBoss: schedule[0]?.at ?? Infinity,
+   act: cp.act, actNode: cp.actNode, actElapsed: 0, actDuration: node.duration,
+   route: [...cp.route], relics: [...cp.relics], relicChoices: [], blessings: { ...cp.blessings },
+   relicStats: { ...cp.relicStats }, crossroadLock: 0, crossroadProgress: 0,
+   finalBossName: cp.finalBossName ?? node.bossName, singleAct: options?.singleAct,
+  };
+ }
+ const maxHp = Math.round(config.hp * (1 + save.upgrades.hp * PERMANENT.hp.step));
+ const node = worldNodeById('forest_1');
  return { runId: `${Date.now()}-${++runCounter}-${Math.random().toString(36).slice(2)}`, hero, status: 'running', elapsed: 0, rank, evolved: false, finalSpawned: false, rerolls: save.upgrades.reroll ?? 0, timeStopCharges: clamp(save.upgrades.timeStop, 0, TIME_STOP.maxCharges), timeStopRemaining: 0, pickups: [], scroll: 0,
   player: { x: W.width / 2, y: 515, hp: maxHp, maxHp, speed: config.speed * (1 + save.upgrades.speed * PERMANENT.speed.step), invincible: 0, shield: 0, facing: -Math.PI / 2 },
-  enemies: [], projectiles: [], effects: [], hazards: [], groundFields: [], level: 1, xp: 0, xpNext: B.initialXp, kills: 0, spawned: 0, escaped: 0, withdrawn: 0, bosses: 0, gold: 0, weaponLevel: 1, skills: {}, passives: { power: 0, haste: 0, vitality: 0, speed: 0 }, choices: [], nextBoss: MIDDLE_BOSS_WAVES[0].at };
+  enemies: [], projectiles: [], effects: [], hazards: [], groundFields: [], level: 1, xp: 0, xpNext: B.initialXp, kills: 0, spawned: 0, escaped: 0, withdrawn: 0, bosses: 0, gold: 0, weaponLevel: 1, skills: {}, passives: { power: 0, haste: 0, vitality: 0, speed: 0 }, choices: [], nextBoss: MIDDLE_BOSS_WAVES[0].at,
+  act: 1, actNode: 'forest_1', actElapsed: 0, actDuration: node.duration, route: ['forest_1'], relics: [], relicChoices: [], blessings: {}, relicStats: emptyRelicStats(), crossroadLock: 0, crossroadProgress: 0, finalBossName: node.bossName, singleAct: options?.singleAct };
 }
 export class GameSimulation {
  readonly state: RunState;
@@ -22,6 +51,7 @@ export class GameSimulation {
  onBasicAttack?: (angle: number) => void;
  onEnemyAttack?: (enemy: Enemy) => void;
  onFeedback?: (event: CombatFeedback) => void;
+ onCheckpoint?: (checkpoint: RunCheckpoint) => void;
  private regularSpawns = 0; private sideSpawns = 0;
  private healDrops = 0;
  private middleWaveXpBase = new Map<number, number>();
@@ -32,16 +62,20 @@ export class GameSimulation {
  private pendingKillXp: { at: number; xp: number }[] = [];
  private burnExposure = new WeakMap<Enemy, number>();
  private serial = 0; private spawnTimer = B.firstSpawn; private attackTimer = .1; private skillTimers: Record<string, number> = {}; private pendingChoices = 0; private goldRaw = 0;
- constructor(hero: HeroId, private save: SaveData, private random: () => number = Math.random, rank = 0) { this.save = structuredClone(save); this.state = createRun(hero, this.save, Math.floor(clamp(rank, 0, save.challengeUnlocked))); }
- private hasWon() { return this.state.status === 'victory'; }
- private get attackMultiplier() { return (1 + this.save.upgrades.attack * PERMANENT.attack.step) * (1 + this.state.passives.power * B.powerStep); }
+ constructor(hero: HeroId, private save: SaveData, private random: () => number = Math.random, rank = 0, options?: SimulationOptions) {
+  this.save = structuredClone(save);
+  this.state = createRun(hero, this.save, Math.floor(clamp(rank, 0, save.challengeUnlocked)), options);
+  if (options?.checkpoint) this.goldRaw = options.checkpoint.goldRaw;
+ }
+ private hasWon() { return this.state.status === 'victory' || this.state.status === 'crossroad'; }
+ private get attackMultiplier() { return (1 + this.save.upgrades.attack * PERMANENT.attack.step) * (1 + this.state.passives.power * B.powerStep) * (1 + this.state.relicStats.damageBonus); }
  get power() { return HEROES[this.state.hero].skillPower * this.attackMultiplier; }
  get damage() { return this.weaponDamageAt(this.state.weaponLevel, this.state.evolved); }
  weaponDamageAt(weaponLevel: number, evolved: boolean) {
   const { hero } = this.state;
   return weaponDamage(HEROES[hero].weaponDamage, this.attackMultiplier, weaponLevel, evolved, B);
  }
- get haste() { return 1 + this.state.passives.haste * B.hasteStep; }
+ get haste() { return 1 + this.state.passives.haste * B.hasteStep + this.state.relicStats.hasteBonus; }
  get weaponHaste() { return weaponHaste(this.haste, this.state.weaponLevel, this.state.evolved, B); }
  get range() {
   const { hero, weaponLevel, evolved } = this.state;
@@ -60,18 +94,60 @@ export class GameSimulation {
  update(seconds: number, direction: Vec = { x: 0, y: 0 }) {
   const s = this.state;
   const dt = clamp(seconds, 0, .05);
+  if (s.status === 'crossroad') {
+   this.updateCrossroad(dt, direction);
+   return;
+  }
   for (let step = 0; step < this.speedMultiplier && s.status === 'running'; step++) {
    const frozen = s.timeStopRemaining > 0;
    this.advance(dt, direction, frozen);
    if (frozen) s.timeStopRemaining = s.timeStopRemaining - dt > 1e-9 ? s.timeStopRemaining - dt : 0;
   }
  }
+ private updateCrossroad(dt: number, direction: Vec) {
+  const s = this.state, p = s.player;
+  for (const effect of s.effects) effect.life -= dt;
+  s.effects = s.effects.filter(e => e.life > 0);
+  if (s.crossroadLock > 0) s.crossroadLock = Math.max(0, s.crossroadLock - dt);
+  const input = normalize(direction.x, direction.y);
+  const moveSpeed = p.speed * (1 + s.relicStats.speedBonus);
+  p.x = clamp(p.x + input.x * moveSpeed * dt, W.margin, W.width - W.margin);
+  p.y = clamp(p.y + input.y * moveSpeed * dt, W.minY, W.height - W.margin);
+  if (input.x || input.y) p.facing = Math.atan2(input.y, input.x);
+  if (s.crossroadLock > 0) {
+   s.crossroadChoice = undefined;
+   s.crossroadProgress = 0;
+   return;
+  }
+  const branches = branchNodesFor(s.actNode);
+  const pads = crossroadPads();
+  const candidates: Array<{ id: WorldNodeId | 'return'; x: number; y: number; radius: number }> = [
+   { id: 'return', ...pads.back },
+   ...(branches[0] ? [{ id: branches[0].id, ...pads.left }] : []),
+   ...(branches[1] ? [{ id: branches[1].id, ...pads.right }] : []),
+  ];
+  const hit = candidates.find(pad => distance(p, pad) <= pad.radius + 8);
+  if (!hit) {
+   s.crossroadChoice = undefined;
+   s.crossroadProgress = 0;
+   return;
+  }
+  if (s.crossroadChoice !== hit.id) {
+   s.crossroadChoice = hit.id;
+   s.crossroadProgress = 0;
+  }
+  s.crossroadProgress = Math.min(1, s.crossroadProgress + dt / 0.5);
+  if (s.crossroadProgress >= 1 - 1e-9) this.chooseCrossroad(hit.id);
+ }
  private advance(dt: number, direction: Vec, frozen: boolean) {
   this.combatTime += dt;
   const s = this.state, p = s.player;
   const invincibilityRemaining = p.invincible - dt;
   p.invincible = invincibilityRemaining > 1e-9 ? invincibilityRemaining : 0;
-  const input = normalize(direction.x, direction.y); p.x = clamp(p.x + input.x * p.speed * dt, W.margin, W.width - W.margin); p.y = clamp(p.y + input.y * p.speed * dt, W.minY, W.height - W.margin);
+  const input = normalize(direction.x, direction.y);
+  const moveSpeed = p.speed * (1 + s.relicStats.speedBonus);
+  p.x = clamp(p.x + input.x * moveSpeed * dt, W.margin, W.width - W.margin);
+  p.y = clamp(p.y + input.y * moveSpeed * dt, W.minY, W.height - W.margin);
   if (input.x || input.y) p.facing = Math.atan2(input.y, input.x);
   if (!frozen) {
    if (s.passives.vitality > 0) {
@@ -82,24 +158,38 @@ export class GameSimulation {
      p.hp = Math.min(p.maxHp, p.hp + 1);
     }
    }
-   s.elapsed += dt; s.scroll += W.scrollSpeed * dt;
-   if (s.elapsed >= CAMPAIGN.finalAt && !s.finalSpawned) {
+   s.elapsed += dt; s.actElapsed += dt; s.scroll += W.scrollSpeed * dt;
+   const actTime = s.act === 1 ? s.elapsed : s.actElapsed;
+   const node = worldNodeById(s.actNode);
+   const finalAt = s.act === 1 ? CAMPAIGN.finalAt : node.duration;
+   const overtimeAt = s.act === 1 ? CAMPAIGN.finalAt + CAMPAIGN.arenaLimit : node.overtime;
+   if (actTime >= finalAt && !s.finalSpawned) {
     s.finalSpawned = true;
-    this.spawnBossFromTop('warden', W.width / 2);
+    const boss = this.spawnBossFromTop('warden', W.width / 2);
+    if (boss) {
+     boss.bossStyle = node.bossStyle;
+     boss.bossTitle = node.bossName;
+     if (s.act > 1) {
+      boss.hp = boss.maxHp = ENEMIES.warden.hp * node.finalHpScale * (1 + s.rank * .35);
+      boss.damage = ENEMIES.warden.damage * node.finalDamageScale;
+     }
+    }
     s.nextBoss = Infinity;
     this.spawnTimer = CAMPAIGN.reinforcementInterval;
-    const heal = Math.min(p.maxHp - p.hp, p.maxHp * CAMPAIGN.arenaHeal * this.save.upgrades.hp / B.permanentMax);
-    p.hp += heal;
-    if (heal >= 1) this.effect('text', p, 0x79efb2, 0, 1, 0, `체력 +${Math.floor(heal)}`);
+    if (s.act === 1) {
+     const heal = Math.min(p.maxHp - p.hp, p.maxHp * CAMPAIGN.arenaHeal * this.save.upgrades.hp / B.permanentMax);
+     p.hp += heal;
+     if (heal >= 1) this.effect('text', p, 0x79efb2, 0, 1, 0, `체력 +${Math.floor(heal)}`);
+    }
    }
-   if (s.finalSpawned && s.elapsed >= CAMPAIGN.finalAt + CAMPAIGN.arenaLimit) { p.shield = 0; p.invincible = 0; this.damagePlayer(p.hp); return; }
+   if (s.finalSpawned && actTime >= overtimeAt) { p.shield = 0; p.invincible = 0; this.damagePlayer(p.hp); return; }
    this.spawnTimer -= dt;
    if (this.spawnTimer <= 0) {
     this.spawnWave();
-    this.spawnTimer = spawnInterval(s.elapsed);
-    if (s.elapsed < 120 && s.enemies.length <= 3) this.spawnTimer *= .7 + .3 * openingProgress(s.elapsed);
+    this.spawnTimer = s.act === 1 ? spawnInterval(s.elapsed) : (s.finalSpawned ? CAMPAIGN.reinforcementInterval : actEnemyScale(s.act, s.actElapsed, s.actNode).spawnInterval);
+    if (s.act === 1 && s.elapsed < 120 && s.enemies.length <= 3) this.spawnTimer *= .7 + .3 * openingProgress(s.elapsed);
    }
-   if (!s.finalSpawned && s.elapsed >= s.nextBoss) this.spawnMiddleBossWave();
+   if (!s.finalSpawned && actTime >= s.nextBoss) this.spawnMiddleBossWave();
    this.moveEnemies(dt); if (p.hp <= 0) return;
   }
   this.collectPickups();
@@ -141,14 +231,56 @@ export class GameSimulation {
    const replace = s.enemies.findIndex(e => !isBoss(e.kind)); if (replace < 0) return;
    if (s.enemies[replace].hp > 0) s.withdrawn++; s.enemies.splice(replace, 1);
   }
-  const cfg = ENEMIES[kind], elite = !isBoss(kind) && s.elapsed > B.eliteAfter && this.random() < Math.min(.23, (s.elapsed - B.eliteAfter) / 1800), scale = (1 + s.elapsed * B.enemyHpGrowth) * (1 + s.rank * .35);
-  const openingHealth = isBoss(kind) ? 1 : .86 + .14 * openingProgress(s.elapsed);
-  const hp = cfg.hp * (kind === 'warden' ? 1 + s.rank * .35 : scale) * (elite ? 2.3 : 1) * openingHealth;
-  const enemy: Enemy = { id: ++this.serial, kind, x, y, hp, maxHp: hp, speed: cfg.speed * Math.min(B.maxEnemySpeedScale, 1 + s.elapsed * B.enemySpeedGrowth), damage: cfg.damage * (isBoss(kind) ? 1 : .83) * (1 + s.elapsed / 600) * (elite ? 1.3 : 1), radius: cfg.radius * (elite ? 1.2 : 1), elite, timer: isBoss(kind) ? 3 : 1.8 + this.random(), phase: 'chase', aim: { x: 0, y: 1 }, hitFlash: 0, seed: this.random() * Math.PI * 2 };
+  const cfg = ENEMIES[kind];
+  let elite: boolean, hp: number, speed: number, damage: number;
+  if (s.act === 1) {
+   elite = !isBoss(kind) && s.elapsed > B.eliteAfter && this.random() < Math.min(.23, (s.elapsed - B.eliteAfter) / 1800);
+   const scale = (1 + s.elapsed * B.enemyHpGrowth) * (1 + s.rank * .35);
+   const openingHealth = isBoss(kind) ? 1 : .86 + .14 * openingProgress(s.elapsed);
+   hp = cfg.hp * (kind === 'warden' ? 1 + s.rank * .35 : scale) * (elite ? 2.3 : 1) * openingHealth;
+   speed = cfg.speed * Math.min(B.maxEnemySpeedScale, 1 + s.elapsed * B.enemySpeedGrowth);
+   damage = cfg.damage * (isBoss(kind) ? 1 : .83) * (1 + s.elapsed / 600) * (elite ? 1.3 : 1);
+  } else {
+   const actScale = actEnemyScale(s.act, s.actElapsed, s.actNode);
+   const node = worldNodeById(s.actNode);
+   elite = !isBoss(kind) && this.random() < Math.min(.34, (s.act === 2 ? .14 : .20) + s.actElapsed / 2400);
+   hp = cfg.hp * (kind === 'warden' ? node.finalHpScale * (1 + s.rank * .35) : actScale.hp * (1 + s.rank * .35)) * (elite ? 2.3 : 1);
+   speed = cfg.speed * actScale.speed;
+   damage = cfg.damage * (kind === 'warden' ? node.finalDamageScale : isBoss(kind) ? actScale.damage * .6 : .85 * actScale.damage) * (elite ? 1.3 : 1);
+  }
+  const enemy: Enemy = { id: ++this.serial, kind, x, y, hp, maxHp: hp, speed, damage, radius: cfg.radius * (elite ? 1.2 : 1), elite, timer: isBoss(kind) ? 3 : 1.8 + this.random(), phase: 'chase', aim: { x: 0, y: 1 }, hitFlash: 0, seed: this.random() * Math.PI * 2 };
+  if (kind === 'warden') {
+   const node = worldNodeById(s.actNode);
+   enemy.bossStyle = node.bossStyle;
+   enemy.bossTitle = node.bossName;
+  }
   s.enemies.push(enemy); s.spawned++; return enemy;
  }
  private spawnMiddleBossWave() {
   const s = this.state;
+  if (s.act > 1) {
+   const schedule = actMiddleBossSchedule(s.actNode);
+   const index = schedule.findIndex(wave => wave.at === s.nextBoss);
+   const wave = schedule[index];
+   if (!wave) { s.nextBoss = Infinity; return; }
+   const count = wave.enemies.length;
+   wave.enemies.forEach((spec, slot) => {
+    const xRatio = count === 1 ? .5 : slot === 0 ? .28 : .72;
+    const boss = this.spawnBossFromTop(spec.kind, W.width * xRatio);
+    if (!boss) return;
+    boss.bossStyle = spec.style;
+    boss.bossTitle = spec.title;
+    boss.hp = boss.maxHp = spec.hp * (1 + s.rank * .35);
+    boss.damage = spec.damage;
+    if (spec.speedScale) boss.speed *= spec.speedScale;
+    boss.paired = count > 1;
+    boss.timer += slot * 1.45;
+    boss.middleWave = wave.at;
+    if (spec.kind === 'briar') boss.flowerSupport = wave.enemies.slice(0, slot).some(other => other.kind === 'briar');
+   });
+   s.nextBoss = schedule[index + 1]?.at ?? Infinity;
+   return;
+  }
   const index = MIDDLE_BOSS_WAVES.findIndex(wave => wave.at === s.nextBoss);
   const wave = MIDDLE_BOSS_WAVES[index];
   if (!wave) { s.nextBoss = Infinity; return; }
@@ -171,21 +303,22 @@ export class GameSimulation {
   return boss;
  }
  private spawnWave() {
-  const { elapsed, player, enemies, finalSpawned } = this.state;
+  const { elapsed, act, actElapsed, actNode, player, enemies, finalSpawned } = this.state;
   if (finalSpawned && enemies.filter(enemy => enemy.reinforcement && enemy.hp > 0).length >= CAMPAIGN.maxReinforcements) return;
   if (this.state.spawned === 0) {
-   for (const [x, y] of [[94, 128], [216, 110], [338, 128], [146, 171], [216, 171], [286, 171]]) {
+   for (const [x, y] of [[56, 92], [94, 128], [216, 110], [338, 128], [376, 92], [146, 171], [216, 171], [286, 171]]) {
     if (this.spawnEnemy('slime', x, y)) this.regularSpawns++;
    }
    return;
   }
-  const doubleChance = .12 * clamp((elapsed - 90) / 30, 0, 1);
+  const doubleChance = act === 1 ? .12 * clamp((elapsed - 90) / 30, 0, 1) : (act === 2 ? .22 : .32);
   const count = !finalSpawned && this.random() < doubleChance ? 2 : 1;
   for (let i = 0; i < count && enemies.length < W.maxEnemies; i++) {
-   let kind: EnemyKind = finalSpawned ? (this.random() < .55 ? 'goblin' : 'bat') : chooseEnemyKind(elapsed, this.random);
+   let kind: EnemyKind = finalSpawned ? (this.random() < .55 ? 'goblin' : 'bat')
+    : act === 1 ? chooseEnemyKind(elapsed, this.random) : chooseActEnemyKind(actNode, actElapsed, this.random);
    if (kind === 'shaman') {
-    if (elapsed < this.nextShamanAt || enemies.some(enemy => enemy.kind === 'shaman' && enemy.hp > 0)) kind = 'brute';
-    else this.nextShamanAt = elapsed + 18;
+    if ((act === 1 && elapsed < this.nextShamanAt) || enemies.some(enemy => enemy.kind === 'shaman' && enemy.hp > 0)) kind = 'brute';
+    else this.nextShamanAt = (act === 1 ? elapsed : actElapsed) + (act === 1 ? 18 : 13);
    }
    const offset = this.random();
    // Count arrivals so double waves and seeded RNG cannot bias the split.
@@ -910,7 +1043,8 @@ export class GameSimulation {
   this.state.hazards = this.state.hazards.filter(h => h.life > 0);
  }
  damageEnemy(enemy: Enemy, amount: number, knockback = 4, impact?: { angle: number; heavy?: boolean } | 'tick') {
-  if (enemy.hp <= 0 || this.state.status === 'victory' || this.state.status === 'gameover') return;
+  if (enemy.hp <= 0 || this.state.status === 'victory' || this.state.status === 'gameover' || this.state.status === 'crossroad') return;
+  if ((isBoss(enemy.kind) || enemy.elite) && this.state.relicStats.bossDamageBonus > 0) amount *= 1 + this.state.relicStats.bossDamageBonus;
   enemy.hp -= amount; enemy.hitFlash = impact === 'tick' ? .055 : .12;
   if (impact !== 'tick' && this.onFeedback) {
    const { player } = this.state;
@@ -922,8 +1056,11 @@ export class GameSimulation {
   if (knockback && !isBoss(enemy.kind) && this.state.timeStopRemaining <= 0) { const away = unit(this.state.player, enemy); enemy.x += away.x * knockback; enemy.y += away.y * knockback; }
   if (enemy.hp > 0) return;
   const s = this.state; s.kills++; if (isBoss(enemy.kind)) s.bosses++;
+  if (s.act === 1 && s.elapsed < 120 && !s.enemies.some(other => other.hp > 0)) {
+   this.spawnTimer = Math.min(this.spawnTimer, .35);
+  }
   const killGold = enemy.kind === 'warden' ? B.bossGold : isBoss(enemy.kind) ? 0 : B.goldPerKill * (enemy.elite ? 3 : 1);
-  this.goldRaw += killGold * (1 + this.save.upgrades.gold * PERMANENT.gold.step);
+  this.goldRaw += killGold * (1 + this.save.upgrades.gold * PERMANENT.gold.step + s.relicStats.goldBonus);
   s.gold = Math.floor(this.goldRaw);
   const deathDuration = enemyDefeatDuration(enemy);
   if (isBoss(enemy.kind)) {
@@ -933,24 +1070,43 @@ export class GameSimulation {
   } else this.effect('death', enemy, 0xadd48a, enemy.radius, deathDuration);
   this.onFeedback?.({ kind: 'enemyDefeat', enemy });
   if (enemy.kind === 'warden') {
-   this.goldRaw += CAMPAIGN.clearGold * (1 + s.rank * .5); s.gold = Math.floor(this.goldRaw); s.status = 'victory'; s.timeStopRemaining = 0; s.choices = []; s.projectiles = []; s.hazards = []; s.groundFields = []; s.meteorShower = undefined; this.pendingChoices = 0;
+   this.goldRaw += CAMPAIGN.clearGold * (1 + s.rank * .5) * (s.act === 3 ? 1.5 : s.act === 2 ? 1.25 : 1);
+   s.gold = Math.floor(this.goldRaw);
+   s.timeStopRemaining = 0; s.choices = []; s.projectiles = []; s.hazards = []; s.groundFields = []; s.meteorShower = undefined; this.pendingChoices = 0; this.pendingKillXp = [];
+   if (!s.singleAct && s.act < 3) {
+    s.withdrawn += s.enemies.filter(other => other !== enemy && other.hp > 0).length;
+    s.enemies = [];
+    s.pickups = [];
+    s.status = 'crossroad';
+    s.crossroadLock = 1.4;
+    s.crossroadChoice = undefined;
+    s.crossroadProgress = 0;
+    s.player.x = clamp(s.player.x, 72, W.width - 72);
+    s.player.y = clamp(s.player.y, 280, 470);
+   } else {
+    s.status = 'victory';
+   }
    this.onSound?.('victory');
    return;
   }
   if (enemy.kind === 'boss') this.onSound?.('grormDefeat');
   if (enemy.kind === 'briar') this.onSound?.('briarDefeat');
-  const wave = isBoss(enemy.kind) ? MIDDLE_BOSS_WAVES.find(w => w.at === enemy.middleWave) : undefined;
+  const actWave = s.act > 1 ? actMiddleBossSchedule(s.actNode).find(w => w.at === enemy.middleWave) : undefined;
+  const wave = isBoss(enemy.kind) && s.act === 1 ? MIDDLE_BOSS_WAVES.find(w => w.at === enemy.middleWave) : undefined;
   const reward = wave?.enemies.find(member => member.kind === enemy.kind);
-  this.dropPickup(enemy, reward?.gold);
+  const actReward = actWave?.enemies.find(member => member.kind === enemy.kind && (!enemy.bossTitle || member.title === enemy.bossTitle)) ?? actWave?.enemies[0];
+  this.dropPickup(enemy, actReward?.gold ?? reward?.gold);
   let xp = ENEMIES[enemy.kind].xp;
-  if (wave && reward) {
+  if (actWave && actReward) {
+   xp = Math.max(xp, s.xpNext * 1.15);
+  } else if (wave && reward) {
    // Use one level threshold for the whole wave, however long it takes to finish.
    const firstKill = !this.middleWaveXpBase.has(wave.at);
    const base = this.middleWaveXpBase.get(wave.at) ?? s.xpNext;
    this.middleWaveXpBase.set(wave.at, base);
    xp = Math.max(xp, base * (reward.xpBars + (firstKill ? wave.firstKillBonus : 0)));
   } else if (!isBoss(enemy.kind)) {
-   xp *= regularXpScale(s.elapsed) * (enemy.elite ? 2 : 1);
+   xp *= (s.act === 1 ? regularXpScale(s.elapsed) : actEnemyScale(s.act, s.actElapsed, s.actNode).xp) * (enemy.elite ? 2 : 1);
   }
   this.pendingKillXp.push({ at: this.combatTime + deathDuration, xp: Math.round(xp) });
  }
@@ -972,9 +1128,10 @@ export class GameSimulation {
    kind = 'chest';
    gold = chestGold;
   } else {
-   if (s.elapsed < PICKUPS.from || s.finalSpawned) return;
+   const actTime = s.act === 1 ? s.elapsed : s.actElapsed;
+   if (actTime < PICKUPS.from || s.finalSpawned) return;
    const roll = enemy.seed / (Math.PI * 2);
-   if (roll < PICKUPS.healChance && this.healDrops < PICKUPS.maxHeals) {
+   if (s.act === 1 && roll < PICKUPS.healChance && this.healDrops < PICKUPS.maxHeals) {
     kind = 'heal';
     this.healDrops++;
    } else if (roll >= PICKUPS.healChance && roll < PICKUPS.healChance + PICKUPS.coinChance) {
@@ -990,10 +1147,11 @@ export class GameSimulation {
  }
  private collectPickups() {
   const s = this.state, p = s.player;
+  const radius = PICKUPS.radius * (1 + s.relicStats.magnetBonus);
   s.pickups = s.pickups.filter(pickup => {
    const y = pickup.groundY + s.scroll;
-   if (y > W.height + PICKUPS.radius) return false;
-   if (Math.hypot(p.x - pickup.x, p.y - y) > PICKUPS.radius) return true;
+   if (y > W.height + radius) return false;
+   if (Math.hypot(p.x - pickup.x, p.y - y) > radius) return true;
    if (pickup.kind === 'heal') {
     const heal = Math.min(p.maxHp - p.hp, p.maxHp * PICKUPS.healFraction);
     if (heal <= 0) return true;
@@ -1003,7 +1161,7 @@ export class GameSimulation {
     this.effect('text', p, 0xcce8ad, 0, 1.3, 0, `체력 +${Math.ceil(heal)}`);
    } else {
     const before = s.gold;
-    this.goldRaw += pickup.gold * (1 + this.save.upgrades.gold * PERMANENT.gold.step);
+    this.goldRaw += pickup.gold * (1 + this.save.upgrades.gold * PERMANENT.gold.step + s.relicStats.goldBonus);
     s.gold = Math.floor(this.goldRaw);
     const chest = pickup.kind === 'chest';
     const label = chest ? '중간보스 보물 · ' : '';
@@ -1023,6 +1181,7 @@ export class GameSimulation {
  damagePlayer(amount: number, cause?: DamageCause, source?: Vec, canEvade = false) {
   const s = this.state, p = s.player; if (p.invincible > 0 || s.status !== 'running') return;
   p.invincible = W.invincibility;
+  if (cause && s.relicStats.damageReduction > 0) amount *= Math.max(0.45, 1 - s.relicStats.damageReduction);
   if (p.shield > 0) {
    p.shield = 0;
    this.skillTimers.shield = SHIELD_RECHARGE[(s.skills.shield || 1) - 1] / this.haste;
@@ -1041,7 +1200,7 @@ export class GameSimulation {
   if (p.hp <= 0) { s.status = 'gameover'; this.onSound?.('defeat'); }
  }
  gainXp(amount: number) {
-  const s = this.state; s.xp += amount;
+  const s = this.state; s.xp += amount * (1 + s.relicStats.xpBonus);
   while (s.xp >= s.xpNext) { s.xp -= s.xpNext; s.level++; s.xpNext = Math.round(s.xpNext * B.xpGrowth + B.xpIncrement); this.pendingChoices++; }
   if (this.pendingChoices > 0 && s.status === 'running') this.nextChoice();
  }
@@ -1082,6 +1241,9 @@ export class GameSimulation {
     this.skillTimers[key] = key === 'shield' ? Math.min(remaining, SHIELD_RECHARGE[s.skills[key] - 1] / this.haste) : 0;
    }
   }
+  else if (id.startsWith('blessing:')) {
+   applyBlessing(s, id as BlessingId);
+  }
   else {
    const key = id.slice(8) as PassiveId;
    s.passives[key]++;
@@ -1094,8 +1256,106 @@ export class GameSimulation {
   }
   this.pendingChoices--; this.nextChoice(); return true;
  }
+ chooseCrossroad(choice: WorldNodeId | 'return'): boolean {
+  const s = this.state;
+  if (s.status !== 'crossroad') return false;
+  if (choice === 'return') {
+   s.crossroadChoice = 'return';
+   s.crossroadProgress = 1;
+   s.status = 'victory';
+   return true;
+  }
+  const branches = branchNodesFor(s.actNode);
+  const next = branches.find(node => node.id === choice);
+  if (!next) return false;
+  const schedule = actMiddleBossSchedule(next.id);
+  s.act = next.act;
+  s.actNode = next.id;
+  s.actElapsed = 0;
+  s.actDuration = next.duration;
+  s.route = [...s.route, next.id];
+  s.finalBossName = next.bossName;
+  s.finalSpawned = false;
+  s.nextBoss = schedule[0]?.at ?? Infinity;
+  s.enemies = [];
+  s.projectiles = [];
+  s.hazards = [];
+  s.groundFields = [];
+  s.pickups = [];
+  s.meteorShower = undefined;
+  this.pendingKillXp = [];
+  this.middleWaveXpBase.clear();
+  this.spawnTimer = 1.2;
+  this.nextShamanAt = 0;
+  s.player.x = W.width / 2;
+  s.player.y = 515;
+  s.crossroadChoice = next.id;
+  s.crossroadProgress = 0;
+  s.relicChoices = rollRelics(s.relics, this.random);
+  s.status = 'relic';
+  return true;
+ }
+ chooseRelic(id: RelicId): boolean {
+  const s = this.state;
+  if (s.status !== 'relic' || !s.relicChoices.some(choice => choice.id === id)) return false;
+  const beforeHp = s.player.hp;
+  const beforeWatch = s.timeStopCharges;
+  const def = applyRelic(s, id);
+  if (!def) return false;
+  s.relicChoices = [];
+  s.status = 'running';
+  this.onSound?.('chestPickup');
+  const healed = Math.max(0, Math.round(s.player.hp - beforeHp));
+  if (healed > 0) this.effect('text', s.player, 0x9ef7c6, 0, 1.3, 0, `체력 +${healed}`);
+  if (s.timeStopCharges > beforeWatch) this.effect('text', { x: s.player.x, y: s.player.y - 22 }, 0x9ecbff, 0, 1.3, 0, `시간 정지 +${s.timeStopCharges - beforeWatch}`);
+  this.onCheckpoint?.(this.createCheckpoint());
+  return true;
+ }
+ createCheckpoint(): RunCheckpoint {
+  const s = this.state;
+  return {
+   runId: s.runId,
+   hero: s.hero,
+   rank: s.rank,
+   act: s.act === 3 ? 3 : 2,
+   actNode: s.actNode,
+   route: [...s.route],
+   elapsed: s.elapsed,
+   playerHp: s.player.hp,
+   playerMaxHp: s.player.maxHp,
+   playerShield: s.player.shield,
+   level: s.level,
+   xp: s.xp,
+   xpNext: s.xpNext,
+   weaponLevel: s.weaponLevel,
+   evolved: s.evolved,
+   skills: { ...s.skills },
+   passives: { ...s.passives },
+   relics: [...s.relics],
+   blessings: { ...s.blessings },
+   relicStats: { ...s.relicStats },
+   rerolls: s.rerolls,
+   timeStopCharges: s.timeStopCharges,
+   kills: s.kills,
+   spawned: s.spawned,
+   escaped: s.escaped,
+   bosses: s.bosses,
+   gold: s.gold,
+   goldRaw: this.goldRaw,
+   finalBossName: s.finalBossName,
+  };
+ }
  private effect(kind: Effect['kind'], at: Vec, color: number, radius: number, duration: number, angle = 0, text?: string, to?: Vec, halfAngle?: number) {
   const effects = this.state.effects; if (effects.length >= W.maxEffects) effects.shift(); const effect: Effect = { id: ++this.serial, kind, x: at.x, y: at.y, color, radius, life: duration, duration, angle, text, halfAngle, x2: to?.x, y2: to?.y }; effects.push(effect); return effect;
  }
- result(): RunResult { const s = this.state; return { runId: s.runId, hero: s.hero, time: s.elapsed, level: s.level, kills: s.kills, bosses: s.bosses, gold: s.gold, cleared: s.status === 'victory', outcome: s.status === 'victory' ? 'victory' : s.status === 'gameover' ? 'defeat' : 'abandoned', rank: s.rank, combat: { spawned: s.spawned, killed: s.kills, missed: s.spawned - s.kills, escaped: s.escaped, withdrawn: s.withdrawn, remaining: s.enemies.filter(e => e.hp > 0).length, killRate: s.spawned ? s.kills / s.spawned * 100 : 0, missRate: s.spawned ? (s.spawned - s.kills) / s.spawned * 100 : 0 } }; }
+ result(): RunResult {
+  const s = this.state;
+  return {
+   runId: s.runId, hero: s.hero, time: s.elapsed, level: s.level, kills: s.kills, bosses: s.bosses, gold: s.gold,
+   cleared: s.status === 'victory', outcome: s.status === 'victory' ? 'victory' : s.status === 'gameover' ? 'defeat' : 'abandoned',
+   rank: s.rank, act: s.act, nodeId: s.actNode, route: [...s.route], finalBoss: s.finalBossName,
+   worldCleared: s.status === 'victory' && !s.singleAct && s.act === 3,
+   combat: { spawned: s.spawned, killed: s.kills, missed: s.spawned - s.kills, escaped: s.escaped, withdrawn: s.withdrawn, remaining: s.enemies.filter(e => e.hp > 0).length, killRate: s.spawned ? s.kills / s.spawned * 100 : 0, missRate: s.spawned ? (s.spawned - s.kills) / s.spawned * 100 : 0 },
+  };
+ }
 }

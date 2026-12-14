@@ -242,7 +242,7 @@ test('draws a fresh exploration track at start and allows manual changes while p
 
   await page.getByRole('button',{name:'설정 완료'}).tap();
   await page.getByRole('button',{name:'모험 계속하기'}).tap();
-  await expect.poll(duration).toBeCloseTo(60,1);
+  await expect.poll(duration).toBeCloseTo(64,1);
   await page.getByRole('button',{name:'일시정지',exact:true}).tap();
   await page.getByRole('button',{name:'설정',exact:true}).tap();
   const bgm3 = page.getByRole('button',{name:/BGM 3/});
@@ -258,7 +258,7 @@ test('draws a fresh exploration track at start and allows manual changes while p
   await expect(bgm3).toHaveAttribute('aria-pressed','true');
   await page.getByRole('button',{name:'설정 완료'}).tap();
   await start(.5);
-  await expect.poll(duration).toBeCloseTo(60,1);
+  await expect.poll(duration).toBeCloseTo(64,1);
   await page.getByRole('button',{name:'일시정지',exact:true}).tap();
   await page.getByRole('button',{name:'설정',exact:true}).tap();
   await page.getByRole('button',{name:/BGM 1/}).tap();

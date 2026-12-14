@@ -1,0 +1,104 @@
+import { describe, expect, it } from 'vitest';
+import {
+ actEnemyScale,
+ actMiddleBossSchedule,
+ branchNodesFor,
+ WORLD_MAP_EDGES,
+ WORLD_NODES,
+ worldNodeById,
+} from '../src/game/world-map';
+import {
+ applyBlessing,
+ applyRelic,
+ BLESSINGS,
+ RELICS,
+ rollRelics,
+} from '../src/game/relics';
+import { GameSimulation } from '../src/game/simulation';
+import { parseSave } from '../src/game/save';
+
+describe('fixed-branch world map graph', () => {
+ it('defines a 7-node 3-act diamond fixed route with valid connections', () => {
+  expect(WORLD_NODES.map(node => node.id)).toEqual([
+   'forest_1',
+   'swamp_2',
+   'canyon_2',
+   'ruins_3',
+   'citadel_3',
+   'caldera_3',
+  ]);
+  const f1 = worldNodeById('forest_1');
+  expect(f1.act).toBe(1);
+  expect(f1.duration).toBe(600);
+  expect(branchNodesFor('forest_1').map(n => n.id)).toEqual(['swamp_2', 'canyon_2']);
+  expect(branchNodesFor('swamp_2').map(n => n.id)).toEqual(['ruins_3', 'citadel_3']);
+  expect(branchNodesFor('canyon_2').map(n => n.id)).toEqual(['citadel_3', 'caldera_3']);
+  expect(branchNodesFor('citadel_3')).toEqual([]);
+  expect(WORLD_MAP_EDGES).toEqual([
+   ['forest_1', 'swamp_2'],
+   ['forest_1', 'canyon_2'],
+   ['swamp_2', 'ruins_3'],
+   ['swamp_2', 'citadel_3'],
+   ['canyon_2', 'citadel_3'],
+   ['canyon_2', 'caldera_3'],
+  ]);
+ });
+
+ it('keeps Act 1 scaling neutral and smoothly bridges Act 2 from late Act 1 into sharper scaling and Act 3', () => {
+  expect(actEnemyScale(1, 0)).toEqual({ hp: 1, damage: 1, speed: 1, xp: 1, spawnInterval: 0.39 });
+  expect(actEnemyScale(1, 599)).toEqual({ hp: 1, damage: 1, speed: 1, xp: 1, spawnInterval: 0.39 });
+
+  const a2Start = actEnemyScale(2, 0);
+  const a2BridgeEnd = actEnemyScale(2, 120);
+  const a2End = actEnemyScale(2, 390);
+  expect(a2Start.hp).toBeCloseTo(3.2, 2);
+  expect(a2BridgeEnd.hp).toBeCloseTo(3.65, 2);
+  expect(a2End.hp).toBeGreaterThan(5.6);
+  expect(a2End.damage).toBeGreaterThan(a2BridgeEnd.damage);
+  expect(a2End.hp - a2BridgeEnd.hp).toBeGreaterThan((a2BridgeEnd.hp - a2Start.hp) * 3);
+
+  const a3Start = actEnemyScale(3, 0);
+  const a3End = actEnemyScale(3, 420);
+  expect(a3Start.hp).toBeGreaterThanOrEqual(a2End.hp * 0.92);
+  expect(a3End.hp).toBeGreaterThan(8.2);
+  expect(actMiddleBossSchedule('swamp_2').every(w => w.at < worldNodeById('swamp_2').duration)).toBe(true);
+  expect(actMiddleBossSchedule('caldera_3').every(w => w.at < worldNodeById('caldera_3').duration)).toBe(true);
+ });
+});
+
+describe('relics and small blessings', () => {
+ it('always rolls 3 unique relics containing at least one sustain/supply relic and one combat relic', () => {
+  expect(RELICS.length).toBeGreaterThanOrEqual(9);
+  for (let i = 0; i < 20; i++) {
+   const picked = rollRelics([], () => ((i * 37 + Math.random() * 10) % 1));
+   expect(picked).toHaveLength(3);
+   expect(new Set(picked.map(r => r.id)).size).toBe(3);
+   expect(picked.some(r => r.category === 'recovery' || r.category === 'supply')).toBe(true);
+   expect(picked.some(r => r.category === 'combat')).toBe(true);
+  }
+ });
+
+ it('heals HP and refills timeStop/rerolls only via relics and applies stackable blessings without screen clutter', () => {
+  const sim = new GameSimulation('warrior', parseSave(null));
+  sim.state.player.hp = 40;
+  sim.state.player.maxHp = 120;
+  sim.state.timeStopCharges = 0;
+  sim.state.rerolls = 1;
+
+  applyRelic(sim.state, 'chronos_sand');
+  expect(sim.state.player.hp).toBe(Math.min(120, 40 + Math.round(120 * 0.2)));
+  expect(sim.state.timeStopCharges).toBe(1);
+  expect(sim.state.rerolls).toBe(3);
+
+  const beforeProjectiles = sim.state.projectiles.length;
+  applyBlessing(sim.state, 'blessing:might');
+  applyBlessing(sim.state, 'blessing:slayer');
+  applyBlessing(sim.state, 'blessing:bulwark');
+  expect(BLESSINGS).toHaveLength(5);
+  expect(sim.state.blessings['blessing:might']).toBe(1);
+  expect(sim.state.relicStats.damageBonus).toBeCloseTo(0.08, 4);
+  expect(sim.state.relicStats.bossDamageBonus).toBeCloseTo(0.14, 4);
+  expect(sim.state.relicStats.damageReduction).toBeCloseTo(0.06, 4);
+  expect(sim.state.projectiles.length).toBe(beforeProjectiles);
+ });
+});
