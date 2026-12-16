@@ -22,7 +22,7 @@ async function boot() {
    return;
   }
  }
- if (import.meta.env.VITE_BUILD_VERSION?.startsWith('TEST-') && location.hostname === 'everpath-balance-test.vercel.app') {
+ if (import.meta.env.VITE_STAGE_PRACTICE === true && import.meta.env.VITE_BUILD_VERSION?.startsWith('TEST-') && location.hostname === 'everpath-balance-test.vercel.app') {
   try {
    const raw = localStorage.getItem(SAVE_KEY);
    const save = raw === null ? parseSave(null) : JSON.parse(raw);

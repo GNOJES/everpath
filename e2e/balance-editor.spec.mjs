@@ -19,6 +19,8 @@ test.beforeAll(async () => {
  server = await startBalanceEditor({directory,port:5191,playtest:fakePlaytest});
  url = 'http://127.0.0.1:'+server.httpServer.address().port;
 });
+// A prior save can remove a skill override. Start each comparison from the actual books.
+test.beforeEach(async () => { await cp('src/data/balance',directory,{recursive:true}); });
 test.afterAll(async () => { await server?.close(); if(directory) await rm(directory,{recursive:true,force:true}); });
 
 test('edits scalar, optional, rank and text values in their source files', async ({ page }) => {
@@ -110,14 +112,15 @@ test('compares live damage, cooldown and DPS across ranks and unsaved files', as
  await expect(rows).toHaveCount(4);
  const multiplier=page.locator('[id="skills.bash.damageMultiplier"]');
  await multiplier.fill('2');
- await expect(rows.first().locator('td').nth(0)).toHaveText('6.76 → 10.4');
- await expect(rows.first().locator('td').nth(2)).toHaveText('1.073 → 1.651');
+ await page.locator('[id="skills.bash.damagePerLevel"]').fill('');
+ await expect(rows.first().locator('td').nth(0)).toHaveText('7.8 → 10.4');
+ await expect(rows.first().locator('td').nth(2)).toHaveText('1.238 → 1.651');
  await page.locator('[id="skills.bash.cooldown"]').fill('4');
  await expect(rows.first().locator('td').nth(1)).toHaveText('6.3 → 4');
- await expect(rows.first().locator('td').nth(2)).toHaveText('1.073 → 2.6');
+ await expect(rows.first().locator('td').nth(2)).toHaveText('1.238 → 2.6');
  await page.getByRole('button',{name:'공통 성장',exact:true}).click();
  await page.locator('[id="skillDamageStep"]').fill('0.5');
- await expect(rows.nth(1).locator('td').nth(0)).toHaveText('9.464 → 15.6');
+ await expect(rows.nth(1).locator('td').nth(0)).toHaveText('11.7 → 15.6');
  await page.locator('#preview-ability').selectOption('weapon');
  await page.locator('[id="weaponDamageStep"]').fill('0.2');
  await expect(rows.nth(1).locator('td').nth(0)).toHaveText('20.114 → 21.36');
@@ -128,7 +131,7 @@ test('compares live damage, cooldown and DPS across ranks and unsaved files', as
  await expect(rows.nth(1).locator('td').nth(0)).toHaveText('20.114');
  await page.getByRole('button',{name:/전사/}).click();
  await page.getByRole('button',{name:'방패 밀치기',exact:true}).click();
- await expect(rows.first().locator('td').nth(0)).toHaveText('6.76 → 10.4');
+ await expect(rows.first().locator('td').nth(0)).toHaveText('7.8 → 10.4');
  await page.getByRole('button',{name:'파일 저장'}).click();
  await expect(rows.first().locator('td').nth(0)).toHaveText('10.4');
  await expect(rows.first().locator('td').nth(2)).toHaveText('2.6');
@@ -183,10 +186,12 @@ test('class overview shows the weapon and eight skills at the selected rank and 
  const ownFile=await readFile(join(directory,'warrior.json'),'utf8');
  const sharedFile=await readFile(join(directory,'growth.json'),'utf8');
  await page.locator('[id="skills.whirl.damageMultiplier"]').fill('5');
- await expect(cells.first()).toHaveText('46.592 → 72.8');
+ await expect(cells.first()).toHaveText('78.936 → 85.8');
+ await page.locator('[id="skills.whirl.damagePerLevel"]').fill('');
+ await expect(cells.first()).toHaveText('78.936 → 72.8');
  await page.getByRole('button',{name:'공통 성장',exact:true}).click();
  await page.locator('[id="skillDamageStep"]').fill('0.5');
- await expect(cells.first()).toHaveText('46.592 → 78');
+ await expect(cells.first()).toHaveText('78.936 → 78');
  const metrics=await cells.allTextContents();
  expect(await readFile(join(directory,'warrior.json'),'utf8')).toBe(ownFile);
  expect(await readFile(join(directory,'growth.json'),'utf8')).toBe(sharedFile);
@@ -199,7 +204,7 @@ test('class overview shows the weapon and eight skills at the selected rank and 
  await expect(page.locator('#preview-output')).toContainText('입력 오류');
  page.once('dialog',d=>d.accept());
  await page.getByRole('button',{name:'변경 취소'}).click();
- await expect(cells.first()).toHaveText('46.592 → 72.8');
+ await expect(cells.first()).toHaveText('78.936 → 72.8');
  await page.getByRole('button',{name:/전사/}).click();
  await page.getByRole('button',{name:'파일 저장'}).click();
  await expect(cells.first()).toHaveText('72.8');
@@ -265,6 +270,10 @@ test('shows the real monster sprites and saves monster stats in the test snapsho
  await expect(picker.locator('option')).toHaveCount(14);
  await picker.selectOption('units.skeleton');
  const sprite = page.getByRole('img',{name:'해골 궁수'});
+ await expect(page.locator(".monster-note canvas")).toHaveCount(5);
+ await expect(page.locator(".monster-note")).toContainText("갈대 사수");
+ await expect(page.locator(".monster-note")).toContainText("사막 궁병");
+ for (const name of ['초승달 궁수','검은숲 추적자','화염 쇠뇌병']) await expect(page.locator('.monster-note')).toContainText(name);
  await expect(sprite).toBeVisible();
  const atlas = await sprite.evaluate(async element => {
   const url = getComputedStyle(element).backgroundImage.slice(5,-2);
@@ -385,4 +394,19 @@ test('orders and labels hero sections, then places the editor above the comparis
   }));
   expect(previewTop).toBeGreaterThan(editorBottom);
  }
+});
+
+
+test('previews the shield bash health ceiling and rejects one-shot settings', async ({page}) => {
+ await page.goto(url);
+ await page.getByRole('button',{name:'방패 밀치기',exact:true}).click();
+ await page.getByRole('button',{name:'공격별 상세',exact:true}).click();
+ await page.locator('#preview-detail summary').click();
+ const detail = page.locator('#preview-detail li').first();
+ await expect(detail).toContainText('최대 체력의 45%');
+ const cap=page.locator('[id="skills.bash.effect.maxHpRatio"]');
+ await cap.fill('1');
+ await expect(cap).toHaveAttribute('aria-invalid','true');
+ await cap.fill('0.35');
+ await expect(detail).toContainText('최대 체력의 35%');
 });

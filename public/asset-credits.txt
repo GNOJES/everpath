@@ -14,3 +14,15 @@ CC0 1.0. Resized and varied by pose for EVERPATH.
 
 https://creativecommons.org/licenses/by/4.0/
 https://creativecommons.org/publicdomain/zero/1.0/
+
+Act II and III regional bosses — CC0 1.0
+Dungeon Crawl Stone Soup artists and developers, including the RLTiles contributors.
+https://opengameart.org/content/dungeon-crawl-32x32-tiles
+https://opengameart.org/content/dungeon-crawl-32x32-tiles-supplemental
+Archive "Dungeon Crawl Stone Soup Full_0.zip", original PNGs under monster/
+  animals/orb_spider, animals/alligator, animals/spiny_frog
+  animals/scorpion_new, nonliving/stone_golem, dragons/golden_dragon
+  nonliving/crystal_guardian, undead/silent_spectre, death_knight
+  fungi_plants/thorn_hunter, fungi_plants/treant, undead/flayed_ghost_old
+  animals/hell_hound_new, nonliving/flesh_golem, vault/vault_warden
+https://creativecommons.org/publicdomain/zero/1.0/

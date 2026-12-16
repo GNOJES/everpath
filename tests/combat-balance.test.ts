@@ -1,7 +1,7 @@
 import { attackSkillStats } from '../src/game/skill-stats';
 import { describe, it, expect } from 'vitest';
 import { GameSimulation } from '../src/game/simulation';
-import { BOSS_PATTERN, HEROES, SKILLS } from '../src/game/config';
+import { BOSS_PATTERN, HEROES, SKILLS, WORLD } from '../src/game/config';
 import { parseSave } from '../src/game/save';
 import { availableUpgrades } from '../src/game/progression';
 const frames = (sim: GameSimulation, seconds: number) => { for (let i = 0; i < seconds * 30; i++) sim.update(1 / 30); };
@@ -194,27 +194,28 @@ describe('weapon and skill balance regressions', () => {
    sim.spawnEnemy('slime', p.x + 30, p.y - 235);
    let casts = 0;
    sim.onSound = cue => { if (cue === 'chain') casts++; };
-   frames(sim, 1);
+   // Sample between the half-cooldown kill bonus and a normal recast.
+   frames(sim, attackSkillStats('chain', 4, sim.power, sim.haste).cooldown * .75);
    return casts;
   };
   expect(countCasts(15)).toBe(2);
   expect(countCasts(1000)).toBe(1);
  });
- it('casts focused lightning for 66.6 damage on the nearest target within 360', () => {
+ it('casts focused lightning for 59.2 damage on the nearest target within 240', () => {
   const sim = new GameSimulation('mage', parseSave(null), () => .5);
   const { player, skills } = sim.state;
   skills.chain = 1;
   sim.state.timeStopRemaining = 1;
-  const target = sim.spawnEnemy('brute', player.x, player.y - 359)!;
-  const outside = sim.spawnEnemy('brute', player.x, player.y - 361)!;
+  const target = sim.spawnEnemy('brute', player.x, player.y - 239)!;
+  const outside = sim.spawnEnemy('brute', player.x, player.y - 241)!;
   target.hp = outside.hp = 1000;
   sim.update(.05);
-  expect(target.hp).toBeCloseTo(933.4);
+  expect(target.hp).toBeCloseTo(940.8);
   expect(outside.hp).toBe(1000);
   const next = new GameSimulation('mage', parseSave(null), () => .5);
   next.state.skills.chain = 1;
   next.state.timeStopRemaining = 1;
-  const lone = next.spawnEnemy('brute', player.x, player.y - 361)!;
+  const lone = next.spawnEnemy('brute', player.x, player.y - 241)!;
   lone.hp = 1000;
   next.update(.05);
   expect(lone.hp).toBe(1000);
@@ -398,14 +399,17 @@ it('aims dawn thrust at the highest remaining health within its reach', () => {
  expect(outOfRange.hp).toBe(outOfRange.maxHp);
 });
 
-it('makes whirlwind a stronger close frontal attack and keeps enemies outside its narrowed arc safe', () => {
+it('sweeps the front three times while keeping the flank safe', () => {
  const sim = new GameSimulation('warrior', parseSave(null), () => .5);
  const { player } = sim.state;
  sim.state.skills.whirl = 1;
  const center = sim.spawnEnemy('brute', player.x, player.y - 50)!;
  const flank = sim.spawnEnemy('brute', player.x + 73, player.y - 45)!;
  sim.update(.05);
- expect(center.maxHp - center.hp).toBeCloseTo(16.64);
+ expect(center.maxHp - center.hp).toBeCloseTo(23.92 * .3);
+ Object.assign(sim,{attackTimer:999});
+ frames(sim,.34);
+ expect(center.maxHp - center.hp).toBeCloseTo(23.92);
  expect(flank.hp).toBe(flank.maxHp);
 });
 
@@ -445,7 +449,9 @@ it('adds an outer quake hit that slows regular enemies without slowing a boss', 
  mob.speed = boss.speed = 0;
  sim.update(.05);
  expect(mob.hp).toBeLessThan(mob.maxHp);
- expect(mob.slowedUntil).toBeCloseTo(sim.state.elapsed + 1.6);
+ expect(mob.stunnedUntil).toBeCloseTo(sim.state.elapsed + 1.4);
+ expect(mob.slowedUntil).toBeCloseTo(sim.state.elapsed + 3.6);
+ expect(boss.stunnedUntil).toBeUndefined();
  expect(boss.hp).toBeLessThan(boss.maxHp);
  expect(boss.slowedUntil).toBeUndefined();
 });
@@ -978,4 +984,109 @@ it('slows only the portion of a projectile step inside wind ward and restores sp
  sim.update(.04);
  expect(shot.x).toBeCloseTo(player.x-108.26);
  expect(shot.life).toBeCloseTo(.9326);
+});
+
+
+it('caps shield bash after bonuses, shoves healthy enemies and can finish wounded ones', () => {
+ const save = parseSave(null);
+ save.upgrades.attack = 20;
+ const sim = new GameSimulation('warrior',save,()=>.5);
+ const s=sim.state, p=s.player;
+ Object.assign(sim,{spawnTimer:999,attackTimer:999});
+ s.skills.bash=4;
+ s.passives.power=5;
+ s.relicStats.bossDamageBonus=.36;
+ const normal=sim.spawnEnemy('slime',p.x,p.y-65)!;
+ const elite=sim.spawnEnemy('brute',p.x+14,p.y-72)!;
+ elite.elite=true;
+ const wounded=sim.spawnEnemy('slime',p.x-14,p.y-75)!;
+ for (const e of [normal,elite,wounded]) {
+  e.speed=0;
+  e.hp=e.maxHp=20;
+ }
+ wounded.hp=3;
+ sim.update(1/30);
+ for (const e of [normal,elite]) {
+  expect(e.hp).toBeCloseTo(11);
+  expect(p.y-e.y).toBeGreaterThan(350);
+ }
+ expect(wounded.hp).toBeLessThanOrEqual(0);
+});
+
+it.each(['brute','boss','briar','warden'] as const)('applies the same uncapped skill hit to %s without relics', kind => {
+ for (const [hero,id] of [['mage','chain'],['warrior','bash'],['warrior','sunder'],['mage','fire']] as const) {
+  const sim=new GameSimulation(hero,parseSave(null),()=>.5);
+  const s=sim.state;
+  Object.assign(sim,{spawnTimer:999,attackTimer:999});
+  s.skills[id]=4;
+  const enemy=sim.spawnEnemy(kind,s.player.x,s.player.y-76)!;
+  enemy.hp=enemy.maxHp=10000;
+  sim.update(1/30);
+  expect(enemy.maxHp-enemy.hp).toBeCloseTo(attackSkillStats(id,4,sim.power,sim.haste).damage);
+ }
+});
+
+it('reaches separated targets within the new lightning arrow bounce distance', () => {
+ const sim = new GameSimulation('archer',parseSave(null),()=>.5);
+ const s=sim.state, p=s.player;
+ Object.assign(sim,{spawnTimer:999,attackTimer:999});
+ s.skills.ricochet=4;
+ s.timeStopRemaining=1;
+ const line=[50,180,320].map(d=>sim.spawnEnemy('brute',p.x,p.y-d)!);
+ for (const e of line) e.hp=e.maxHp=1000;
+ frames(sim,.3);
+ expect(1000-line[1].hp).toBeCloseTo((1000-line[0].hp)*.9);
+ expect(line[1].hp).toBeLessThan(1000);
+ expect(line[2].hp).toBe(1000);
+});
+
+
+it('locks the sweep direction through a pause and rechecks moving targets at each cut', () => {
+ const sim=new GameSimulation('warrior',parseSave(null),()=>.5);
+ Object.assign(sim,{attackTimer:999,spawnTimer:999});
+ const s=sim.state, p=s.player;
+ s.skills.whirl=4;
+ const front=sim.spawnEnemy('brute',p.x,p.y-50)!;
+ const flank=sim.spawnEnemy('brute',p.x+70,p.y)!;
+ for (const e of [front,flank]) { e.hp=e.maxHp=1000; e.speed=0; }
+ const sounds:string[]=[];
+ sim.onSound=cue=>sounds.push(cue);
+ const total=attackSkillStats('whirl',4,sim.power,sim.haste).damage;
+ sim.update(.01);
+ sim.pause();
+ frames(sim,1);
+ expect(sounds).toEqual(['whirl']);
+ sim.resume();
+ front.y=p.y+60;
+ flank.x=p.x; flank.y=p.y-90;
+ s.timeStopRemaining=2;
+ frames(sim,.17);
+ expect(1000-flank.hp).toBeCloseTo(total*.3);
+ frames(sim,.17);
+ expect(1000-front.hp).toBeCloseTo(total*.3);
+ expect(1000-flank.hp).toBeCloseTo(total*.7);
+ expect(sounds).toEqual(['whirl','whirlReturn','whirlFinish']);
+});
+
+it('interrupts an ordinary rush and freezes actions and contact before slowing movement', () => {
+ const sim=new GameSimulation('warrior',parseSave(null),()=>.5);
+ Object.assign(sim,{attackTimer:999,spawnTimer:999});
+ const s=sim.state, p=s.player;
+ Object.assign(s,{act:3,actNode:'caldera_3'});
+ s.skills.quake=4;
+ const enemy=sim.spawnEnemy('goblin',p.x,p.y-125)!;
+ enemy.hp=enemy.maxHp=1000; enemy.timer=0;
+ sim.update(.05);
+ expect(enemy.regionalMove).toBeUndefined();
+ expect(enemy.stunnedUntil).toBeDefined();
+ enemy.y=p.y-4;
+ const health=p.hp;
+ frames(sim,1.2);
+ expect(p.hp).toBe(health);
+ expect(enemy.y).toBe(p.y-4);
+ enemy.y=p.y-110; enemy.timer=99;
+ frames(sim,.3);
+ const start=enemy.y;
+ frames(sim,.5);
+ expect(enemy.y-start).toBeCloseTo((enemy.speed*.28 + WORLD.enemyDrift)*.5);
 });

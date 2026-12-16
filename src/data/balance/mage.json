@@ -37,15 +37,16 @@
     "chain": {
       "name": "집중 낙뢰",
       "subtitle": "STORMTHREAD",
-      "description": "범위 안에서 가장 가까운 적 하나를 즉시 내리칩니다. 4단계에서 처치하면 다음 발동까지의 시간이 기본의 {cooldownPercent}%가 됩니다.",
+      "description": "가까이 접근한 적 하나를 즉시 내리칩니다. 4단계에서 처치하면 다음 발동까지의 시간이 기본의 {cooldownPercent}%가 됩니다.",
       "icon": "chain",
       "color": "#a4c8f3",
       "cooldown": 3.3,
-      "hastePerLevel": 0.28,
-      "radius": 360,
-      "damageMultiplier": 9,
+      "hastePerLevel": 0.18,
+      "radius": 240,
+      "damageMultiplier": 8,
+      "damagePerLevel": 0.30,
       "effect": {
-        "killCooldownScale": 0.5
+        "killCooldownScale": 0.65
       }
     },
     "fire": {
@@ -149,7 +150,9 @@
       "color": "#de8aff",
       "cooldown": 3.4,
       "radius": 285,
-      "damageMultiplier": 7.6
+      "damageMultiplier": 7.6,
+      "damagePerLevel": 0.24,
+      "hastePerLevel": 0.64
     }
   }
 }

@@ -39,7 +39,7 @@ export async function preparePlaytest(directory, books) {
  }
  const version = 'TEST-'+randomUUID().slice(0,8);
  await build({root:snapshot,configFile:false,envFile:false,logLevel:'error',
-  define:{'import.meta.env.VITE_BUILD_VERSION':JSON.stringify(version)},
+  define:{'import.meta.env.VITE_BUILD_VERSION':JSON.stringify(version), 'import.meta.env.VITE_STAGE_PRACTICE':'true'},
   build:{outDir:join(output,'static'),emptyOutDir:true}});
  await writeFile(join(output,'static/version.json'),JSON.stringify({version}));
  await rm(snapshot,{recursive:true,force:true});

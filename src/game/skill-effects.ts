@@ -11,31 +11,38 @@ export function renderSwordCut(g: Phaser.GameObjects.Graphics, effect: Effect, o
  const tip = Math.min(1, .26 + elapsed * 3.6);
  const heel = Math.max(0, (elapsed - .22) * 1.25);
  const alpha = Math.min(1, opacity * 1.8);
- const arcs = heavy ? 2 : 1;
+ const finish = effect.cut === 3;
+ const reverse = effect.cut === 2;
+ const arcs = finish ? 2 : 1;
  if (heavy) {
-  // Dust on the outside edge distinguishes the broad sweep from a single blade.
-  for (const fraction of [-.78, -.36, .1, .56]) {
-   const direction = angle + span * fraction, reach = radius * (.68 + elapsed * .25);
-   g.fillStyle(0xda8847, alpha * .68).fillEllipse(x + Math.cos(direction) * reach, y + Math.sin(direction) * reach, 7, 3);
+  // Sparks follow the leading edge, then peel away from the blade.
+  for (let i=0; i<(finish ? 9 : 5); i++) {
+   const t = Math.max(0,tip - i*.11);
+   const a = angle + (reverse ? -1 : 1) * span * (2*t-1);
+   const reach = radius*(.77+.19*(i%3)/2+.18*elapsed);
+   const dx = Math.cos(a), dy = Math.sin(a);
+   const px=x+dx*reach, py=y+dy*reach, length=(finish ? 13 : 8)*alpha;
+   g.fillStyle(i%2 ? 0xfff6ba : effect.color,alpha)
+    .fillTriangle(px-dy*2,py+dx*2,px+dy*2,py-dx*2,px+dx*length,py+dy*length);
   }
  }
-
  for (let layer = 0; layer < arcs; layer++) {
-  const reach = radius * (1 - .22 * layer);
-  const width = (heavy ? 17 : 8) * (1 - .35 * layer);
+  const reach = radius * (1 - .19 * layer) * (reverse ? .91 : 1);
+  const width = (finish ? 21 : heavy ? 12 : 8) * (1 - .35 * layer);
   const segments = 12;
   let ax = 0, ay = 0, ix = 0, iy = 0;
   for (let i = 0; i <= segments; i++) {
    const t = i / segments;
-   const a = angle - span + 2 * span * (heel + (tip - heel) * t);
+   const a = angle + (reverse ? -1 : 1) * span * (2 * (heel + (tip - heel) * t) - 1);
    const dx = Math.cos(a), dy = Math.sin(a);
    const outer = reach * (.94 + .06 * t);
    const inner = outer - width * Math.sin(Math.PI * t) * alpha;
    const bx = x + dx * outer, by = y + dy * outer, jx = x + dx * inner, jy = y + dy * inner;
    if (i > 0) {
-    g.fillStyle(heavy ? 0xe79c4b : 0x76a8c0, alpha * .88)
+    g.fillStyle(heavy ? effect.color : 0x76a8c0, alpha * .88)
      .fillTriangle(ax, ay, bx, by, ix, iy).fillTriangle(ix, iy, bx, by, jx, jy);
-    g.lineStyle(layer ? 1.5 : 2.5, heavy ? 0xffebaf : 0xf2fcff, alpha).lineBetween(ax, ay, bx, by);
+    if (heavy) g.lineStyle(finish ? 3 : 2, 0xbb4828, alpha*.8).lineBetween(ix,iy,jx,jy);
+    g.lineStyle(finish ? 3.5 : layer ? 1.5 : 2.5, heavy ? 0xfffad6 : 0xf2fcff, alpha).lineBetween(ax, ay, bx, by);
    }
    ax = bx; ay = by; ix = jx; iy = jy;
   }
@@ -443,31 +450,41 @@ export function renderSkillEffect(g: Phaser.GameObjects.Graphics, effect: Effect
    ], true);
    break;
   }
-  case 'quake':
+  case 'quake': {
+   // A fast pressure wave reveals branching seams. Shards travel up and fall back.
+   const t = Math.min(1,progress*2.7), r = radius*(1-(1-t)**3);
+   const pulse = alpha*(1-t*.84);
+   g.fillStyle(0xffcc73,pulse*.21).fillCircle(x,y,r);
+   g.lineStyle(6,0x713725,pulse*.65).strokeCircle(x,y,r);
+   g.lineStyle(3,0xffefa4,pulse).strokeCircle(x,y,Math.max(0,r-1));
+   for (let i=0;i<11;i++) {
+    const a=i*Math.PI*2/11+.09*Math.sin(i*5), dx=Math.cos(a), dy=Math.sin(a);
+    const sign=i%2 ? 1 : -1, reach=r*(.68+(i%4)*.095);
+    const mx=x+dx*reach*.58-dy*sign*8, my=y+dy*reach*.58+dx*sign*8;
+    const ex=x+dx*reach, ey=y+dy*reach;
+    for (const lit of [false,true]) {
+     g.lineStyle(lit ? 1.6 : 4.5, lit ? 0xffd66e : 0x522b23, alpha*(lit ? opacity : .76))
+      .lineBetween(x+dx*r*.15,y+dy*r*.15,mx,my).lineBetween(mx,my,ex,ey)
+      .lineBetween(mx,my,mx+dx*reach*.17+dy*sign*14,my+dy*reach*.17-dx*sign*14);
+    }
+    const lift = Math.sin(Math.PI*Math.min(1,progress*1.22))*(14+6*(i%3));
+    const bx=ex+dx*progress*8, by=ey-lift, w=4+(i%3);
+    g.fillStyle(0x412621,opacity*.55).fillEllipse(bx,ey,w*2,4);
+    g.fillStyle(0x723e2c,alpha).fillTriangle(bx-w,by,bx+1,by-w*1.7,bx+w,by+2);
+    g.fillStyle(0xf7b458,alpha).fillTriangle(bx-w,by,bx+1,by-w*1.7,bx+1,by-2);
+   }
+   break;
+  }
   case 'blast': {
    const r = radius * (.23 + progress * .77);
    g.fillStyle(color, alpha * .19).fillCircle(x, y, r);
-   g.lineStyle(kind === 'quake' ? 4 : 2, color, alpha).strokeCircle(x, y, r);
+   g.lineStyle(2, color, alpha).strokeCircle(x, y, r);
    for (let i = 0; i < 9; i++) {
     const a = i * 2.399, cx = Math.cos(a), cy = Math.sin(a);
     const inner = r * (.28 + .12 * (i % 3)), outer = r * (.7 + .08 * (i % 4));
-    if (kind === 'quake') {
-     const bend = (inner + outer) / 2;
-     const bx = x + cx * outer, by = y + cy * outer;
-     const lift = Math.sin(Math.PI * progress) * (9 + (i % 3) * 5);
-     g.fillStyle(0x644836, opacity * .45).fillEllipse(bx, by, 9, 4);
-     g.fillStyle(0xad8054, alpha).fillTriangle(bx - 5, by - lift, bx + 3, by - lift - 6, bx + 5, by - lift + 2);
-     g.lineStyle(1.8, 0xffdb98, alpha).lineBetween(bx - 5, by - lift, bx + 3, by - lift - 6);
-     g.lineStyle(3, 0x684832, alpha).strokePoints([
-      new Phaser.Math.Vector2(x + cx * inner, y + cy * inner),
-      new Phaser.Math.Vector2(x + cx * bend + cy * 7, y + cy * bend - cx * 7),
-      new Phaser.Math.Vector2(x + cx * outer, y + cy * outer),
-     ]);
-    } else {
      g.fillStyle(i % 2 ? color : 0xffce70, alpha).fillTriangle(
       x + cx * inner - cy * 6, y + cy * inner + cx * 6, x + cx * inner + cy * 6, y + cy * inner - cx * 6,
       x + cx * outer, y + cy * outer);
-    }
    }
    break;
   }

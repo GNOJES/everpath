@@ -56,6 +56,6 @@ export const FOREST_PHASES = [
  { from: 240, name: '갑주의 행진', hint: '잿빛 늑대 두 마리 등장 · 갑주병 출현' },
  { from: 360, name: '황혼의 포위', hint: '꽃덩굴 정령 바르크 등장 · 포격과 덩굴 예고를 피하세요' },
  { from: 480, name: '뿌리의 심장', hint: '잿빛 늑대 둘과 꽃덩굴 정령 둘 등장 · 10:00 모르바 출현' },
- { from: 600, name: '모르바의 결계', hint: '100초 안에 모르바를 처치하세요 · 소규모 증원' },
+ { from: 600, name: '모르바의 결계', hint: '모르바를 처치하세요 · 소규모 증원' },
 ];
 export const encounterPhase = (seconds: number) => [...FOREST_PHASES].reverse().find(p => seconds >= p.from) ?? FOREST_PHASES[0];

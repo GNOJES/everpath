@@ -1,0 +1,69 @@
+import { expect, test } from '@playwright/test';
+import { WORLD_NODES, actMiddleBossSchedule } from '../src/game/world-map';
+import type { GameSimulation } from '../src/game/simulation';
+
+type Host = Window & { worldApp: { sim:GameSimulation; scene:{actors:{images:Phaser.GameObjects.Image[]};fallenWarden:Phaser.GameObjects.Image} } };
+
+test('regional bosses use their own textures during combat and defeat on a phone viewport', async ({browser}) => {
+ const page = await browser.newPage({ viewport:{width:360,height:740}, isMobile:true, hasTouch:true });
+ const cards:string[]=[];
+ const errors:string[]=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ try {
+  await page.clock.install();
+  await page.route('**/boss-e2e',route=>route.fulfill({
+   contentType:'text/html',
+   body:'<meta name="viewport" content="width=device-width"><div id="app"></div><script type="module">import "/src/style.css"; import {App} from "/src/ui/app.ts"; window.worldApp=new App(document.querySelector("#app"));</script>',
+  }));
+  for (const node of WORLD_NODES.slice(1)) {
+   await page.goto('/boss-e2e');
+   await page.locator('[data-action="embark"]').tap();
+   await page.locator('[data-action="start"]').tap();
+   await page.clock.runFor(200);
+   const wave=actMiddleBossSchedule(node.id)[1];
+   await page.evaluate(({node,wave})=>{
+    const {sim}=(window as unknown as Host).worldApp, s=sim.state;
+    Object.assign(s,{actNode:node.id,act:node.act,elapsed:800,actElapsed:wave.at-.02,nextBoss:wave.at,actDuration:360,enemies:[]});
+    sim.update(.05);
+    s.enemies=s.enemies.filter(e=>e.middleWave);
+    for (const e of s.enemies) { e.entryTarget=undefined; e.y=245; e.timer=4; }
+    s.actElapsed=359.98;
+    sim.update(.05);
+    const final=s.enemies.find(e=>e.kind==='warden')!;
+    Object.assign(final,{entryTarget:undefined,y:152,timer:0});
+   },{node,wave});
+   await page.clock.runFor(650);
+   const display=await page.evaluate(()=>{
+    const {sim,scene}=(window as unknown as Host).worldApp;
+    return { active:sim.state.enemies.find(e=>e.kind==='warden')?.bossCast?.style,
+     keys:scene.actors.images.filter(i=>i.visible).map(i=>i.texture.key) };
+   });
+   expect(display.keys).toEqual(expect.arrayContaining([...wave.enemies.map(b=>b.style),node.bossStyle].map(k=>'region-'+k)));
+   expect(display.active).toBe(node.bossStyle);
+   const shot=await page.screenshot({path:'test-results/bosses-'+node.theme+'.png'});
+   cards.push(`<article><h2>${node.name}</h2><div><img src="data:image/png;base64,${shot.toString('base64')}"></div>
+    <h3>${node.bossName}</h3><p>${wave.enemies.map(b=>b.title).join(' · ')}</p></article>`);
+   await page.evaluate(()=>{
+    const {sim}=(window as unknown as Host).worldApp;
+    sim.damageEnemy(sim.state.enemies.find(e=>e.kind==='warden')!,1e8);
+   });
+   await page.clock.runFor(180);
+   expect(await page.evaluate(()=>(window as unknown as Host).worldApp.scene.fallenWarden.texture.key)).toBe('region-'+node.bossStyle);
+  }
+  expect(errors).toEqual([]);
+  // Comparison only. Normal gameplay spawns the two waves and the finale separately.
+  const board=await browser.newPage({viewport:{width:1600,height:502}});
+  try {
+   await board.setContent(`<meta charset="utf-8"><style>
+    body{margin:0;background:#101d28;color:#fff;font:17px system-ui,sans-serif;padding:26px 26px 0}
+    header{display:flex;align-items:center;justify-content:space-between;margin-bottom:22px}
+    strong{color:#ffe19b;letter-spacing:3px;font-size:20px}section{display:flex;gap:12px}
+    article{width:300px;background:#203341;border-radius:12px;overflow:hidden;text-align:center}
+    h2,h3{font-size:20px;margin:12px 0}h3{color:#ffe19b;margin-bottom:3px}
+    p{margin:0 0 15px;color:#dfebf1;font-size:16px}div{height:242px;overflow:hidden}
+    img{width:100%;margin-top:-59px;image-rendering:pixelated}
+   </style><header><strong>EVERPATH　 /　 ACT II + III</strong><span>지역별 보스 외형 비교　 ·　 위 막 보스　 /　 아래 중간보스 2종</span></header><section>${cards.join('')}</section>`);
+   await board.screenshot({path:'test-results/regional-boss-lineup.png'});
+  } finally { await board.close(); }
+ } finally { await page.close(); }
+});

@@ -11,6 +11,7 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test e2e/game.spec.ts e2e/native-shell.spec.ts e2e/diagnostics.spec.ts e2e/campaign.spec.ts e2e/audio.spec.ts e2e/results.spec.ts e2e/backup.spec.ts",
     "test:playtest": "playwright test e2e/long-play.spec.ts",
+    "test:skills": "esbuild tests/skill-playtest.ts --bundle --platform=node --outfile=node_modules/.cache/everpath/skills.cjs && node node_modules/.cache/everpath/skills.cjs",
     "test:balance": "vitest run tests/balance.test.ts",
     "android:doctor": "node scripts/android.mjs doctor",
     "android:sync": "node scripts/android.mjs sync",

@@ -1,11 +1,15 @@
-import type { BattleMusic, CombatSound, DamageCause, HeroId, RunState, StrikeFeedback } from './types';
+import type { BiomeTheme, BattleMusic, CombatSound, DamageCause, HeroId, RunState, StrikeFeedback } from './types';
 import { DEFAULT_SFX_VOLUME } from './config';
 import { COMBAT_SOUNDS, MINI_WORLD_CUES, STORYBOOK_CUES } from './combat-sounds';
 
 const volume=(v:number)=>Number.isFinite(v)?Math.max(0,Math.min(1,v)):0;
 const battleTracks = { 1: 'battle', 2: 'ridge', 3: 'original' } as const;
 type BattleTrack = typeof battleTracks[BattleMusic];
-type MusicTrack = BattleTrack | 'warden';
+export const regionSongs = {
+ swamp: '물안개 속 등불', canyon: '붉은 바람길', ruins: '달의 회랑',
+ citadel: '심연의 맥박', caldera: '재를 가르는 나팔',
+} satisfies Record<Exclude<BiomeTheme, 'forest'>, string>;
+type MusicTrack = BattleTrack | 'warden' | keyof typeof regionSongs;
 const hurtVoices = {
  contact: { noise: 620, pitch: 162, tail: 82, duration: .14 },
  projectile: { noise: 2880, pitch: 350, tail: 160, duration: .095 },
@@ -46,8 +50,9 @@ export class GameAudio {
  set bgm(value: BattleMusic) {
   const track = this.miniWorld ? battleTracks[value] : 'battle';
   if (track === this.battleTrack) return;
+  const playingBattle = this.track === this.battleTrack;
   this.battleTrack = track;
-  if (this.track !== 'warden') {
+  if (playingBattle) {
    this.stopMusic();
    this.track = track;
    this.musicOffset = 0;
@@ -61,9 +66,13 @@ export class GameAudio {
    this.battleDownload = { track, data: this.fetchSoundtrack(track).catch(() => undefined) };
   }
  }
- beginRun(finalBoss = false) {
+ private themeTrack(finalBoss: boolean, theme?: BiomeTheme): MusicTrack {
+  if (finalBoss) return 'warden';
+  return theme && theme !== 'forest' ? theme : this.battleTrack;
+ }
+ beginRun(finalBoss = false, theme?: BiomeTheme) {
   this.stopMusic();
-  this.track = finalBoss ? 'warden' : this.battleTrack;
+  this.track = this.themeTrack(finalBoss, theme);
   this.musicOffset = 0;
   this.musicLevel = 1;
   if (this.context && this.musicGate) {
@@ -258,7 +267,7 @@ export class GameAudio {
   if (tail) this.noise(...tail);
  }
  private async fetchSoundtrack(track: MusicTrack) {
-  const file = track === 'original' ? 'battle' : `${this.miniWorld ? 'mini-' : ''}${track}`;
+  const file = track === 'original' ? 'battle' : `${this.miniWorld || track in regionSongs ? 'mini-' : ''}${track}`;
   const response = await fetch(`${import.meta.env.BASE_URL}audio/everpath-${file}.m4a`);
   return response.ok ? response.arrayBuffer() : undefined;
  }
@@ -272,7 +281,10 @@ export class GameAudio {
    let data = await download?.data;
    data ??= await this.fetchSoundtrack(track);
    if (!data) return;
-   this.soundtracks[track] = await context.decodeAudioData(data);
+   // Decoded stereo buffers are large. Keep only the active regional score on mobile.
+   const buffer = await context.decodeAudioData(data);
+   if (track in regionSongs && track !== this.track) return;
+   this.soundtracks[track] = buffer;
    this.startMusic();
   })().catch(() => { /* Failed music downloads leave sound effects available. */ })
    .finally(() => this.soundtrackLoading.delete(track));
@@ -317,10 +329,12 @@ export class GameAudio {
   this.musicSource = undefined;
   this.trackGain = undefined;
  }
- syncMusic(status?: RunState['status'], finalBoss = false) {
+ syncMusic(status?: RunState['status'], finalBoss = false, theme?: BiomeTheme) {
   const level = status === 'running' ? 1 : (status === 'upgrade' || status === 'relic' || status === 'crossroad') ? .3 : 0;
-  const desiredTrack = finalBoss ? 'warden' : this.battleTrack;
+  const desiredTrack = this.themeTrack(finalBoss, theme);
   if (this.track !== desiredTrack) {
+   if (this.track in regionSongs) delete this.soundtracks[this.track];
+   this.loadSoundtrack(desiredTrack);
    const context = this.context;
    if (desiredTrack === 'warden' && context && this.musicSource && this.trackGain && level > 0) {
     this.clearFade();

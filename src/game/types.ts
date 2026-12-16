@@ -5,7 +5,7 @@ export type PermanentId = 'attack' | 'hp' | 'speed' | 'gold' | 'timeStop' | 'rer
 export type PassiveId = 'power' | 'haste' | 'vitality' | 'speed';
 export interface Vec { x: number; y: number }
 export type BiomeTheme = 'forest' | 'swamp' | 'canyon' | 'ruins' | 'citadel' | 'caldera';
-export type BossStyle = 'wolf' | 'boar' | 'ent' | 'dragon' | 'hydra' | 'necromancer';
+export type BossStyle = import('./regional-bosses').RegionalBoss | 'wolf' | 'boar' | 'ent' | 'dragon' | 'hydra' | 'necromancer';
 export type WorldNodeId = 'forest_1' | 'swamp_2' | 'canyon_2' | 'ruins_3' | 'citadel_3' | 'caldera_3';
 export type RelicId = 'campfire_ember' | 'moonwell_flask' | 'chronos_sand' | 'expedition_pack' | 'wolf_fang' | 'thorn_crest' | 'giant_slayer' | 'iron_ward' | 'gold_compass';
 export type BlessingId = 'blessing:might' | 'blessing:fervor' | 'blessing:vital' | 'blessing:slayer' | 'blessing:bulwark';
@@ -23,12 +23,12 @@ export interface CombatRecord { spawned: number; killed: number; missed: number;
 export interface RunResult { runId: string; hero: HeroId; time: number; level: number; kills: number; bosses: number; gold: number; cleared?: boolean; outcome?: 'victory' | 'defeat' | 'abandoned'; rank?: number; combat?: CombatRecord; act?: number; nodeId?: WorldNodeId; route?: WorldNodeId[]; finalBoss?: string; worldCleared?: boolean }
 export interface Upgrade { id: string; name: string; subtitle: string; description: string; icon: string; level: number; max: number; color: string }
 export interface Player extends Vec { hp: number; maxHp: number; speed: number; invincible: number; shield: number; facing: number }
-export interface Enemy extends Vec { id: number; kind: EnemyKind; hp: number; maxHp: number; speed: number; damage: number; radius: number; elite: boolean; timer: number; phase: 'chase' | 'warn' | 'dash' | 'recover'; aim: Vec; hitFlash: number; seed: number; entryTarget?: Vec; paired?: boolean; flowerSupport?: boolean; middleWave?: number; reinforcement?: boolean; wardenAttack?: number; slowedUntil?: number; gravityPull?: { from: Vec; to: Vec; elapsed: number }; bossStyle?: BossStyle; bossTitle?: string }
+export interface Enemy extends Vec { id: number; kind: EnemyKind; hp: number; maxHp: number; speed: number; damage: number; radius: number; elite: boolean; timer: number; phase: 'chase' | 'warn' | 'dash' | 'recover'; aim: Vec; hitFlash: number; seed: number; entryTarget?: Vec; paired?: boolean; flowerSupport?: boolean; middleWave?: number; reinforcement?: boolean; wardenAttack?: number; stunnedUntil?: number; slowedUntil?: number; regionalMove?: import('./regional-enemies').RegionalMove; gravityPull?: { from: Vec; to: Vec; elapsed: number }; bossCast?: import('./regional-bosses').BossCast; bossStyle?: BossStyle; bossTitle?: string }
 export type SkillShot = 'blade' | 'volley' | 'pierce' | 'blast' | 'ricochet' | 'deadeye';
 export type SkillId = 'twinCut' | 'forkShot' | 'duskSeal' | 'whirl' | 'blade' | 'shield' | 'bash' | 'lunge' | 'quake' | 'sunder'
  | 'multishot' | 'pierce' | 'rain' | 'windWard' | 'ricochet' | 'blastArrow' | 'deadeye'
  | 'chain' | 'fire' | 'frost' | 'meteor' | 'gravity' | 'prism' | 'runeCross';
-export type CombatSound = SkillId | 'shieldBlock' | 'rainImpact' | 'ricochetImpact' | 'blastImpact' | 'meteorImpact' | 'timeStop' | 'chestPickup'
+export type CombatSound = SkillId | 'whirlReturn' | 'whirlFinish' | 'shieldBlock' | 'rainImpact' | 'ricochetImpact' | 'blastImpact' | 'meteorImpact' | 'timeStop' | 'chestPickup'
  | 'coinPickup' | 'healPickup' | 'evolve' | 'shamanCast' | 'shamanImpact'
  | 'grormWarn' | 'grormVolley' | 'grormDash' | 'grormSlam' | 'grormDefeat'
  | 'enemyBow' | 'briarDefeat' | 'wardenDiagonal' | 'briarWarn' | 'briarImpact' | 'wardenRoots' | 'wardenAim' | 'wardenFan' | 'wardenRing' | 'wardenSlam' | 'defeat' | 'victory';
@@ -37,7 +37,7 @@ export interface MeteorShower { elapsed: number; waves: number; damage: number }
 export type FieldShot = { kind: 'burn'; radius: number; duration: number };
 export interface Projectile extends Vec { id: number; vx: number; vy: number; radius: number; damage: number; life: number; kind: 'arrow' | 'magic' | 'blade' | 'enemy'; pierce: number; hit: Set<number>; target?: number; evolution?: 'blade' | 'arrow' | 'orb' | 'shard'; scatterTime?: number; pierceScale?: number; skillShot?: SkillShot; field?: FieldShot; sprite?: 'enemy-arrow' | 'grorm-orb' | 'warden-thorn' }
 export type GroundField = { kind: 'burn'; x: number; groundY: number; radius: number; remaining: number; damage: number };
-export interface Effect extends Vec { id: number; kind: SkillEffect | 'slash' | 'crystal' | 'ring' | 'fire' | 'lightning' | 'hit' | 'death' | 'boss-death' | 'chestPickup' | 'heal' | 'text'; color: number; life: number; duration: number; radius: number; angle: number; halfAngle?: number; x2?: number; y2?: number; text?: string; bossMinute?: 2 | 4 | 6 | 8 | 10 }
+export interface Effect extends Vec { id: number; kind: SkillEffect | 'slash' | 'crystal' | 'ring' | 'fire' | 'lightning' | 'hit' | 'death' | 'boss-death' | 'chestPickup' | 'heal' | 'text'; color: number; life: number; duration: number; radius: number; angle: number; halfAngle?: number; cut?: 1 | 2 | 3; x2?: number; y2?: number; text?: string; bossMinute?: 2 | 4 | 6 | 8 | 10 }
 export interface Hazard extends Vec { id: number; radius: number; delay: number; life: number; damage: number; owner: 'enemy' | 'player'; kind: 'rain' | 'slam' | 'vines'; vineHit?: boolean; horizontal?: boolean; fired: boolean; windup?: number; impactSound?: CombatSound; wavesLeft?: number; formation?: 'diagonal' }
 export interface Pickup { x: number; groundY: number; kind: 'coin' | 'heal' | 'chest'; gold: number }
 export type DamageCause = 'contact' | 'projectile' | 'ground' | 'charge' | 'slam';

@@ -18,7 +18,12 @@ import { GameSimulation } from '../src/game/simulation';
 import { parseSave } from '../src/game/save';
 
 describe('fixed-branch world map graph', () => {
- it('defines a 7-node 3-act diamond fixed route with valid connections', () => {
+ it('places each destination above its starting point', () => {
+  for (const [from, to] of WORLD_MAP_EDGES) {
+   expect(worldNodeById(to).y).toBeLessThan(worldNodeById(from).y);
+  }
+ });
+ it('defines a 6-node 3-act diamond fixed route with valid connections', () => {
   expect(WORLD_NODES.map(node => node.id)).toEqual([
    'forest_1',
    'swamp_2',
@@ -50,7 +55,7 @@ describe('fixed-branch world map graph', () => {
 
   const a2Start = actEnemyScale(2, 0);
   const a2BridgeEnd = actEnemyScale(2, 120);
-  const a2End = actEnemyScale(2, 390);
+  const a2End = actEnemyScale(2, 360);
   expect(a2Start.hp).toBeCloseTo(3.2, 2);
   expect(a2BridgeEnd.hp).toBeCloseTo(3.65, 2);
   expect(a2End.hp).toBeGreaterThan(5.6);
@@ -58,7 +63,7 @@ describe('fixed-branch world map graph', () => {
   expect(a2End.hp - a2BridgeEnd.hp).toBeGreaterThan((a2BridgeEnd.hp - a2Start.hp) * 3);
 
   const a3Start = actEnemyScale(3, 0);
-  const a3End = actEnemyScale(3, 420);
+  const a3End = actEnemyScale(3, 360);
   expect(a3Start.hp).toBeGreaterThanOrEqual(a2End.hp * 0.92);
   expect(a3End.hp).toBeGreaterThan(8.2);
   expect(actMiddleBossSchedule('swamp_2').every(w => w.at < worldNodeById('swamp_2').duration)).toBe(true);
@@ -101,4 +106,24 @@ describe('relics and small blessings', () => {
   expect(sim.state.relicStats.damageReduction).toBeCloseTo(0.06, 4);
   expect(sim.state.projectiles.length).toBe(beforeProjectiles);
  });
+});
+
+it.each(WORLD_NODES)('$id starts its final encounter on time and never expires', node => {
+ const sim = new GameSimulation('mage', parseSave(null), () => .5);
+ const s = sim.state;
+ const duration = node.act === 1 ? 600 : 360;
+ expect(node.duration).toBe(duration);
+ Object.assign(s, { act: node.act, actNode: node.id, elapsed: duration - .075, actElapsed: duration - .075, nextBoss: Infinity });
+ sim.update(.05);
+ expect(s.finalSpawned).toBe(false);
+ sim.update(.05);
+ expect(s.finalSpawned).toBe(true);
+ const boss = s.enemies.find(e => e.kind === 'warden')!;
+ expect(boss.bossTitle).toBe(node.bossName);
+ s.actElapsed = s.elapsed = duration + 200;
+ sim.update(.05);
+ expect(s.status).toBe('running');
+ expect(s.enemies.filter(e => e.kind === 'warden')).toHaveLength(1);
+ sim.damageEnemy(boss, 1e9);
+ expect(s.status).toBe(node.act === 3 ? 'victory' : 'crossroad');
 });

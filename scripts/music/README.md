@@ -35,3 +35,27 @@ afconvert -f m4af -d 'aac ' -b 144000 -q 127 /tmp/ridge.wav public/audio/everpat
 ```
 
 이전 80초 후렴 편곡은 `compose-mini.py`에 `reprise`를 넘겨 재생성할 수 있습니다.
+
+## 2막 탐험곡
+
+안개 늪지의 〈물안개 속 등불〉은 6/8박자 목관과 하프, 가시 협곡의 〈붉은 바람길〉은 4/4박자 현악과 북을 중심으로 쓴 48마디 루프입니다. 막 보스 등장 시 공통 보스곡으로 넘어갑니다.
+
+```sh
+for region in swamp canyon; do
+  python3 scripts/music/compose-regions.py "$region" "/tmp/$region.json"
+  swift scripts/music/render.swift "/tmp/$region.json" /System/Library/Components/CoreAudio.component/Contents/Resources/gs_instruments.dls "/tmp/$region.wav"
+  afconvert -f m4af -d 'aac ' -b 144000 -q 127 "/tmp/$region.wav" "public/audio/everpath-mini-$region.m4a"
+done
+```
+
+## 3막 탐험곡
+
+달빛 유적 〈달의 회랑〉은 5/4박자 하프·플루트, 심연 뿌리 성채 〈심연의 맥박〉은 4/4박자 합창·첼로, 잿빛 화염 제단 〈재를 가르는 나팔〉은 6/8박자 금관·탐탐 중심입니다. 각 곡은 지역 진입 시 로드하며 지역 전환 시 이전 지역의 디코딩 버퍼를 해제합니다.
+
+```sh
+for region in ruins citadel caldera; do
+  python3 scripts/music/compose-act3.py "$region" "/tmp/$region.json"
+  swift scripts/music/render.swift "/tmp/$region.json" /System/Library/Components/CoreAudio.component/Contents/Resources/gs_instruments.dls "/tmp/$region.wav"
+  afconvert -f m4af -d 'aac ' -b 144000 -q 127 "/tmp/$region.wav" "public/audio/everpath-mini-$region.m4a"
+done
+```

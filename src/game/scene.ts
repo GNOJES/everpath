@@ -1,3 +1,7 @@
+import { regionalBoss, type RegionalBoss } from './regional-bosses';
+import { loadBossTiles, drawBossArt, bossPose } from './regional-boss-art';
+import { renderFinalRegionMotes, renderFinalRegionTell } from './regional-effects';
+import { creatureFrames, regionalArt } from './regional-art';
 import Phaser from 'phaser';
 import blossoms from './assets/kenney/blossoms.png?no-inline';
 import shrub from './assets/kenney/shrub.png?no-inline';
@@ -13,7 +17,7 @@ import { PlayerInput } from './input';
 import { GameSimulation } from './simulation';
 import { GameAudio } from './audio';
 import { OpeningFeedback } from './opening-feedback';
-import { clamp } from './math';
+import { clamp, formatTime } from './math';
 import { renderArcherField, renderArrowRain, renderArrowShot, renderFrostAura, renderMageShot, renderMeteorShower, renderShield, renderSkillEffect, renderSkillShot, renderSwordCut, renderWindWard } from './skill-effects';
 import { branchNodesFor, crossroadPads, worldNodeById } from './world-map';
 import type { InputObservation } from '../diagnostics/types';
@@ -28,7 +32,7 @@ import miniEnemyAtlas from './assets/preview-packs/mini/enemy-motion.png?no-inli
 
 const heroScale = 2;
 const bossFoot = 50 / 56;
-const bossStyleSheets: Record<BossStyle, { key: string; url: string; foot: number; head: number; flipAim?: boolean }> = {
+const bossStyleSheets: Record<Exclude<BossStyle,RegionalBoss>, { key: string; url: string; foot: number; head: number; flipAim?: boolean }> = {
  wolf: { key: 'mini-grorm-wolf', url: grormWolfAtlas, foot: bossFoot, head: 44, flipAim: true },
  boar: { key: 'mini-grorm-boar', url: grormBoarAtlas, foot: bossFoot, head: 48, flipAim: true },
  ent: { key: 'mini-flower-ent', url: flowerEntAtlas, foot: bossFoot, head: 76 },
@@ -90,6 +94,7 @@ export class ForestScene extends Phaser.Scene {
   this.audio = new GameAudio(cc0 ? clickSample : undefined, miniAudio);
  }
  preload() {
+  loadBossTiles(this);
   if (this.previewPack) preloadPack(this, this.previewPack);
   if (this.miniEnemies) {
    this.load.spritesheet(miniEnemyTexture, miniEnemyAtlas, { frameWidth: 24, frameHeight: 24 });
@@ -105,6 +110,14 @@ export class ForestScene extends Phaser.Scene {
  }
  get combatEffectsEnabled() { return this.combatPolish; }
  create() {
+  for (const [theme, roster] of Object.entries(regionalArt)) {
+   for (const [kind, model] of Object.entries(roster)) {
+    const key = theme + '-' + kind;
+    if (this.textures.exists(key)) continue;
+    const texture = this.textures.addCanvas(key, creatureFrames(model));
+    for (let i = 0; i < 7; i++) texture?.add(i, 0, i * 20, 0, 20, 20);
+   }
+  }
   this.audio.preloadBattle();
   createArt(this, this.storybook, this.previewPack); this.ground = this.add.tileSprite(216, 384, 432, 768, 'terrain').setDepth(-10);
   this.shadows = this.add.graphics().setDepth(5); this.groundFx = this.add.graphics().setDepth(10); this.hazardFx = this.add.graphics().setDepth(20); this.fx = this.add.graphics().setDepth(2000); this.joystick = this.add.graphics().setDepth(3000);
@@ -146,7 +159,7 @@ export class ForestScene extends Phaser.Scene {
    };
    if (this.miniEnemies) sim.onEnemyAttack = enemy => {
     this.enemyAttacks.set(enemy, this.enemyClock);
-    if (enemy.kind === 'warden' && enemy.phase === 'warn') {
+    if (enemy.kind === 'warden' && !enemy.bossCast && enemy.phase === 'warn') {
      this.wardenSweep = { from: { x: enemy.x, y: enemy.y }, angle: Math.atan2(enemy.aim.y, enemy.aim.x), time: this.enemyClock };
     }
    };
@@ -169,7 +182,7 @@ export class ForestScene extends Phaser.Scene {
      if (event.kind === 'hurt' && polished) this.audio.hurt(event.cause);
     }
    };
-   this.audio.beginRun();
+   this.audio.beginRun(sim.state.finalSpawned, worldNodeById(sim.state.actNode).theme);
   } else {
    this.audio.syncMusic();
   }
@@ -221,6 +234,19 @@ export class ForestScene extends Phaser.Scene {
   const scroll = s?.scroll ?? this.titleScroll; this.ground.tilePositionY = -scroll;
   for (const prop of this.scenery) { const y = ((prop.y + scroll) % 1240 + 1240) % 1240 - 175; prop.image.setPosition(prop.x, y).setDepth(50 + y); }
   this.shadows.clear(); this.groundFx.clear(); this.hazardFx.clear(); this.fx.clear();
+  if ((theme === 'swamp' || theme === 'canyon') && !this.reducedMotion.matches) {
+   const wet = theme === 'swamp';
+   for (let i = 0; i < 24; i++) {
+    const t = this.enemyClock + i * 13;
+    const x = wet ? (i % 2 ? 370 : 62) + Math.sin(t * .7) * 53 : (i * 83 + this.enemyClock * 68) % 450;
+    const y = (i * 137 + scroll * .55 + 17 * Math.cos(t) + 30) % 800 - 16;
+    if (wet && i % 4 === 0) this.groundFx.fillStyle(0xb5ffe7, .09).fillEllipse(x, y, 180, 19);
+    this.groundFx.fillStyle(wet ? 0xd1ff74 : 0xfff1a6, .52 + .36 * Math.sin(t * 3)).fillRect(x,y,wet ? 3 : 10,2);
+   }
+  }
+  if (!this.reducedMotion.matches && (theme === 'ruins' || theme === 'citadel' || theme === 'caldera')) {
+   renderFinalRegionMotes(this.groundFx, theme, this.enemyClock, scroll);
+  }
   const defeated = s?.status === 'gameover';
   const p = s?.player ?? { x: 216, y: 480, invincible: 0, facing: 0, shield: 0 };
   const motion = s && this.previewPack === 'mini' ? this.miniMotion(s) : undefined;
@@ -269,7 +295,7 @@ export class ForestScene extends Phaser.Scene {
   if (s?.status === 'running') {
    for (const e of s.enemies) if (isBoss(e.kind) && !this.announcedBosses.has(e.id)) { this.announcedBosses.add(e.id); this.audio.boss(this.storybook && e.middleWave === MIDDLE_BOSS_WAVES[0].at); }
   }
-  this.renderJoystick(s); this.audio.syncMusic(s?.status, s?.finalSpawned); this.onFrame?.(s, this.endFxTime);
+  this.renderJoystick(s); this.audio.syncMusic(s?.status, s?.finalSpawned, theme); this.onFrame?.(s, this.endFxTime);
  }
  private miniMotion(s: RunState) {
   if (s.status === 'gameover' || s.status === 'victory') return;
@@ -306,6 +332,12 @@ export class ForestScene extends Phaser.Scene {
  private shadow(x: number, y: number, w: number, h: number) { this.shadows.fillStyle(0x34475d, .26); this.shadows.fillEllipse(x, y, w * 2, h * 2); }
  protected miniActorPose(e: Enemy, s: RunState, useBossSheet = true) {
   const pose = miniEnemyPose(e, s.player, this.enemyClock, this.enemyAttacks.get(e));
+  if (regionalBoss(e.bossStyle)) {
+   const style=e.bossStyle, scale=e.kind==='warden' ? 3 : 2;
+   const left=(e.bossCast ? e.aim.x : s.player.x-e.x)<0;
+   const flip=style==='malak' ? !left : ['gator','scorpion','hound','krag','specter'].includes(style) && left;
+   return { ...pose, frame:0, flip, texture:'region-'+style, lift:0, originY:1, headHeight:32*scale, scale };
+  }
   if (useBossSheet && (e.kind === 'boss' || e.kind === 'briar' || e.kind === 'warden')) {
    const sheet = e.bossStyle ? bossStyleSheets[e.bossStyle] : bossSheets[e.kind];
    if (sheet.flipAim) {
@@ -313,6 +345,12 @@ export class ForestScene extends Phaser.Scene {
     pose.flip = aimX < 0;
    }
    return { ...pose, texture: sheet.key, frame: pose.frame % 21, scale: 2, originY: sheet.foot, headHeight: sheet.head };
+  }
+  const theme = worldNodeById(s.actNode).theme;
+  if (theme !== 'forest' && e.kind in regionalArt[theme]) {
+   const frame = e.regionalMove ? (e.regionalMove.elapsed < e.regionalMove.windup ? 4 : 5) : pose.frame % 7;
+   return { ...pose, frame, texture: theme + '-' + e.kind, flip: e.x > s.player.x,
+    lift: 0, scale: pose.scale, originY: .95, headHeight: 16 * pose.scale };
   }
   return { ...pose, texture: miniEnemyTexture, originY: 22 / 24, headHeight: 16 * pose.scale };
  }
@@ -347,12 +385,54 @@ export class ForestScene extends Phaser.Scene {
     lift = 8 * Math.sin(Math.PI * t);
     opacity = e.hp > 0 ? 1 : Math.min(1, (1 - t) * 2);
    }
-   const pose = this.miniEnemies ? this.miniActorPose(e, s) : undefined;
+   const move = e.regionalMove;
+   let compress = 0;
+   if (move && e.hp > 0 && move.kind !== 'leap' && move.kind !== 'burrow') {
+    renderFinalRegionTell(this.hazardFx, e, move, e.radius + W.playerRadius);
+    if (move.kind === 'rush' && move.elapsed <= move.windup) compress = .28 * move.elapsed / move.windup;
+   } else if (move && e.hp > 0) {
+    const leap = move.kind === 'leap';
+    const progress = clamp((move.elapsed - move.windup) / move.travel, 0, 1);
+    const arc = Math.sin(progress * Math.PI);
+    const t = move.elapsed / (move.travel + move.windup);
+    const { x: tx, y: ty } = move.target;
+    const color = leap ? 0xb6ff64 : 0xff9b38;
+    const g = this.hazardFx;
+    g.fillStyle(0x401c35, .38).fillCircle(tx, ty, 22);
+    g.lineStyle(3, 0x56243b, .9).strokeCircle(tx, ty, 22);
+    g.lineStyle(2, color).strokeCircle(tx, ty, 22);
+    const ring = 22 + 20 * (1 - t);
+    g.lineStyle(2, 0xfff3db, .95).strokeCircle(tx, ty, ring);
+    for (const side of [-1,1]) {
+     const tip = tx + side * (ring + 3);
+     const base = tip + side * 9;
+     g.fillStyle(0x56243b, 1).fillTriangle(tip - side * 3, ty, base + side, ty - 8, base + side, ty + 8);
+     g.fillStyle(color, 1).fillTriangle(tip, ty, base, ty - 5, base, ty + 5);
+    }
+    compress = progress === 0 ? .35 * move.elapsed / move.windup : 0;
+    if (leap) lift += arc * (this.reducedMotion.matches ? 10 : 35);
+    else if (progress > 0) {
+     compress = Math.min(.83, arc * 2);
+     opacity *= 1 - compress * .8;
+     g.fillStyle(0x743535, .7).fillEllipse(x, y + 5, 32, 9);
+     for (let j=0;j<5;j++) {
+      const angle = j * 1.26 + progress * 4;
+      g.fillStyle(j%2 ? 0xffde83 : 0xb45737).fillRect(x + 15*Math.cos(angle),y + 7*Math.sin(angle),5,4);
+     }
+    }
+   }
+   if (regionalBoss(e.bossStyle)) {
+    const motion=bossPose(e,e.bossStyle,this.enemyClock,this.reducedMotion.matches);
+    lift+=motion.lift;
+    compress=motion.squash;
+    if (e.hp>0) drawBossArt(this.hazardFx,e,e.bossStyle,this.reducedMotion.matches ? 0 : this.enemyClock,lift);
+   }
+   const pose = this.miniEnemies || s.act > 1 ? this.miniActorPose(e, s) : undefined;
    const texture = pose?.texture ?? (this.storybook && e.middleWave === MIDDLE_BOSS_WAVES[0].at ? 'storybook-grorm' : e.kind);
    const image = this.actors.at(i, texture);
    if (pose) {
     image.setFrame(pose.frame).setOrigin(.5, pose.originY).setPosition(x, y + 8 + pose.lift - lift)
-     .setScale(pose.scale).setFlipX(pose.flip);
+     .setScale(pose.scale * (1 + compress * .25), pose.scale * (1 - compress)).setFlipX(pose.flip);
    } else {
     const bob = s.timeStopRemaining > 0 ? 0 : Math.sin(this.clock * (e.kind === 'bat' ? 15 : 7) + e.seed) * (e.kind === 'bat' ? 4 : 1);
     image.setPosition(x, y + bob - lift).setOrigin(.5, .8).setScale(isBoss(e.kind) ? 2.9 : e.elite ? 2.6 : 2.2).setFlipX(e.x > s.player.x);
@@ -386,6 +466,17 @@ export class ForestScene extends Phaser.Scene {
      this.fx.lineStyle(1, 0xe7ccff, .83).lineBetween(x, y - 10, x + dx / length * 7, y - 10 + dy / length * 7);
     }
    }
+   if ((e.stunnedUntil ?? 0) > s.elapsed) {
+    const top = y-43-lift;
+    for (let j=0;j<3;j++) {
+     const a = s.elapsed*6+e.seed+j*Math.PI*2/3;
+     const sx=x+Math.cos(a)*10, sy=top+Math.sin(a)*3;
+     this.fx.fillStyle(0x733521,1).fillCircle(sx,sy,3.4);
+     this.fx.fillStyle(0xffeb78,1).fillRect(sx-1,sy-4,2,8).fillRect(sx-3,sy-1,6,2);
+    }
+   } else if ((e.slowedUntil ?? 0)>s.elapsed) {
+    this.fx.lineStyle(2,0xffb346,.9).strokeEllipse(x,y+5-lift,18,5);
+   }
    const frostRank = (s.skills.frost ?? 0) - 1;
    if (frostRank >= 0 && e.kind !== 'warden' && FROST_AURA.slow[frostRank] > 0 &&
        (e.x - s.player.x) ** 2 + (e.y - s.player.y) ** 2 < (FROST_AURA.radius[frostRank] + e.radius) ** 2) {
@@ -400,6 +491,7 @@ export class ForestScene extends Phaser.Scene {
     this.fx.fillStyle(0x172824, .8).fillRect(x - 13, y - 35 - lift, 26, 3);
     this.fx.fillStyle(e.elite ? 0xe1b46b : 0xaec17d).fillRect(x - 13, y - 35 - lift, 26 * Math.max(0, e.hp / e.maxHp), 3);
    }
+   if (regionalBoss(e.bossStyle)) return;
    if (this.miniEnemies) {
     renderMiniBossTell(this.hazardFx, e, Boolean(this.opening));
     return;
@@ -452,15 +544,15 @@ export class ForestScene extends Phaser.Scene {
   this.fallenWarden.setVisible(impact !== undefined);
   if (!impact || !s) return;
   const style = worldNodeById(s.actNode).bossStyle;
-  const sheet = bossStyleSheets[style] ?? bossSheets.warden;
-  if (this.miniEnemies && this.fallenWarden.texture.key !== sheet.key) {
-   this.fallenWarden.setTexture(sheet.key, 7).setOrigin(.5, sheet.foot);
+  const sheet = regionalBoss(style) ? {key:'region-'+style,foot:1} : bossStyleSheets[style] ?? bossSheets.warden;
+  if ((this.miniEnemies || regionalBoss(style)) && this.fallenWarden.texture.key !== sheet.key) {
+   this.fallenWarden.setTexture(sheet.key, regionalBoss(style) ? 0 : 7).setOrigin(.5, sheet.foot);
   }
   const progress = clamp(this.endFxTime / .7, 0, 1);
   const drop = progress * progress;
   const direction = impact.x > W.width / 2 ? -1 : 1;
   this.fallenWarden.setPosition(impact.x + direction * drop * 23, impact.y + (this.miniEnemies ? 8 : 0) + drop * 15)
-   .setDepth(99 + impact.y).setScale((this.miniEnemies ? 2 : 2.9) - drop * .42).setAngle(direction * 83 * drop)
+   .setDepth(99 + impact.y).setScale((regionalBoss(style) ? 3 : this.miniEnemies ? 2 : 2.9) - drop * .42).setAngle(direction * 83 * drop)
    .setTint(progress < .14 ? 0xffecbc : 0xd1a6a1).setAlpha(1 - .28 * drop);
   this.shadow(impact.x + direction * drop * 23, impact.y + 5, 34 + drop * 17, 12);
  }
@@ -481,8 +573,8 @@ export class ForestScene extends Phaser.Scene {
   gf.lineStyle(12, 0xd8c39a, .55);
   for (const pad of [pads.left, pads.right, pads.back]) gf.lineBetween(hub.x, hub.y, pad.x, pad.y);
   const gates: Array<{ id: string; title: string; sub: string; x: number; y: number; color: number }> = [
-   ...(branches[0] ? [{ id: branches[0].id, title: `← ${branches[0].shortName}`, sub: `${branches[0].act}막 · ${branches[0].act === 3 ? '07:00' : '06:30'}`, x: pads.left.x, y: pads.left.y, color: parseInt(branches[0].accent.slice(1), 16) }] : []),
-   ...(branches[1] ? [{ id: branches[1].id, title: `${branches[1].shortName} →`, sub: `${branches[1].act}막 · ${branches[1].act === 3 ? '07:00' : '06:30'}`, x: pads.right.x, y: pads.right.y, color: parseInt(branches[1].accent.slice(1), 16) }] : []),
+   ...(branches[0] ? [{ id: branches[0].id, title: `← ${branches[0].shortName}`, sub: `${branches[0].act}막 · ${formatTime(branches[0].duration)}`, x: pads.left.x, y: pads.left.y, color: parseInt(branches[0].accent.slice(1), 16) }] : []),
+   ...(branches[1] ? [{ id: branches[1].id, title: `${branches[1].shortName} →`, sub: `${branches[1].act}막 · ${formatTime(branches[1].duration)}`, x: pads.right.x, y: pads.right.y, color: parseInt(branches[1].accent.slice(1), 16) }] : []),
    { id: 'return', title: '↓ 귀환 정산', sub: '승리로 마침', x: pads.back.x, y: pads.back.y, color: 0xf4cf78 },
   ];
   gates.forEach((gate, i) => {

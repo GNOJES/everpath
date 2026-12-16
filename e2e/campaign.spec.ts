@@ -152,7 +152,7 @@ test('skill upgrades fit a short phone and remain legible while pressed', async 
  await expect(panel.locator('.upgrade-heading')).not.toContainText('공격기');
  const weapon = panel.locator('[data-id="weapon"]');
  await expect(weapon.locator('.upgrade-numbers')).toHaveText('적마다 피해 17.8 → 20.11');
- await expect(panel.locator('[data-id="skill:whirl"] .upgrade-numbers')).toHaveText('적마다 피해 16.64');
+ await expect(panel.locator('[data-id="skill:whirl"] .upgrade-numbers')).toHaveText('3타 합계 23.92');
  await expect(panel.locator('[data-id="skill:shield"] .upgrade-numbers')).toHaveText('재충전 40초 → 30초');
  await expect(weapon.locator('.upgrade-badge')).toHaveText('기본무기');
  await expect(weapon.locator('.upgrade-transition')).toHaveText('1 → 2');
@@ -268,7 +268,8 @@ test('pause loadout opens on touch and keeps resume in reach on a short phone', 
   });
   const panel = page.getByRole('region', { name: '일시정지' });
   await expect(panel.locator('.pause-objective')).toContainText('모르바 격파');
-  await expect(panel.locator('.pause-objective')).toContainText('01:20');
+  // Final encounters no longer have a countdown.
+  await expect(panel.locator('.pause-objective')).not.toContainText(/\d+:\d{2}/);
   await expect(panel.locator('.pause-skills details')).toHaveCount(12);
   await page.screenshot({ path: testInfo.outputPath('pause-overview-mobile.png') });
   await expect(panel.locator('[data-action="diagnostics"]')).toHaveCount(0);
@@ -278,6 +279,10 @@ test('pause loadout opens on touch and keeps resume in reach on a short phone', 
   const weapon = panel.locator('summary').filter({ hasText: '천체의 지팡이' });
   await weapon.tap();
   await expect(weapon.locator('..').locator('.pause-skill-values')).toContainText('첫 명중 피해 48.78');
+  const lightning = panel.locator('summary').filter({ hasText: '집중 낙뢰' });
+  await lightning.tap();
+  await expect(lightning.locator('..').locator('.pause-skill-values')).toContainText('사거리 240');
+  await expect(lightning.locator('..')).toContainText('65%');
   const aura = panel.locator('summary').filter({ hasText: '냉기 오라' });
   await aura.tap();
   await expect(aura.locator('..').locator('.pause-skill-values')).toContainText('중간보스 감속 35%');

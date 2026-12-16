@@ -20,9 +20,11 @@ export const effects = {
 
 const pct = (fraction: number) => Number((100 * fraction).toFixed(3));
 const descriptions: Partial<Record<SkillId, Record<string, number>>> = {
+ bash: { cap: pct(effects.bash.maxHpRatio) },
  forkShot: { targets: archer.skills.forkShot.count },
  blade: { loss: pct(1 - effects.blade.pierceScale) }, rain: { interval: effects.rain.interval, waves: effects.rain.waves, duration: Number((effects.rain.interval * effects.rain.waves).toFixed(3)) },
- quake: { slow: pct(effects.quake.slow), duration: effects.quake.duration },
+ whirl: { interval: effects.whirl.interval },
+ quake: { stun: effects.quake.stun, slow: pct(effects.quake.slow), duration: effects.quake.duration },
  ricochet: { retained: pct(effects.ricochet.damageRetention) }, blastArrow: { interval: effects.blastArrow.interval },
  meteor: { duration: Number((effects.meteor.waves * effects.meteor.interval).toFixed(3)), interval: effects.meteor.interval },
  chain: { cooldownPercent: pct(effects.chain.killCooldownScale) }, frost: { bossPercent: pct(effects.frost.bossScale) },

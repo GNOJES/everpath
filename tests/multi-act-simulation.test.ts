@@ -57,7 +57,7 @@ describe('multi-act crossroads, relics, and carry-over', () => {
   expect(sim.state.act).toBe(2);
   expect(sim.state.actNode).toBe('swamp_2');
   expect(sim.state.route).toEqual(['forest_1', 'swamp_2']);
-  expect(sim.state.actDuration).toBe(390);
+  expect(sim.state.actDuration).toBe(360);
   expect(sim.state.actElapsed).toBe(0);
   // Still 47 HP, 0 timeStopCharges, 1 reroll until relic is chosen.
   expect(sim.state.player.hp).toBe(47);
@@ -108,16 +108,16 @@ describe('multi-act crossroads, relics, and carry-over', () => {
   sim.state.actElapsed = 149.98;
   sim.state.nextBoss = 150;
   sim.update(0.05);
-  const boar = sim.state.enemies.find(e => e.middleWave === 150);
-  expect(boar?.bossStyle).toBe('boar');
+  const spider = sim.state.enemies.find(e => e.middleWave === 150);
+  expect(spider?.bossStyle).toBe('spider');
 
   sim.state.actElapsed = 389.98;
   sim.update(0.05);
-  const necromancer = sim.state.enemies.find(e => e.kind === 'warden');
-  expect(necromancer?.bossStyle).toBe('necromancer');
-  expect(necromancer?.bossTitle).toBe('역병 군주 말라크');
+  const malak = sim.state.enemies.find(e => e.kind === 'warden');
+  expect(malak?.bossStyle).toBe('malak');
+  expect(malak?.bossTitle).toBe('역병 군주 말라크');
 
-  sim.damageEnemy(necromancer!, 1e9);
+  sim.damageEnemy(malak!, 1e9);
   expect(sim.state.status).toBe('crossroad');
   expect(sim.chooseCrossroad('citadel_3')).toBe(true);
   expect(sim.chooseRelic(sim.state.relicChoices[0].id)).toBe(true);
@@ -125,7 +125,7 @@ describe('multi-act crossroads, relics, and carry-over', () => {
   sim.state.actElapsed = 419.98;
   sim.update(0.05);
   const act3Boss = sim.state.enemies.find(e => e.kind === 'warden')!;
-  expect(act3Boss.bossStyle).toBe('hydra');
+  expect(act3Boss.bossStyle).toBe('heart');
   sim.damageEnemy(act3Boss, 1e9);
   expect(sim.state.status).toBe('victory');
   expect(sim.result().worldCleared).toBe(true);

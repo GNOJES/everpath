@@ -66,7 +66,8 @@
       "damageMultiplier": 7.5,
       "effect": {
         "speed": 490
-      }
+      },
+      "hastePerLevel": 0.25
     },
     "rain": {
       "name": "화살비",
@@ -105,8 +106,9 @@
       "radius": 310,
       "count": 3,
       "damageMultiplier": 3.6,
+      "damagePerLevel": 0.57,
       "effect": {
-        "bounceRange": 104,
+        "bounceRange": 134,
         "damageRetention": 0.9
       }
     },
@@ -141,7 +143,7 @@
       "icon": "deadeye",
       "color": "#ffdf95",
       "cooldown": 4.5,
-      "hastePerLevel": 0.42,
+      "hastePerLevel": 0.32,
       "radius": 370,
       "damageMultiplier": 15
     },

@@ -30,7 +30,7 @@ function primaryStats(sim: GameSimulation, id: SkillId, rank: number): Stat[] {
   return [{ label: '낙하당 피해', value: number(damage / waves) }, { label: `${waves}회 합계`, value: number(damage) }];
  }
  const labels: Partial<Record<SkillId, string>> = {
-  blade: '검기당 첫 피해', multishot: '화살당 피해', prism: '광선당 피해', ricochet: '첫 대상 피해',
+  whirl: '3타 합계', bash: '최대 피해', blade: '검기당 첫 피해', multishot: '화살당 피해', prism: '광선당 피해', ricochet: '첫 대상 피해',
   twinCut: '타격당 피해', forkShot: '화살당 피해', duskSeal: '단일 피해',
   sunder: '단일 피해', deadeye: '단일 피해', chain: '단일 피해', fire: '단일 피해',
  };
@@ -82,11 +82,11 @@ function extraSkillValues(sim: GameSimulation, id: SkillId, rank: number): strin
  const cfg = SKILLS[id];
  const interval = `재사용 ${seconds(cooldown)}`;
  switch (id) {
-  case 'whirl': return [interval, `검격 거리 ${radius}`];
+  case 'whirl': return [interval, `검격 거리 ${radius}`, `연속 3타 · ${effects.whirl.interval}초 간격`];
   case 'blade': return [interval, `검기 ${level}개`, `검기당 최대 ${effects.blade.pierceBase + level - 1}명 명중`];
   case 'bash': return [interval, `범위 ${radius}`, `밀어내는 거리 최대 ${effects.bash.knockback + (level - 1) * effects.bash.knockbackStep}`];
   case 'lunge': return [interval, `찌르기 거리 ${radius}`];
-  case 'quake': return [interval, `강타 반경 ${radius}`];
+  case 'quake': return [interval, `강타 반경 ${radius}`, `기절 ${effects.quake.stun}초 후 ${percent(effects.quake.slow)} 감속`];
   case 'twinCut': return [interval, '동일 대상 2타', `사거리 ${radius}`];
   case 'forkShot': return [interval, `최대 ${cfg.count}명 명중`, `사거리 ${radius}`];
   case 'duskSeal':

@@ -1,3 +1,4 @@
+import { creatureFrames, regionalArt } from '../../src/game/regional-art.ts';
 import { z } from 'zod';
 import { balanceSchemas } from '../../scripts/balance-schema.mjs';
 import { setupPreview } from './preview.js';
@@ -189,6 +190,25 @@ function render() {
   const [group,id] = path;
   const kind = group === 'waves' ? waveSections[id][0] : id;
   $('portrait').append(enemyPortrait(kind,doc().draft.units[kind].name));
+  if (group === 'units' && regionalArt.swamp[kind]) {
+   const note = el('p','2·3막 기본 수치 공유','monster-note');
+   const labels = {swamp:'안개 늪지',canyon:'가시 협곡',ruins:'달빛 유적',citadel:'심연 뿌리 성채',caldera:'잿빛 화염 제단'};
+   for (const [theme, roster] of Object.entries(regionalArt)) {
+    const label = labels[theme];
+    const model = roster[kind];
+    const icon = el('canvas');
+    icon.width = icon.height = 40;
+    const ctx = icon.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(creatureFrames(model),0,0,20,20,0,0,40,40);
+    icon.style.verticalAlign = 'middle';
+    const entry = el('span');
+    entry.style.display = 'inline-block';
+    entry.append(icon, label+' · '+model.name);
+    note.append(entry);
+   }
+   $('fields').prepend(note);
+  }
   if (group === 'units' && (kind === 'boss' || kind === 'briar')) {
    $('fields').prepend(el('p','원정 중간보스의 체력·피해·상자 보상은 등장 회차별 항목에서 조정합니다. 처치 경험치는 이곳의 기본값과 회차별 계산값 중 큰 값을 적용합니다.','monster-note'));
    for (const key of ['hp','damage']) $(`units.${kind}.${key}`).closest('label').hidden = true;

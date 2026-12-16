@@ -82,7 +82,20 @@ function skillRow(id, skill, rules, rank, power, haste, scenario) {
    damage = hit * targets;
    detail = `낙하당 ${number(hit / ef.waves)} × ${ef.waves}회 · ${number(ef.interval)}초 간격 · 범위 안 ${targets}명`;
    break;
-  case 'whirl': case 'bash': case 'lunge': case 'quake': case 'pierce': case 'gravity': case 'runeCross':
+  case 'bash':
+   damage = hit * targets;
+   detail = `대상당 최대 ${number(hit)} · 최대 체력의 ${number(ef.maxHpRatio*100)}% 이내 · ${targets}명 · DPS는 상한 적용 전`;
+   break;
+  case 'whirl':
+   damage = hit * targets;
+   period = Math.max(cooldown, ef.interval*2);
+   detail = `대상당 ${number(hit*.3)} + ${number(hit*.3)} + ${number(hit*.4)} · ${ef.interval}초 간격 · ${targets}명 전타 명중`;
+   break;
+  case 'quake':
+   damage = hit * targets;
+   detail = `대상당 ${number(hit)} · 일반 적 기절 ${ef.stun}초 후 ${ef.duration}초간 ${number(ef.slow*100)}% 감속`;
+   break;
+  case 'lunge': case 'pierce': case 'gravity': case 'runeCross':
    damage = hit * targets;
    detail = `대상당 ${number(hit)} · 범위 또는 경로 안 ${targets}명`;
    break;

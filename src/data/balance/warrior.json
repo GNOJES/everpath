@@ -49,16 +49,19 @@
     "whirl": {
       "name": "휩쓸기",
       "subtitle": "WHIRLWIND",
-      "description": "가장 가까운 적을 향해 전방 부채꼴을 베어 여러 적에게 피해를 줍니다.",
+      "description": "처음 겨눈 방향을 {interval}초 간격으로 3번 벱니다. 이동하면서 연속으로 맞힐 수 있습니다.",
       "icon": "whirl",
       "color": "#dfc183",
       "cooldown": 5,
       "radius": 102,
-      "damageMultiplier": 3.2,
+      "damageMultiplier": 4.6,
       "effect": {
+        "interval": 0.16,
         "halfAngle": 48,
         "angleStep": 5
-      }
+      },
+      "damagePerLevel": 0.65,
+      "hastePerLevel": 0.29
     },
     "blade": {
       "name": "검기 발사",
@@ -95,18 +98,20 @@
     "bash": {
       "name": "방패 밀치기",
       "subtitle": "SHIELD BASH",
-      "description": "전방의 적 여럿에게 피해를 줍니다. 살아남은 일반 적을 멀리 밀어냅니다.",
+      "description": "전방의 일반 적을 멀리 밀어냅니다. 피해는 대상 최대 체력의 {cap}%를 넘지 않습니다.",
       "icon": "bash",
       "color": "#ffb35a",
       "cooldown": 6.3,
       "radius": 86,
-      "damageMultiplier": 1.3,
+      "damageMultiplier": 1.5,
       "effect": {
         "halfAngle": 64,
         "angleStep": 5,
         "knockback": 300,
-        "knockbackStep": 20
-      }
+        "knockbackStep": 20,
+        "maxHpRatio": 0.45
+      },
+      "damagePerLevel": 0.5
     },
     "lunge": {
       "name": "새벽 찌르기",
@@ -125,16 +130,17 @@
     "quake": {
       "name": "지면 강타",
       "subtitle": "GROUND BREAK",
-      "description": "내 주변을 강타해 범위 피해를 줍니다. 살아남은 일반 적은 {duration}초간 이동 속도가 {slow}% 줄어듭니다.",
+      "description": "주변 일반 적을 {stun}초간 기절시킨 뒤 {duration}초간 {slow}% 감속합니다. 보스에게는 피해만 줍니다.",
       "icon": "quake",
       "color": "#df9862",
-      "cooldown": 5.4,
-      "hastePerLevel": 0.3,
-      "radius": 126,
+      "cooldown": 9,
+      "hastePerLevel": 0.2,
+      "radius": 154,
       "damageMultiplier": 4.5,
       "effect": {
-        "slow": 0.48,
-        "duration": 1.6
+        "stun": 1.4,
+        "slow": 0.72,
+        "duration": 2.2
       }
     },
     "sunder": {
@@ -144,7 +150,7 @@
       "icon": "sunder",
       "color": "#f19a63",
       "cooldown": 5.2,
-      "hastePerLevel": 0.4,
+      "hastePerLevel": 0.26,
       "radius": 200,
       "damageMultiplier": 19.4
     },
@@ -156,7 +162,8 @@
       "color": "#ffbf84",
       "cooldown": 3.1,
       "radius": 76,
-      "damageMultiplier": 5.7
+      "damageMultiplier": 5.7,
+      "hastePerLevel": 0.22
     }
   }
 }

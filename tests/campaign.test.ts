@@ -45,9 +45,9 @@ describe('campaign boundary cases',()=>{
   const a=new GameSimulation('mage',parseSave(null)),b=new GameSimulation('mage',parseSave(null));a.state.elapsed=b.state.elapsed=600;b.state.bosses=2;
   expect(a.spawnEnemy('warden',216,160)!.hp).toBe(b.spawnEnemy('warden',216,160)!.hp);
  });
- it('arena timeout defeats shields and invulnerability, but does not run while paused',()=>{
+ it('the old arena limit no longer kills the player, and pause still stops time',()=>{
   const sim=new GameSimulation('warrior',parseSave(null));sim.state.elapsed=699.99;sim.state.finalSpawned=true;sim.state.player.shield=1;sim.state.player.invincible=100;
-  sim.pause();sim.update(.05);expect(sim.state.elapsed).toBe(699.99);sim.resume();sim.update(.05);expect(sim.state.status).toBe('gameover');expect(sim.state.player.hp).toBe(0);
+  sim.pause();sim.update(.05);expect(sim.state.elapsed).toBe(699.99);sim.resume();sim.update(.05);expect(sim.state.status).toBe('running');expect(sim.state.player.hp).toBeGreaterThan(0);expect(sim.state.player.shield).toBe(1);
  });
  it('caps forged challenge choices at the earned unlock and records each clear only once',()=>{
   const sim=new GameSimulation('mage',parseSave(null),Math.random,3);expect(sim.state.rank).toBe(0);

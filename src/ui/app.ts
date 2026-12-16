@@ -1,3 +1,4 @@
+import { regionSongs } from '../game/audio';
 import { backupLimit, decodeBackup, encodeBackup } from '../game/backup';
 import { exportBackupFile } from '../platform/backup-file';
 import type { SaveData } from '../game/types';
@@ -5,7 +6,8 @@ import Phaser from 'phaser';
 import { ForestScene } from '../game/scene';
 import { SaveStore, upgradeCost } from '../game/save';
 import { GameSimulation } from '../game/simulation';
-import { DEFAULT_SFX_VOLUME, HEROES, SKILLS, PERMANENT, PASSIVES, BALANCE, WORLD, permanentLimit, EVOLUTIONS, CAMPAIGN } from '../game/config';
+import { PRACTICE_LEVEL, StagePractice } from '../game/stage-practice';
+import { DEFAULT_SFX_VOLUME, HEROES, SKILLS, PERMANENT, PASSIVES, BALANCE, WORLD, permanentLimit, EVOLUTIONS } from '../game/config';
 import { MIDDLE_BOSS_WAVES } from '../game/encounters';
 import { isPreviewPack, portrait } from '../game/art';
 import { formatTime } from '../game/math';
@@ -17,6 +19,8 @@ import { DiagnosticsMonitor } from '../diagnostics/monitor';
 import { exportDiagnosticLog } from '../diagnostics/export';
 import { WORLD_MAP_EDGES, WORLD_NODES, edgeKey, worldNodeById } from '../game/world-map';
 import type { HeroId, PermanentId, RelicId, RunState, RunResult, WorldNodeId } from '../game/types';
+
+const stagePracticeEnabled = import.meta.env.VITE_STAGE_PRACTICE === true;
 
 type Screen = 'title' | 'select' | 'worldmap' | 'run' | 'result' | 'shop' | 'settings' | 'diagnostics' | 'history';
 const relicIcons: Record<string, string> = { ember: 'flame', flask: 'leaf', watch: 'watch', pack: 'compass', fang: 'sword', crest: 'leaf', slayer: 'trophy', stone: 'shield', compass: 'coin' };
@@ -104,6 +108,10 @@ export class App {
   if (action === 'embark') { this.screen = 'select'; this.render(); }
   else if (action === 'hero') { const id = button.dataset.hero as HeroId; if (!Object.hasOwn(HEROES, id)) return; this.hero = id; this.store.data.lastHero = id; this.store.write(); this.render(); }
   else if (action === 'start') this.startRun();
+  else if (action === 'practice' && stagePracticeEnabled && this.screen === 'worldmap' && this.worldMapReturn === 'select') {
+   const node = worldNodeById(this.selectedMapNode);
+   if (node.act > 1) this.startRun(new StagePractice(this.hero, this.store.data, this.rank, node));
+  }
   else if (action === 'resume-checkpoint') this.resumeCheckpoint();
   else if (action === 'worldmap') { this.worldMapReturn = this.screen; this.screen = 'worldmap'; this.render(); }
   else if (action === 'worldmap-back') { this.screen = this.worldMapReturn; this.render(); }
@@ -114,7 +122,7 @@ export class App {
    this.screen = 'select';
    this.render();
   }
-  else if (action === 'title') { if (this.sim && this.sim.state.status !== 'gameover') this.store.settle(this.sim.result()); this.sim = undefined; this.scene.setRun(); this.screen = 'title'; this.render(); }
+  else if (action === 'title') { if (this.sim && !this.practicing && this.sim.state.status !== 'gameover') this.store.settle(this.sim.result()); this.sim = undefined; this.scene.setRun(); this.screen = 'title'; this.render(); }
   else if (action === 'time-stop' && this.sim?.activateTimeStop()) this.updateTimeStop(this.sim.state);
   else if (action === 'pause' || action === 'resume' || action === 'hud-loadout') this.togglePause();
   else if (action === 'upgrade-loadout' || action === 'upgrade-loadout-back') this.toggleUpgradeLoadout();
@@ -184,13 +192,17 @@ export class App {
   this.syncRecords();
  }
  private onSlider(event: Event) { if ((event.target as HTMLElement).id === 'diagnostics-note') { this.diagnostics.note = (event.target as HTMLTextAreaElement).value.slice(0, 200); return; } const input = event.target as HTMLInputElement; const key = input.dataset.volume as 'music' | 'sfx' | undefined; if (!key) return; this.scene.audio.unlock(); const value = Number(input.value) / 100; this.store.data.settings[key] = value; this.scene.audio[key] = value; this.store.write(); const label = this.overlay.querySelector(`#volume-${key}`); if (label) label.textContent = `${input.value}%`; this.syncSound(); }
- private startRun() {
+ private get practicing() { return stagePracticeEnabled && this.sim instanceof StagePractice; }
+ private get preparingPractice() { return stagePracticeEnabled && this.sim instanceof StagePractice && this.sim.preparing; }
+ private startRun(practice?: StagePractice) {
   this.scene.audio.bgm = this.previewRidge ? 2 : battleMusicOptions[Math.floor(Math.random() * battleMusicOptions.length)][0];
-  this.store.clearCheckpoint();
-  this.store.data.lastHero = this.hero; this.store.write();
-  this.sim = new GameSimulation(this.hero, this.store.data, Math.random, this.rank);
-  this.sim.onCheckpoint = cp => this.store.saveCheckpoint(cp, cp.route);
-  this.scene.setRun(this.sim); this.screen = 'run'; this.previousStatus = 'running'; this.crossroadLocked = false; this.render();
+  this.sim = practice ?? new GameSimulation(this.hero, this.store.data, Math.random, this.rank);
+  if (!practice) {
+   this.store.clearCheckpoint();
+   this.store.data.lastHero = this.hero; this.store.write();
+   this.sim.onCheckpoint = cp => this.store.saveCheckpoint(cp, cp.route);
+  }
+  this.scene.setRun(this.sim); this.screen = 'run'; this.previousStatus = this.sim.state.status; this.crossroadLocked = false; this.render();
  }
  private resumeCheckpoint() {
   const cp = this.store.data.checkpoint;
@@ -252,13 +264,13 @@ export class App {
    this.previousStatus = state.status; this.scene.controls.reset();
    if (state.status === 'gameover' || state.status === 'victory') {
     this.lastResult = this.sim!.result();
-    this.newRecord = state.elapsed > this.store.data.bestTime;
-    this.store.settle(this.lastResult);
+    this.newRecord = !this.practicing && state.elapsed > this.store.data.bestTime;
+    if (!this.practicing) this.store.settle(this.lastResult);
     this.syncRecords();
    }
    this.upgradeLoadout = false;
    this.crossroadLocked = state.status === 'crossroad' && state.crossroadLock > 0;
-   const upgradeEntrance = state.status === 'upgrade' && this.scene.combatEffectsEnabled;
+   const upgradeEntrance = state.status === 'upgrade' && this.scene.combatEffectsEnabled && !this.preparingPractice;
    if (state.status === 'upgrade') this.scene.audio.levelUp(upgradeEntrance);
    this.render(upgradeEntrance);
   } else if (state.status === 'crossroad' && this.crossroadLocked && state.crossroadLock <= 0) {
@@ -283,7 +295,7 @@ export class App {
  }
  private topbar(title: string, action: string) { return `<div class="modal-topbar"><button class="icon-button" data-action="${action}" aria-label="뒤로">${icon('back')}</button><span>${title}</span><span class="purse">${icon('coin')} ${this.store.data.gold.toLocaleString()}</span></div>`; }
  private render(upgradeEntrance = false) {
-  this.scene.audio.syncMusic(this.sim?.state.status, this.sim?.state.finalSpawned);
+  this.scene.audio.syncMusic(this.sim?.state.status, this.sim?.state.finalSpawned, worldNodeById(this.sim?.state.actNode).theme);
   this.syncDiagnosticContext();
   this.hud.classList.toggle('hidden', this.screen !== 'run'); this.overlay.className = `overlay screen-${this.screen}`;
   if (this.screen === 'title') this.renderTitle(); else if (this.screen === 'select') this.renderSelect(); else if (this.screen === 'worldmap') this.renderWorldMap(); else if (this.screen === 'shop') this.renderShop(); else if (this.screen === 'settings') this.renderSettings(); else if (this.screen === 'diagnostics') this.renderDiagnostics(); else if (this.screen === 'history') this.renderHistory(); else if (this.screen === 'result') this.renderResult(); else this.renderRun(upgradeEntrance);
@@ -314,7 +326,7 @@ export class App {
    return `<span title="${skill.unlockLevel && skill.unlockLevel > 2 ? `원정 Lv.${skill.unlockLevel}부터 · ` : ''}${escapeHtml(skill.description)}">${skillIcon(skill.icon)} ${escapeHtml(skill.name)}</span>`;
   }).join('')}</div>`;
   this.overlay.innerHTML = `<div class="menu-panel">${this.topbar('영웅 선택', 'title')}
-   <div class="menu-heading select-heading"><h2>누구와 떠날까요?</h2><button class="text-button map-link-button" data-action="worldmap">${icon('compass')} 탐험 지도</button></div>
+   <div class="menu-heading select-heading"><h2>누구와 떠날까요?</h2><button class="text-button map-link-button" data-action="worldmap">${icon('compass')} ${stagePracticeEnabled ? '막 테스트' : '탐험 지도'}</button></div>
    <div class="hero-cards">${Object.values(HEROES).map(h => `<button class="hero-card ${this.hero === h.id ? 'selected' : ''}" data-action="hero" data-hero="${h.id}" aria-pressed="${this.hero === h.id}" style="--hero-color:${h.color}">
     <span class="hero-role">${escapeHtml(h.role)}</span><div class="hero-portrait-scene">${portrait(h.id)}</div><strong>${escapeHtml(h.name)}</strong>
    </button>`).join('')}</div>
@@ -401,6 +413,8 @@ export class App {
    <p class="backup-message" role="status">${this.backupMessage}</p></section>`;
  }
  private renderSettings() {
+  const region = this.settingsReturn === 'run' && this.sim && this.sim.state.act > 1
+   ? worldNodeById(this.sim.state.actNode) : undefined;
   const sliders = `<div class="settings-sliders">${(['music', 'sfx'] as const).map(key => {
    const name = key === 'music' ? '배경음' : '효과음';
    const pct = Math.round(this.store.data.settings[key] * 100);
@@ -412,7 +426,7 @@ export class App {
   this.overlay.innerHTML = `<div class="menu-panel settings-panel">${this.topbar('설정', 'settings-back')}
    <div class="menu-heading"><h2>${this.miniPolish ? '사운드' : '설정'}</h2></div>
    ${sliders}
-   ${this.miniPolish ? `<div class="bgm-picker" role="group" aria-label="탐험곡 선택">
+   ${region && region.theme !== 'forest' ? `<p>${region.shortName} · ${this.sim?.state.finalSpawned ? '보스전' : regionSongs[region.theme]}</p>` : this.miniPolish ? `<div class="bgm-picker" role="group" aria-label="탐험곡 선택">
     ${battleMusicOptions.map(([id, name]) => `<button type="button" data-action="bgm" data-bgm="${id}" aria-pressed="${this.scene.audio.bgm === id}"><b>BGM ${id}</b><span>${name}</span></button>`).join('')}
    </div>` : ''}
    <details class="settings-controls"><summary>${this.miniPolish ? '조작 방법' : '이동 방법'}</summary>
@@ -484,7 +498,7 @@ export class App {
   </div>${new URLSearchParams(location.search).has('debug') ? '<output id="debug-stats" class="debug-stats"></output>' : ''}`;
   this.updateHud(s);
   if (s.status === 'running') {
-   const firstSteps = this.miniPolish && this.store.data.totalRuns === 0 && s.elapsed < 7;
+   const firstSteps = this.miniPolish && !this.practicing && this.store.data.totalRuns === 0 && s.elapsed < 7;
    const move = navigator.maxTouchPoints ? '화면을 끌어서 이동' : '방향키 또는 WASD로 이동';
    this.overlay.innerHTML = firstSteps ? `<div class="first-steps">${icon('compass')}<span>${move}<small>공격은 자동으로 나갑니다.</small></span></div>` : '';
    this.overlay.classList.add('inactive');
@@ -519,13 +533,17 @@ export class App {
   const edges = new Set(this.store.data.exploredEdges ?? []);
   const clearedCount = this.store.data.clearedRoutes?.length ?? 0;
   const node = worldNodeById(this.selectedMapNode);
+  const practice = stagePracticeEnabled && this.worldMapReturn === 'select';
+  const levels = node.act === 1
+   ? `2막 Lv.${PRACTICE_LEVEL[2]} · 3막 Lv.${PRACTICE_LEVEL[3]}`
+   : `Lv.${PRACTICE_LEVEL[node.act]}까지 직접 강화`;
   const lines = WORLD_MAP_EDGES.map(([fromId, toId]) => {
    const from = worldNodeById(fromId), to = worldNodeById(toId);
    const seen = edges.has(edgeKey(fromId, toId));
    return `<line x1="${from.x * 100}" y1="${from.y * 100}" x2="${to.x * 100}" y2="${to.y * 100}" class="${seen ? 'edge-seen' : 'edge-dim'}" />`;
   }).join('');
   this.overlay.innerHTML = `<div class="menu-panel worldmap-panel">${this.topbar('탐험 지도', 'worldmap-back')}
-   <div class="menu-heading"><h2>고정 분기 노선도</h2><small class="map-progress">3막 완주 노선 ${clearedCount} / 4 개척</small></div>
+   <div class="menu-heading"><h2>${practice ? '2·3막 지역 선택' : '고정 분기 노선도'}</h2><small class="map-progress">${practice ? `${HEROES[this.hero].role} · ${levels} · 기록 미저장` : `3막 완주 노선 ${clearedCount} / 4 개척`}</small></div>
    <div class="worldmap-canvas">
     <svg class="worldmap-lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${lines}</svg>
     ${WORLD_NODES.map(n => `<button type="button" class="worldmap-node ${explored.has(n.id) ? 'seen' : ''} ${this.selectedMapNode === n.id ? 'selected' : ''}" data-action="map-node" data-node="${n.id}" style="left:${n.x * 100}%;top:${n.y * 100}%;--node-accent:${n.accent}">
@@ -536,7 +554,9 @@ export class App {
     <div class="worldmap-detail-head"><strong>${escapeHtml(node.name)}</strong><span>${formatTime(node.duration)} · 보스 ${escapeHtml(node.bossName)}</span></div>
     <p>${escapeHtml(node.summary)} · ${explored.has(node.id) ? '탐험 기록 있음' : '미탐험 지역'}</p>
    </section>
-   <div class="menu-bottom"><button class="button primary" data-action="worldmap-back">${icon('back')} 돌아가기</button></div>
+   <div class="menu-bottom">${practice && node.act > 1
+    ? `<button class="button primary" data-action="practice">${icon('play')} ${escapeHtml(node.shortName)} 테스트</button>`
+    : `<button class="button primary" data-action="worldmap-back">${icon('back')} 돌아가기</button>`}</div>
   </div>`;
  }
  private renderRelicChoices(sim: GameSimulation) {
@@ -559,7 +579,7 @@ export class App {
   const livingBosses = s.enemies.filter(enemy => enemy.hp > 0 && enemy.middleWave !== undefined);
   const activeWave = MIDDLE_BOSS_WAVES.find(wave => livingBosses.some(enemy => enemy.middleWave === wave.at));
   const activeCount = activeWave ? livingBosses.filter(enemy => enemy.middleWave === activeWave.at).length : 0;
-  const objective = s.finalSpawned ? { label: '최종 목표', text: '모르바 격파', time: `남은 시간 ${formatTime(Math.ceil(Math.max(0, CAMPAIGN.finalAt + CAMPAIGN.arenaLimit - s.elapsed)))}` }
+  const objective = s.finalSpawned ? { label: '최종 목표', text: worldNodeById(s.actNode).bossName + ' 격파', time: '' }
    : activeWave ? { label: '교전 중', text: activeWave.title.replace(/ 등장$/, ''), time: `${activeCount}마리 남음` }
    : undefined;
   const objectiveHint = (activeWave && !s.finalSpawned ? bossHints[activeWave.at] : undefined)
@@ -606,10 +626,13 @@ export class App {
  }
  private renderUpgradeChoices(sim: GameSimulation, entrance: boolean) {
   const s = sim.state;
+  const heading = this.preparingPractice
+   ? `강화 ${s.level - PRACTICE_LEVEL[s.act]}/${PRACTICE_LEVEL[s.act === 1 ? 2 : 3] - PRACTICE_LEVEL[s.act]}`
+   : '강화 선택';
   const keyboard = !this.touchInput && (navigator.maxTouchPoints === 0 || window.matchMedia('(pointer: fine)').matches);
   this.overlay.innerHTML = `${entrance ? '<div class="upgrade-entrance" aria-hidden="true"><i></i><i></i><b></b></div>' : ''}
    <section class="upgrade-panel" aria-labelledby="upgrade-title">
-   <header class="upgrade-heading"><div>${portrait(s.hero)}<h2 id="upgrade-title">강화 선택</h2></div>${this.store.data.upgrades.reroll > 0 ? `<button type="button" class="reroll-button" data-action="reroll" ${sim.canReroll ? '' : 'disabled'}>다시 뽑기 · ${s.rerolls}회</button>` : ''}<span>Lv. ${s.level}</span></header>
+   <header class="upgrade-heading"><div>${portrait(s.hero)}<h2 id="upgrade-title">${heading}</h2></div>${this.store.data.upgrades.reroll > 0 ? `<button type="button" class="reroll-button" data-action="reroll" ${sim.canReroll ? '' : 'disabled'}>다시 뽑기 · ${s.rerolls}회</button>` : ''}<span>Lv. ${s.level}</span></header>
    ${this.combatPolish ? '<button type="button" class="upgrade-loadout-button" data-action="upgrade-loadout">보유 스킬</button>' : ''}
    <div class="upgrade-choices${keyboard ? ' keyboard-upgrades' : ''}">${s.choices.map(choice => {
     const numbers = upgradeNumbers(sim, choice);
@@ -671,13 +694,8 @@ export class App {
   const text = (id: string, value: string) => { const el = this.hud.querySelector(`#${id}`); if (el && el.textContent !== value) el.textContent = value; };
   if (this.miniPolish && s.elapsed >= 7) this.overlay.querySelector('.first-steps')?.remove();
   const goal = this.hud.querySelector<HTMLElement>('#campaign-goal');
-  if (goal) goal.hidden = !s.finalSpawned && s.status !== 'victory' && s.status !== 'crossroad';
-  const node = worldNodeById(s.actNode);
-  const overtimeAt = s.act === 1 ? CAMPAIGN.finalAt + CAMPAIGN.arenaLimit : node.overtime;
-  const actTime = s.act === 1 ? s.elapsed : s.actElapsed;
-  text('campaign-goal', s.status === 'crossroad' ? '갈림길 · 이동해 선택'
-   : s.status === 'victory' ? '원정 완료'
-   : `남은 시간 ${Math.max(0, Math.ceil(overtimeAt - actTime))}초`);
+  if (goal) goal.hidden = s.status !== 'victory' && s.status !== 'crossroad';
+  text('campaign-goal', s.status === 'crossroad' ? '갈림길 · 이동해 선택' : s.status === 'victory' ? '원정 완료' : '');
   text('hud-level', s.act > 1 ? `Lv.${s.level} · ${s.act}막` : `Lv.${s.level}`);
   text('hud-time', formatTime(s.act === 1 ? s.elapsed : s.actElapsed));
   text('hp-text', `${Math.ceil(s.player.hp)} / ${Math.round(s.player.maxHp)}`);
@@ -701,14 +719,14 @@ export class App {
   const bossTitle = escapeHtml(r.finalBoss ?? '모르바');
   const title = this.miniPolish ? (r.worldCleared ? '세계 분기 완주' : r.cleared ? `${bossTitle} 격파` : '원정 종료')
    : (r.cleared ? '뿌리의 군주를 쓰러뜨렸습니다!' : '원정이 종료되었습니다.');
-  const routeBadge = r.route && r.route.length > 1
+  const routeBadge = this.practicing ? `<p class="result-route">${escapeHtml(worldNodeById(this.sim!.state.actNode).name)} 테스트</p>` : r.route && r.route.length > 1
    ? `<p class="result-route">${r.route.map(id => escapeHtml(worldNodeById(id).shortName)).join(' → ')}</p>` : '';
   this.overlay.innerHTML = `<div class="menu-panel result-panel">
    <div class="result-heading">${portrait(r.hero)}<h2>${title}</h2></div>
    ${routeBadge}
    <div class="result-time" aria-label="전투 플레이 시간">${formatTime(r.time)}${this.newRecord ? '<span>최고 생존 기록</span>' : ''}</div>
    <div class="result-grid"><div><strong>${r.level}</strong><span>도달 레벨</span></div><div><strong>${r.kills}</strong><span>처치한 적</span></div><div><strong>${r.bosses}</strong><span>처치한 보스</span></div></div>
-   ${this.combatSummary(r)}<div class="result-reward"><span>${this.miniPolish ? '획득 골드' : '이번 원정의 보상'}</span><strong>${icon('coin')} +${r.gold}</strong></div>
+   ${this.combatSummary(r)}<div class="result-reward"><span>${this.practicing ? '테스트 · 저장 안 됨' : this.miniPolish ? '획득 골드' : '이번 원정의 보상'}</span><strong>${icon('coin')} +${r.gold}</strong></div>
    ${this.sim ? `<section class="result-skills" aria-labelledby="result-skills-title">
     <h3 id="result-skills-title">습득한 스킬</h3>
     <ul>${this.runLoadout(this.sim.state).map(skill => `<li>${skillIcon(skill.icon)}<span>${escapeHtml(skill.name)}</span><b>${skill.rank}</b></li>`).join('')}</ul>

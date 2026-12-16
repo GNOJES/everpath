@@ -1,3 +1,4 @@
+import { act3Threats, type Act3Steering } from './act3-steering';
 import { GameSimulation } from '../../src/game/simulation';
 import { parseSave } from '../../src/game/save';
 import { BALANCE, HEROES, WORLD } from '../../src/game/config';
@@ -28,7 +29,7 @@ export function chooseAbility(state: RunState, build: Build): string {
 const waypoints: Vec[] = [{ x: 100, y: 540 }, { x: 100, y: 270 }, { x: 332, y: 270 }, { x: 332, y: 580 }];
 export class Pilot {
  private waypoint = 0; private heading: Vec = { x: 0, y: 0 };
- constructor(private policy: Policy) {}
+ constructor(private policy: Policy, private act3: Act3Steering = 'predictive') {}
  direction(s: RunState): Vec {
   if (this.policy === 'idle') return { x: 0, y: 0 };
   if (this.policy === 'high-camp' || this.policy === 'mid-camp') {
@@ -40,6 +41,7 @@ export class Pilot {
   const destination = waypoints[this.waypoint]; let desired = normalize((destination.x - p.x) / 20, (destination.y - p.y) / 20);
   if (this.policy === 'reactive') {
    // Deliberately modest 10 Hz local steering, not a perfect full-world optimizer.
+   const threats = act3Threats(s, this.act3);
    let best = -Infinity; const previous = this.heading; let chosen = this.heading;
    for (let i = 0; i < 16; i++) {
     const a = i * Math.PI / 8, d = { x: Math.cos(a), y: Math.sin(a) };
@@ -49,10 +51,13 @@ export class Pilot {
     for (const e of s.enemies) {
      if (e.hp <= 0) continue; const separation = distance(future, e) - e.radius - WORLD.playerRadius;
      if (separation < 100) score -= (100 - separation) * (separation < 12 ? 3 : .6);
-     if (e.kind === 'boss' && (e.phase === 'warn' || e.phase === 'dash')) { const rx = future.x - e.x, ry = future.y - e.y, along = rx * e.aim.x + ry * e.aim.y, cross = Math.abs(rx * e.aim.y - ry * e.aim.x); if (along > 0 && along < 210 && cross < 55) score -= 180; }
+     if (!e.bossCast && e.kind === 'boss' && (e.phase === 'warn' || e.phase === 'dash')) { const rx = future.x - e.x, ry = future.y - e.y, along = rx * e.aim.x + ry * e.aim.y, cross = Math.abs(rx * e.aim.y - ry * e.aim.x); if (along > 0 && along < 210 && cross < 55) score -= 180; }
     }
-    for (const shot of s.projectiles) if (shot.kind === 'enemy' && distance(future, shot) < 50) score -= 50;
+    if (s.act === 1 || this.act3 !== 'predictive') {
+     for (const shot of s.projectiles) if (shot.kind === 'enemy' && distance(future, shot) < 50) score -= 50;
+    }
     for (const h of s.hazards) if (h.owner === 'enemy' && !h.fired && distance(future, h) < h.radius + 20) score -= 180;
+    if (threats) score -= threats(d);
     if (score > best) { best = score; chosen = d; }
    }
    this.heading = chosen; return this.heading;

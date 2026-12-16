@@ -35,12 +35,12 @@ const gravity = object({ minRange: nonNegative, maxRange: positive, radius: rank
 const warrior = object({
  hero, evolution, weapon: object({ ...angle, evolvedAngleBonus: nonNegative, knockback: nonNegative, blockLimit: z.array(count).length(5), evolvedBlockLimit: count, cooldown: positive, lookahead: positive }),
  skills: object({
-  whirl: attack({...reach, effect: object(angle)}),
+  whirl: attack({...reach, effect: object({...angle,interval:positive})}, ['interval']),
   blade: attack({effect:object({...projectile, spread:nonNegative, pierceBase:count, pierceScale:ratio, hitRadius:positive})}, ['loss']),
   shield: object({...labels,cardDescription:description(['recharge']),radius:positive,effect:object({recharge:z.array(positive).length(3)})}),
-  bash: attack({...reach,effect:object({...angle,knockback:nonNegative,knockbackStep:nonNegative})}),
+  bash: attack({...reach,effect:object({...angle,knockback:nonNegative,knockbackStep:nonNegative,maxHpRatio:positive.lt(1)})}, ['cap']),
   lunge: attack({...reach,effect:object({width:positive,widthStep:nonNegative})}),
-  quake: attack({...reach,effect:object({slow:ratio,duration:positive})}, ['slow','duration']),
+  quake: attack({...reach,effect:object({stun:positive,slow:ratio,duration:positive})}, ['stun','slow','duration']),
   sunder: attack(reach), twinCut: attack(reach),
  }),
 });
