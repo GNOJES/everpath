@@ -37,28 +37,47 @@
     "chain": {
       "name": "집중 낙뢰",
       "subtitle": "STORMTHREAD",
-      "description": "가까이 접근한 적 하나를 즉시 내리칩니다. 4단계에서 처치하면 다음 발동까지의 시간이 기본의 {cooldownPercent}%가 됩니다.",
+      "description": "반경 {range}px 안으로 파고든 가장 가까운 적 하나에게 강력한 번개를 내립니다.",
       "icon": "chain",
       "color": "#a4c8f3",
-      "cooldown": 3.3,
-      "hastePerLevel": 0.18,
-      "radius": 240,
-      "damageMultiplier": 8,
-      "damagePerLevel": 0.30,
-      "effect": {
-        "killCooldownScale": 0.65
-      }
+      "damageByRank": [
+        110,
+        180,
+        265,
+        360
+      ],
+      "cooldownByRank": [
+        3.4,
+        3.1,
+        2.8,
+        2.5
+      ],
+      "radius": 75
     },
     "fire": {
       "name": "화염 낙인",
       "subtitle": "EMBERBLOOM",
-      "description": "범위 안의 가장 가까운 정예에게 즉시 큰 피해를 줍니다. 정예가 없으면 가장 가까운 적 하나를 맞힙니다.",
+      "description": "체력이 가장 많이 남은 적을 {duration}초 동안 태운 뒤 폭발시킵니다. 대상이 죽으면 사라집니다.",
       "icon": "fire",
       "color": "#f0a376",
-      "cooldown": 5.2,
-      "hastePerLevel": 0.24,
+      "damageByRank": [
+        120,
+        180,
+        260,
+        360
+      ],
+      "cooldownByRank": [
+        5.2,
+        4.7,
+        4.2,
+        3.8
+      ],
       "radius": 350,
-      "damageMultiplier": 16
+      "effect": {
+        "interval": 0.5,
+        "ticks": 4,
+        "burnShare": 0.2
+      }
     },
     "frost": {
       "name": "냉기 오라",
@@ -145,14 +164,38 @@
     "duskSeal": {
       "name": "황혼 인장",
       "subtitle": "DUSK SEAL",
-      "description": "범위 안에서 남은 체력이 가장 낮은 적 하나에게 인장을 터뜨립니다.",
+      "description": "남은 체력이 가장 낮은 적을 공격합니다. 처치하면 근처의 약한 적에게 인장이 옮겨갑니다.",
       "icon": "duskSeal",
       "color": "#de8aff",
-      "cooldown": 3.4,
-      "radius": 285,
-      "damageMultiplier": 7.6,
-      "damagePerLevel": 0.24,
-      "hastePerLevel": 0.64
+      "damageByRank": [
+        48,
+        72,
+        100,
+        135
+      ],
+      "cooldownByRank": [
+        3.4,
+        3.1,
+        2.8,
+        2.5
+      ],
+      "radius": 320,
+      "effect": {
+        "bounceRange": 150,
+        "interval": 0.15,
+        "targets": [
+          2,
+          3,
+          4,
+          6
+        ],
+        "retention": [
+          0.8,
+          0.85,
+          0.9,
+          0.9
+        ]
+      }
     }
   }
 }

@@ -243,7 +243,7 @@ test('edits each new attack and previews its four ranks before saving', async ({
  await page.getByRole('button',{name:'공격별 상세',exact:true}).click();
  for (const [hero,book,id,name] of [
   ['전사','warrior','twinCut','쌍월 베기'],
-  ['궁수','archer','forkShot','갈래 사격'],
+  ['궁수','archer','forkShot','대궁 사격'],
   ['마법사','mage','duskSeal','황혼 인장'],
  ]) {
   await page.getByRole('button',{name:hero,exact:true}).click();
@@ -252,13 +252,15 @@ test('edits each new attack and previews its four ranks before saving', async ({
   await expect(rows).toHaveCount(4);
   const file = join(directory,book+'.json');
   const original = await readFile(file,'utf8');
-  await page.locator('[id="skills.'+id+'.cooldown"]').fill('2');
+  const key=id==='twinCut'?'cooldown':'cooldownByRank.0';
+  await page.locator('[id="skills.'+id+'.'+key+'"]').fill('2');
   await expect(rows.first().locator('td').nth(1)).toContainText('→ 2');
-  await expect(rows.last().locator('td').nth(2)).toContainText('→');
+  await expect(rows.first().locator('td').nth(2)).toContainText('→');
   expect(await readFile(file,'utf8')).toBe(original);
   await page.getByRole('button',{name:'파일 저장'}).click();
   await expect(page.getByRole('status')).toContainText(book+'.json 저장 완료');
-  expect(JSON.parse(await readFile(file,'utf8')).skills[id].cooldown).toBe(2);
+  const saved=JSON.parse(await readFile(file,'utf8')).skills[id];
+  expect(saved.cooldownByRank?.[0] ?? saved.cooldown).toBe(2);
  }
 });
 
@@ -409,4 +411,32 @@ test('previews the shield bash health ceiling and rejects one-shot settings', as
  await expect(cap).toHaveAttribute('aria-invalid','true');
  await cap.fill('0.35');
  await expect(detail).toContainText('최대 체력의 35%');
+});
+
+test('previews frost per basic shot, greatbow distance and the new mage tables',async({page})=>{
+ await page.goto(url);
+ await page.getByRole('button',{name:'공격별 상세',exact:true}).click();
+ const pick = name => page.getByRole('button',{name,exact:true}).click();
+ const row = page.locator('#preview-output tbody tr').last().locator('td');
+ await pick('궁수');
+ await pick('냉기 화살');
+ await expect(row.first()).toHaveText('12');
+ await page.locator('#scenario summary').click();
+ await page.locator('#preview-bow').selectOption('3');
+ await page.locator('#preview-targets').fill('4');
+ await expect(row.first()).toHaveText('36');
+ await page.locator('[id="skills.pierce.damageByRank.3"]').fill('14');
+ await expect(row.first()).toHaveText('36 → 42');
+ await pick('대궁 사격');
+ await expect(row).toHaveText(['522','5','104.4']);
+ await page.locator('#preview-distance').fill('249');
+ await expect(row).toHaveText(['290','5','58']);
+ await pick('마법사');
+ await pick('집중 낙뢰');
+ await expect(row).toHaveText(['360','2.5','144']);
+ await pick('화염 낙인');
+ await expect(row.first()).toHaveText('360');
+ await pick('황혼 인장');
+ await page.locator('#preview-targets').fill('6');
+ await expect(row.first()).toHaveText('632.555');
 });

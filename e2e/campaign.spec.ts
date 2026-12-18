@@ -281,8 +281,8 @@ test('pause loadout opens on touch and keeps resume in reach on a short phone', 
   await expect(weapon.locator('..').locator('.pause-skill-values')).toContainText('첫 명중 피해 48.78');
   const lightning = panel.locator('summary').filter({ hasText: '집중 낙뢰' });
   await lightning.tap();
-  await expect(lightning.locator('..').locator('.pause-skill-values')).toContainText('사거리 240');
-  await expect(lightning.locator('..')).toContainText('65%');
+  await expect(lightning.locator('..').locator('.pause-skill-values')).toContainText('사거리 75');
+  await expect(lightning.locator('..')).not.toContainText('처치 시');
   const aura = panel.locator('summary').filter({ hasText: '냉기 오라' });
   await aura.tap();
   await expect(aura.locator('..').locator('.pause-skill-values')).toContainText('중간보스 감속 35%');

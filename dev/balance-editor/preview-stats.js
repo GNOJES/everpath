@@ -26,12 +26,12 @@ function weaponRow(book, rules, rank, evolved, scenario) {
  return {label:evolved?'진화':rank+'단계', damage, cooldown, dps:damage / cooldown, detail:`첫 명중 ${number(first)} · ${hits}명 명중`};
 }
 
-function skillRow(id, skill, rules, rank, power, haste, scenario) {
+function skillRow(id, skill, rules, rank, power, haste, scenario, book) {
  const label = rank+'단계', ef = skill.effect;
  if (id === 'shield') return {label, damage:0, cooldown:ef.recharge[rank-1]/haste, dps:0, detail:'방패 파괴 후 재충전'};
  if (id === 'windWard') return {label, damage:0, cooldown:null, dps:0, detail:`적 탄환 감속 ${number(ef.slow[rank-1]*100)}% · 반경 ${ef.radius[rank-1]}`};
  if (id === 'frost') return {label, damage:0, cooldown:null, dps:0, detail:`일반 적 감속 ${number(ef.slow[rank-1]*100)}% · 중간보스 ${number(ef.slow[rank-1]*ef.bossScale*100)}%`};
- const {level, finalRank, damage:hit, cooldown} = attackTiming({...skill,damage:skill.damageMultiplier}, rank,power,haste,rules);
+ const {level, finalRank, damage:hit, cooldown} = attackTiming({...skill,damage:skill.damageMultiplier}, rank,power,haste,rules,book.hero.skillPower);
  let damage = hit, period = cooldown, detail = '단일 명중';
  const targets = scenario.targets;
  switch (id) {
@@ -39,10 +39,30 @@ function skillRow(id, skill, rules, rank, power, haste, scenario) {
    damage = hit * 2;
    detail = `한 대상에게 타격당 ${number(hit)} × 2회`;
    break;
+  case 'pierce': {
+   const bow = scenario.bow ?? 1, evolved = bow === 6;
+   const hits = evolved ? targets : Math.min(targets,book.weapon.hitLimit[bow-1]);
+   const timing = weaponRow(book,rules,Math.min(5,bow),evolved,scenario);
+   return {label,damage:hit*hits,cooldown:timing.cooldown,dps:hit*hits/timing.cooldown,
+    detail:`기본 화살 ${hits}명 × 추가 피해 ${number(hit)} · 빙결 ${ef.freeze[rank-1]}초 · 기본 공격 간격 기준`};
+  }
   case 'forkShot': {
-   const hits = Math.min(targets,skill.count);
-   damage = hit * hits;
-   detail = `화살당 ${number(hit)} · 서로 다른 ${hits}명`;
+   const range = scenario.distance ?? 300;
+   const crit = hit*ef.critical[rank-1];
+   damage = range > skill.radius ? 0 : range >= ef.threshold ? crit : hit;
+   period = Math.max(ef.charge,cooldown);
+   detail = `발사 거리 ${range}px · 기본 ${number(hit)} · ${ef.threshold}px부터 치명타 ${number(crit)} · 조준 ${ef.charge}초`;
+   break;
+  }
+  case 'fire':
+   detail = `지속 피해 ${number(hit*ef.burnShare/ef.ticks)} × ${ef.ticks}회 + 폭발 ${number(hit*(1-ef.burnShare))}`;
+   if (targets===1) period = Math.max(ef.ticks*ef.interval,cooldown);
+   break;
+  case 'duskSeal': {
+   const hits = Math.min(targets, ef.targets[rank-1]);
+   damage = hit * chainHits(hits,ef.retention[rank-1]);
+   period = Math.max(cooldown,ef.interval*(hits-1));
+   detail = `첫 피해 ${number(hit)} · 연속 처치로 ${hits}명 명중 가정`;
    break;
   }
   case 'multishot':
@@ -76,7 +96,7 @@ function skillRow(id, skill, rules, rank, power, haste, scenario) {
     detail:`폭발 ${number(hit)} + 장판 ${number(tick)} × ${ticks}회 · ${targets}명 체류 · 중첩 장판 1개분 DPS`};
   }
   case 'chain':
-   if (finalRank) detail = `처치 시 다음 쿨타임 ${number(cooldown*ef.killCooldownScale)}초 · DPS는 미처치 기준`;
+   detail = `반경 ${skill.radius}px 안의 한 대상`;
    break;
   case 'rain':
    damage = hit * targets;
@@ -95,7 +115,7 @@ function skillRow(id, skill, rules, rank, power, haste, scenario) {
    damage = hit * targets;
    detail = `대상당 ${number(hit)} · 일반 적 기절 ${ef.stun}초 후 ${ef.duration}초간 ${number(ef.slow*100)}% 감속`;
    break;
-  case 'lunge': case 'pierce': case 'gravity': case 'runeCross':
+  case 'lunge': case 'gravity': case 'runeCross':
    damage = hit * targets;
    detail = `대상당 ${number(hit)} · 범위 또는 경로 안 ${targets}명`;
    break;
@@ -108,5 +128,5 @@ export function previewRows(book, rules, ability, scenario) {
  const skill = book.skills[ability];
  const count = ability === 'shield' ? skill.effect.recharge.length : (ability === 'frost' || ability === 'windWard') ? skill.effect.slow.length : regularSkillRanks+1;
  const power = book.hero.skillPower*(1+scenario.power*rules.powerStep), haste=1+scenario.haste*rules.hasteStep;
- return Array.from({length:count},(_,i)=>skillRow(ability,skill,rules,i+1,power,haste,scenario));
+ return Array.from({length:count},(_,i)=>skillRow(ability,skill,rules,i+1,power,haste,scenario,book));
 }

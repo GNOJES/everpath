@@ -19,7 +19,7 @@ import { GameAudio } from './audio';
 import { OpeningFeedback } from './opening-feedback';
 import { clamp } from './math';
 import { junctionTexture, drawSign } from './crossroad-art';
-import { renderArcherField, renderArrowRain, renderArrowShot, renderFrostAura, renderMageShot, renderMeteorShower, renderShield, renderSkillEffect, renderSkillShot, renderSwordCut, renderWindWard } from './skill-effects';
+import { drawGreatbow, renderArcherField, renderArrowRain, renderArrowShot, renderFrostAura, renderMageShot, renderMeteorShower, renderShield, renderSkillEffect, renderSkillShot, renderSwordCut, renderWindWard } from './skill-effects';
 import { branchNodesFor, crossroadArrival, crossroadPads, worldNodeById } from './world-map';
 import type { InputObservation } from '../diagnostics/types';
 import type { BiomeTheme, BossStyle, Effect, Projectile, Enemy, EnemyKind, RunState, Vec } from './types';
@@ -154,7 +154,7 @@ export class ForestScene extends Phaser.Scene {
   }
   this.simulation = sim;
   if (sim) {
-   sim.onSound = cue => this.audio.playCue(cue, this.storybookOpening(sim.state));
+   sim.onSound = (cue,step) => this.audio.playCue(cue, this.storybookOpening(sim.state),step);
    sim.onBasicAttack = angle => {
     if (this.previewPack === 'mini') this.miniStrike = { angle, time: this.clock };
     this.audio.attack(sim.state.hero, sim.state.evolved);
@@ -287,6 +287,11 @@ export class ForestScene extends Phaser.Scene {
     else this.wardenSweep = undefined;
    }
    this.opening?.draw(this.fx, s, this.clock + this.endFxTime, this.combatEffectsEnabled && !this.reducedMotion.matches);
+   if (s.greatbow && !defeated) {
+    const target=s.enemies.find(e=>e.id===s.greatbow?.target);
+    if (target) drawGreatbow(this.fx,p,target,1-s.greatbow.remaining/effects.forkShot.charge,
+     Math.hypot(target.x-p.x,target.y-p.y)>=effects.forkShot.threshold);
+   }
    if (s.meteorShower && !defeated) renderMeteorShower(this.fx, s.meteorShower.elapsed);
    if (s.status !== 'crossroad' && p.shield) renderShield(this.fx, p.x, p.y - 12, SKILLS.shield.radius, .9);
    if (s.status !== 'crossroad' && s.skills.windWard) renderWindWard(this.groundFx, p.x, p.y, WIND_WARD.radius[s.skills.windWard - 1], this.clock);
@@ -337,7 +342,8 @@ export class ForestScene extends Phaser.Scene {
  }
  private shadow(x: number, y: number, w: number, h: number) { this.shadows.fillStyle(0x34475d, .26); this.shadows.fillEllipse(x, y, w * 2, h * 2); }
  protected miniActorPose(e: Enemy, s: RunState, useBossSheet = true) {
-  const pose = miniEnemyPose(e, s.player, this.enemyClock, this.enemyAttacks.get(e));
+  const frozen = !isBoss(e.kind) && (e.chilledUntil ?? 0) > s.elapsed;
+  const pose = miniEnemyPose(e, s.player, frozen ? 0 : this.enemyClock, frozen ? undefined : this.enemyAttacks.get(e));
   if (regionalBoss(e.bossStyle)) {
    const style=e.bossStyle, scale=e.kind==='warden' ? 3 : 2;
    const left=(e.bossCast ? e.aim.x : s.player.x-e.x)<0;
@@ -440,7 +446,7 @@ export class ForestScene extends Phaser.Scene {
     image.setFrame(pose.frame).setOrigin(.5, pose.originY).setPosition(x, y + 8 + pose.lift - lift)
      .setScale(pose.scale * (1 + compress * .25), pose.scale * (1 - compress)).setFlipX(pose.flip);
    } else {
-    const bob = s.timeStopRemaining > 0 ? 0 : Math.sin(this.clock * (e.kind === 'bat' ? 15 : 7) + e.seed) * (e.kind === 'bat' ? 4 : 1);
+    const bob = s.timeStopRemaining > 0 || (!isBoss(e.kind) && (e.chilledUntil ?? 0) > s.elapsed) ? 0 : Math.sin(this.clock * (e.kind === 'bat' ? 15 : 7) + e.seed) * (e.kind === 'bat' ? 4 : 1);
     image.setPosition(x, y + bob - lift).setOrigin(.5, .8).setScale(isBoss(e.kind) ? 2.9 : e.elite ? 2.6 : 2.2).setFlipX(e.x > s.player.x);
    }
    const hit = this.enemyHits.get(e);
@@ -471,6 +477,37 @@ export class ForestScene extends Phaser.Scene {
      this.fx.lineStyle(2.5, 0x9771e0, .57).lineBetween(x - dx / length * 15, y - 10 - dy / length * 15, x, y - 10);
      this.fx.lineStyle(1, 0xe7ccff, .83).lineBetween(x, y - 10, x + dx / length * 7, y - 10 + dy / length * 7);
     }
+   }
+   if ((e.chilledUntil ?? 0)>s.elapsed) {
+    if (!flash) image.setTint(boss ? 0xbdeeff : 0x75dfff);
+    this.fx.lineStyle(2,0xc6ffff,.95).strokeEllipse(x,y-lift,e.radius*2.6,8);
+    for (const side of [-1,1]) {
+     const cx=x+side*e.radius,cy=y-lift;
+     this.fx.fillStyle(0x2ebdfa,.86).fillTriangle(cx-5,cy,cx+side*4,cy-15,cx+5,cy);
+     this.fx.fillStyle(0xcfffff,.94).fillTriangle(cx,cy,cx+side*4,cy-15,cx+5,cy);
+    }
+   }
+   if (e.chilledUntil !== undefined && !boss && !this.reducedMotion.matches) {
+    const thaw = (s.elapsed - e.chilledUntil) / .21;
+    if (thaw >= 0 && thaw < 1) {
+     for (const side of [-1,1]) {
+      const cx = x + side * (e.radius + 11 * thaw);
+      const cy = y - lift - 9 - 6 * Math.sin(Math.PI * thaw) + 11 * thaw;
+      this.fx.fillStyle(0xaffaff, 1 - thaw).fillTriangle(cx - 3, cy, cx + side * 3, cy - 6, cx + 3, cy + 3);
+     }
+    }
+   }
+   if (e.brand) {
+    const progress=e.brand.elapsed/(effects.fire.ticks*effects.fire.interval);
+    const cy=y-lift-14, r=15+Math.sin(progress*12)*2;
+    this.fx.lineStyle(4,0x852637,.83).strokeCircle(x,cy,r);
+    this.fx.lineStyle(2,0xffba43,1).beginPath().arc(x,cy,r,-Math.PI/2,progress*2*Math.PI-Math.PI/2).strokePath();
+    for (let i=0;i<4;i++) {
+     const a=i*Math.PI/2+progress*2;
+     this.fx.fillStyle(0xff7537,1).fillRect(x+Math.cos(a)*r-2,cy+Math.sin(a)*r-2,5,5);
+    }
+    this.fx.fillStyle(0xff5526,.84).fillTriangle(x-7,cy+6,x+2,cy-11,x+7,cy+6);
+    this.fx.fillStyle(0xffeb83,1).fillTriangle(x-4,cy+6,x+2,cy-5,x+4,cy+6);
    }
    if ((e.stunnedUntil ?? 0) > s.elapsed) {
     const top = y-43-lift;
@@ -855,8 +892,9 @@ export class ForestScene extends Phaser.Scene {
     const text = this.opening ? this.opening.formatWorldText(e.text) : (e.text ?? '');
     const chestGold = Boolean(this.opening && e.text?.startsWith('중간보스 보물 · '));
     const evolveText = Boolean(e.text?.startsWith('★ '));
-    const color = e.text === '회피' ? '#ff595e' : chestGold || evolveText ? '#ffea94' : '#fff0cd';
-    label.setColor(color).setFontSize(chestGold ? 21 : evolveText ? 19 : 17)
+    const critical = e.color === 0xffcc29;
+    const color = critical ? '#ffd348' : e.text === '회피' ? '#ff595e' : chestGold || evolveText ? '#ffea94' : '#fff0cd';
+    label.setColor(color).setFontSize(critical ? 25 : chestGold ? 21 : evolveText ? 19 : 17)
      .setText(text).setPosition(e.x, e.y - progress * 27).setAlpha(Math.min(1, f * 2)).setVisible(true);
     continue;
    }

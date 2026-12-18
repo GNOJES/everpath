@@ -253,7 +253,7 @@ export class GameAudio {
   const notes = storybook ? [196, 262, 220] : [164, 155, 130];
   notes.forEach((f, i) => this.tone(f, .38, .075, 'triangle', i * .18));
  }
- playCue(cue: CombatSound, storybook = false) {
+ playCue(cue: CombatSound, storybook = false, step = 0) {
   if (!this.canPlay(this.context)) return;
   const terminal = cue === 'defeat' || cue === 'victory';
   const now = this.context.currentTime;
@@ -262,7 +262,8 @@ export class GameAudio {
   if (terminal) this.stopVoices();
   const {tones, noise, tail} = (this.miniWorld ? MINI_WORLD_CUES[cue] : undefined)
    ?? (storybook ? STORYBOOK_CUES[cue] : undefined) ?? COMBAT_SOUNDS[cue];
-  for (const [pitch, end, seconds, gain, wave, delay] of tones) this.tone(pitch, seconds, gain, wave, delay, end);
+  const scale = cue==='sealJump' ? 2 ** (Math.min(step,5)/6) : 1;
+  for (const [pitch, end, seconds, gain, wave, delay] of tones) this.tone(pitch*scale, seconds, gain, wave, delay, end*scale);
   if (noise) this.noise(...noise);
   if (tail) this.noise(...tail);
  }

@@ -26,6 +26,7 @@ function attack(extra = {}, tokens = []) {
  return object({ ...labels, description: description(tokens), cooldown: positive,
   damageMultiplier: positive, damagePerLevel: nonNegative.optional(), hastePerLevel: nonNegative.optional(), ...extra });
 }
+const ranked = { ...labels, damageByRank:ranks(positive), cooldownByRank:ranks(positive), radius:positive };
 const reach = { radius: positive, radiusPerLevel: nonNegative.optional() };
 const angle = { halfAngle: positive.max(180), angleStep: nonNegative };
 const projectile = { speed: positive };
@@ -48,22 +49,22 @@ const archer = object({
  hero, evolution, weapon: object({hitLimit:z.array(count).length(5),pierceScale:ratio}),
  skills: object({
   multishot: attack({count,effect:object({...projectile,countStep:z.int().nonnegative(),spread:nonNegative})}),
-  pierce: attack({radius:positive,effect:object(projectile)}),
+  pierce: object({...labels,damageByRank:ranks(positive),effect:object({freeze:duration,middleSlow:ratio,finalSlow:ratio})}),
   rain: attack({...reach,effect:object({interval:positive,waves:z.int().positive()})}, ['interval','waves','duration']),
   windWard: object({...labels,effect:object({radius:ranks(positive),slow:ranks(ratio)})}),
   ricochet: attack({...reach,count,effect:object({bounceRange:positive,damageRetention:ratio})}, ['retained']),
   blastArrow: attack({...reach,effect:object({...projectile,aimRange:positive,duration,interval:positive,tickScale:nonNegative})}, ['interval']),
-  deadeye: attack(reach), forkShot: attack({...reach,count}, ['targets']),
+  deadeye: attack(reach), forkShot: object({...ranked,description:description(['charge','threshold']),effect:object({...projectile,charge:positive,threshold:positive,critical:ranks(positive.min(1))})}),
  }),
 });
 const mage = object({
  hero, evolution, weapon: object({retargetRange:positive,turnRate:positive}),
  skills: object({
-  chain: attack({radius:positive,effect:object({killCooldownScale:ratio})}, ['cooldownPercent']),
-  fire: attack({radius:positive}),
+  chain: object({...ranked,description:description(['range'])}),
+  fire: object({...ranked,description:description(['duration']),effect:object({interval:positive,ticks:count.max(40),burnShare:ratio})}),
   frost: object({...labels,cardDescription:description(['radius','slow','bossSlow']),description:description(['bossPercent']),effect:object({radius:ranks(positive),slow:ranks(ratio),bossScale:ratio})}),
   meteor: attack({effect:object({waves:count,interval:positive})}, ['duration','interval']),
-  duskSeal: attack(reach), gravity: attack({effect:gravity}), prism: attack({...reach,count}),
+  duskSeal: object({...ranked,effect:object({bounceRange:positive,interval:positive,targets:ranks(count.max(100)),retention:ranks(ratio)})}), gravity: attack({effect:gravity}), prism: attack({...reach,count}),
   runeCross: attack({...reach,effect:object({width:positive,widthStep:nonNegative})}),
  }),
 });

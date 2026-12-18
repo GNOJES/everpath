@@ -36,9 +36,8 @@ export function availableUpgrades(run: RunState): Upgrade[] {
    const slow = Math.round(FROST_AURA.slow[level] * 100);
    const radius = level ? `${FROST_AURA.radius[level - 1]} → ${FROST_AURA.radius[level]}` : FROST_AURA.radius[0];
    description = describe(cardDescriptions.frost, {radius, slow, bossSlow: Number((FROST_AURA.slow[level] * FROST_AURA.bossScale * 100).toFixed(2))});
-  } else if (skill.damage > 0 && level === BALANCE.skillMax) {
+  } else if (!skill.damageByRank && skill.damage > 0 && level === BALANCE.skillMax) {
    description = ATTACK_SKILL_UPGRADE.description;
-   if (id === 'chain') description += ` 처치 시 다음 낙뢰 대기 시간 ${effects.chain.killCooldownScale * 100}%.`;
    if (id === 'ricochet') description += ` 최대 명중 대상 ${skill.count + level - 1} → ${skill.count + level}명.`;
    if (id === 'blastArrow') description += ` 불 장판 ${effects.blastArrow.duration[level - 1]} → ${effects.blastArrow.duration[level]}초.`;
    if (id === 'gravity') description += ` 중력장 반경 ${effects.gravity.radius[level - 1]} → ${effects.gravity.radius[level]}.`;

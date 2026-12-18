@@ -1,11 +1,12 @@
 import { attackTiming } from './combat-scaling';
-import { BALANCE, SKILLS } from './config';
+import { BALANCE, HEROES, SKILLS } from './config';
 import { weaponRules } from './hero-balance';
 import type { SkillId } from './types';
 
 export function attackSkillStats(id: SkillId, rank: number, power: number, haste: number) {
  const skill = SKILLS[id];
- const timing = attackTiming(skill, rank, power, haste, BALANCE);
+ const basePower = skill.damageByRank ? (HEROES.archer.skills.includes(id) ? HEROES.archer : HEROES.mage).skillPower : 1;
+ const timing = attackTiming(skill, rank, power, haste, BALANCE, basePower);
  return {
   ...timing,
   radius: skill.radius + (timing.level - 1) * (skill.radiusPerLevel ?? BALANCE.skillRadiusStep),

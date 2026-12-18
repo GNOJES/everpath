@@ -49,7 +49,7 @@ export function createRun(hero: HeroId, save: SaveData, rank = 0, options?: Simu
 export class GameSimulation {
  readonly state: RunState;
  speedMultiplier: 1 | 2 = 1;
- onSound?: (cue: CombatSound) => void;
+ onSound?: (cue: CombatSound, step?: number) => void;
  onBasicAttack?: (angle: number) => void;
  onEnemyAttack?: (enemy: Enemy) => void;
  onFeedback?: (event: CombatFeedback) => void;
@@ -62,6 +62,7 @@ export class GameSimulation {
  private parryTimer = 0;
  private vitalityTime = 0;
  private combatTime = 0;
+ private relay?: { target: number; damage: number; rank: number; next: number; count: number };
  private combo?: { angle:number; halfAngle:number; radius:number; damage:number; next:number; cut:2|3 };
  private pendingKillXp: { at: number; xp: number }[] = [];
  private burnExposure = new WeakMap<Enemy, number>();
@@ -214,6 +215,8 @@ export class GameSimulation {
   this.collectPickups();
   this.updateMeteorShower(dt);
   if (this.hasWon()) return;
+  this.advanceDelayedSkills(dt);
+  if (this.hasWon()) return;
   this.advanceWhirl();
   if (this.hasWon()) return;
   this.attackTimer -= dt;
@@ -226,14 +229,12 @@ export class GameSimulation {
   if (this.hasWon()) return;
   for (const id of HEROES[s.hero].skills) {
    const level = s.skills[id];
-   if (!level || id === 'frost' || id === 'windWard' || (id === 'shield' && p.shield)) continue;
+   if (!level || id === 'pierce' || id === 'frost' || id === 'windWard' || (id === 'shield' && p.shield)) continue;
    this.skillTimers[id] = (this.skillTimers[id] ?? 0) - dt;
    if (this.skillTimers[id] > 0) continue;
    const stats = attackSkillStats(id, level, this.power, this.haste);
-   const killsBeforeCast = s.kills;
    if (this.castSkill(id, level, stats)) {
     if (id !== 'shield') this.skillTimers[id] = stats.cooldown;
-    if (id === 'chain' && stats.finalRank && s.kills > killsBeforeCast) this.skillTimers[id] *= effects.chain.killCooldownScale;
     if (!this.hasWon()) this.onSound?.(id);
    }
   }
@@ -385,7 +386,12 @@ export class GameSimulation {
    }
    if ((e.stunnedUntil ?? 0) > s.elapsed) continue;
    const bossEntering = e.entryTarget !== undefined && isBoss(e.kind);
-   if (!bossEntering) e.timer -= dt;
+   const chilled = (e.chilledUntil ?? 0) > s.elapsed;
+   if (chilled && !isBoss(e.kind)) continue;
+   const chill = !chilled ? 0 : e.kind === 'warden' ? effects.pierce.finalSlow : effects.pierce.middleSlow;
+   // Preserve the timing of telegraphs and committed charges. Slow the next attack.
+   const committed = e.phase === 'warn' || e.phase === 'dash' || !!e.bossCast;
+   if (!bossEntering) e.timer -= dt * (committed ? 1 : 1 - chill);
    let dir = unit(e, p), speed = e.speed;
    if (!isBoss(e.kind)) {
     if ((e.slowedUntil ?? 0) > s.elapsed) speed *= 1 - effects.quake.slow;
@@ -480,7 +486,7 @@ export class GameSimulation {
      }
     }
    } else if (e.kind === 'bat') { dir.x += Math.sin(s.elapsed * 5 + e.seed) * .65; dir = normalize(dir.x, dir.y); }
-   speed *= 1 - frost;
+   speed *= (1 - frost) * (1 - chill);
    e.x += dir.x * speed * dt; e.y += (dir.y * speed + (isBoss(e.kind) ? 0 : W.enemyDrift)) * dt;
    if (e.kind === 'boss' || e.kind === 'briar') { e.x = clamp(e.x, 30, W.width - 30); e.y = clamp(e.y, 137, W.height - 60); }
    if (distance(e, p) < e.radius + W.playerRadius) this.damageEnemyContact(e);
@@ -744,6 +750,10 @@ export class GameSimulation {
     : this.shoot(p, target, 'arrow', this.damage, config.projectileSpeed, archerHitLimit(s.weaponLevel, s.evolved), 0, undefined, weaponRules.archer.pierceScale);
    if (fired) {
     if (s.evolved) fired.evolution = s.hero === 'mage' ? 'orb' : 'arrow';
+    const rank = s.skills.pierce;
+    if (rank && s.hero === 'archer') {
+     fired.chill = {damage:attackSkillStats('pierce',rank,this.power,this.haste).damage, duration:effects.pierce.freeze[rank-1]};
+    }
     this.onBasicAttack?.(angle);
    }
   }
@@ -752,13 +762,13 @@ export class GameSimulation {
  private shoot(from: Vec, to: Vec, kind: Projectile['kind'], damage: number, speed: number, pierce: number, spread = 0, target?: number, pierceScale = 1, skillShot?: SkillShot, field?: FieldShot, sprite?: Projectile['sprite']) {
   const s = this.state; if (s.projectiles.length >= W.maxProjectiles) return false;
   const a = Math.atan2(to.y - from.y, to.x - from.x) + spread;
-  const radius = skillShot === 'pierce' ? SKILLS.pierce.radius : kind === 'magic' ? 7 : kind === 'blade' ? effects.blade.hitRadius : kind === 'arrow' && skillShot ? 6 : 4;
+  const radius = kind === 'magic' ? 7 : kind === 'blade' ? effects.blade.hitRadius : kind === 'arrow' && skillShot ? 6 : 4;
   const shot: Projectile = { id: ++this.serial, x: from.x, y: from.y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, radius, damage, kind, life: 3.5, pierce, hit: new Set(), target, pierceScale, skillShot, field, sprite };
   s.projectiles.push(shot);
   return shot;
  }
  private castSkill(id: Exclude<SkillId, 'frost'>, rank: number, { level, finalRank, damage, radius }: ReturnType<typeof attackSkillStats>): boolean {
-  const s = this.state, p = s.player, cfg = SKILLS[id], target = this.nearest(p, 500);
+  const s = this.state, p = s.player, cfg = SKILLS[id];
   const rankIndex = rank - 1;
   if (id === 'shield') { p.shield = 1; this.effect('shieldRaise', p, SHIELD_FX_COLOR, cfg.radius, .55); return true; }
   if (id === 'meteor') {
@@ -767,25 +777,34 @@ export class GameSimulation {
    return true;
   }
   if (id === 'forkShot') {
-   const struck = new Set<number>();
-   for (let i = 0; i < cfg.count; i++) {
-    const marked = this.nearest(p, radius, struck);
-    if (!marked) break;
-    struck.add(marked.id);
-    this.effect(id, p, 0x86edaa, 6, .21, 0, undefined, marked);
-    this.damageEnemy(marked, damage);
-   }
-   return struck.size > 0;
-  }
-  if (id === 'twinCut' || id === 'duskSeal') {
-   const marked = id === 'twinCut' ? this.nearest(p, radius, new Set<number>(), true)
-    : this.priorityTarget(p, radius, enemy => -enemy.hp);
+   if (s.greatbow) return false;
+   const marked = this.rankedTarget(p,radius);
    if (!marked) return false;
-   this.effect(id, marked, id === 'twinCut' ? 0xffb668 : 0xce78ff, 21, .36, Math.atan2(marked.y - p.y, marked.x - p.x));
-   if (id === 'twinCut') this.damageEnemy(marked, damage, 0);
+   s.greatbow = {target:marked.id, remaining:effects.forkShot.charge, damage, rank};
+   return true;
+  }
+  if (id === 'duskSeal') {
+   if (this.relay) return false;
+   const marked = this.rankedTarget(p,radius,true);
+   if (!marked) return false;
+   this.strikeSeal(marked,damage,rank,1);
+   return true;
+  }
+  if (id === 'twinCut') {
+   const marked = this.nearest(p, radius, new Set<number>(), true);
+   if (!marked) return false;
+   this.effect(id, marked, 0x86edaa, 21, .36, Math.atan2(marked.y - p.y, marked.x - p.x));
+   this.damageEnemy(marked, damage, 0);
    this.damageEnemy(marked, damage);
    return true;
   }
+  if (id === 'fire') {
+   const marked = this.rankedTarget(p,radius,false,true);
+   if (!marked) return false;
+   marked.brand = {elapsed:0, ticks:0, damage};
+   return true;
+  }
+  const target = this.nearest(p, 500);
   if (!target) return false;
   if (id === 'lunge') {
    const close = this.priorityTarget(p, radius);
@@ -852,9 +871,6 @@ export class GameSimulation {
    } else {
     this.slash(p, radius, angle, halfAngle, damage, 0xffb35a, effects.bash.knockback + (level - 1) * effects.bash.knockbackStep, id);
    }
-  }
-  else if (id === 'pierce') {
-   return !!this.shoot(p, target, 'arrow', damage, effects.pierce.speed, Infinity, 0, undefined, 1, 'pierce');
   } else if (id === 'blade' || id === 'multishot') {
    const count = id === 'multishot' ? cfg.count + (level - 1) * effects.multishot.countStep : id === 'blade' ? level : 1;
    const style = id === 'multishot' ? 'volley' : id;
@@ -863,15 +879,86 @@ export class GameSimulation {
   } else if (id === 'rain') {
    const { interval, waves } = effects.rain;
    this.addHazard(this.densest(target), radius, interval, damage / waves, 'player', 'rain', 'rainImpact', waves);
-  } else if (id === 'fire' || id === 'chain') {
-   const preferred = id === 'fire' ? this.nearest(p, cfg.radius, undefined, false, enemy => enemy.elite) : undefined;
-   const marked = preferred ?? this.nearest(p, cfg.radius);
+  } else if (id === 'chain') {
+   const marked = this.nearest(p, cfg.radius + 1e-9);
    if (!marked) return false;
-   if (id === 'fire') this.effect('fire', marked, 0xff6b36, 25, .44);
-   else this.effect('lightning', { x: marked.x + 25, y: marked.y - 115 }, 0x807aff, 0, .34, 0, undefined, marked);
+   this.effect('lightning', { x: marked.x + 25, y: marked.y - 145 }, 0x80dfff, 0, .34, 0, undefined, marked);
    this.damageEnemy(marked, damage);
   }
   return true;
+ }
+ private rankedTarget(origin: Vec, radius: number, lowest = false, unmarked = false) {
+  let best: Enemy | undefined;
+  for (const e of this.state.enemies) {
+   if (e.hp <= 0 || (unmarked && e.brand) || distance(origin,e) > radius) continue;
+   if (!best || (lowest ? e.hp < best.hp : e.hp > best.hp)) best = e;
+  }
+  return best;
+ }
+ private strikeSeal(target: Enemy, damage: number, rank: number, count: number) {
+  const ef = effects.duskSeal;
+  this.effect('duskSeal',target,0xc67bff,21,.32);
+  this.damageEnemy(target,damage,0);
+  if (this.hasWon() || target.hp > 0) return;
+  // Only a killing blow can relay, so previous targets are already ineligible.
+  const next = count < ef.targets[rank-1] && this.rankedTarget(target,ef.bounceRange,true);
+  if (next) {
+   this.relay = {target:next.id,rank,count:count+1,
+    damage:damage*ef.retention[rank-1],next:this.combatTime+ef.interval};
+   this.effect('soul',target,0xe0b5ff,8,ef.interval,0,undefined,next);
+  } else {
+   this.effect('sealEnd',target,0xe0b5ff,34,.42);
+   this.onSound?.('sealEnd');
+  }
+ }
+ private advanceDelayedSkills(dt: number) {
+  const s = this.state;
+  const bow = s.greatbow;
+  if (bow && (bow.remaining -= dt) <= 1e-9) {
+   delete s.greatbow;
+   const range = SKILLS.forkShot.radius;
+   const target = s.enemies.find(e => e.id === bow.target && e.hp > 0 && distance(e,s.player) <= range)
+    ?? this.rankedTarget(s.player,range);
+   if (target) {
+    const ef = effects.forkShot;
+    const critical = distance(s.player,target) >= ef.threshold;
+    const shot = this.shoot(s.player,target,'arrow',bow.damage*(critical ? ef.critical[bow.rank-1] : 1),
+     ef.speed,1,0,target.id,1,'greatbow');
+    if (shot) { shot.critical = critical; this.onSound?.('bowRelease'); }
+   } else this.skillTimers.forkShot = 0;
+  }
+  const relay = this.relay;
+  if (relay && this.combatTime+1e-9 >= relay.next) {
+   this.relay = undefined;
+   const next = s.enemies.find(e=>e.id===relay.target && e.hp>0);
+   if (next) {
+    this.effect('sealEnd',next,0xc58afa,12,.2);
+    this.onSound?.('sealJump',relay.count-1);
+    this.strikeSeal(next,relay.damage,relay.rank,relay.count);
+    if (this.hasWon()) return;
+   }
+  }
+  if (!s.skills.fire) return;
+  const {interval,ticks,burnShare} = effects.fire;
+  for (const enemy of s.enemies) {
+   const mark = enemy.brand;
+   if (!mark || enemy.hp <= 0) continue;
+   mark.elapsed += dt;
+   while (mark.ticks < ticks && mark.elapsed+1e-9 >= interval*(mark.ticks+1)) {
+    mark.ticks++;
+    this.damageEnemy(enemy,mark.damage*burnShare/ticks,0,'tick');
+    if (enemy.hp <= 0 || this.hasWon()) break;
+   }
+   if (this.hasWon()) return;
+   if (mark.ticks >= ticks || enemy.hp <= 0) {
+    delete enemy.brand;
+    if (enemy.hp <= 0) continue;
+    this.effect('fire',enemy,0xff6b36,36,.44);
+    this.onSound?.('brandBurst');
+    this.damageEnemy(enemy,mark.damage*(1-burnShare),0,{angle:0,heavy:true});
+    if (this.hasWon()) return;
+   }
+  }
  }
  private castGravityWell(radius: number, damage: number) {
   const { player, enemies } = this.state;
@@ -969,11 +1056,12 @@ export class GameSimulation {
    }
    if (shot.target) {
     const marked = s.enemies.find(e => e.id === shot.target && e.hp > 0 && !shot.hit.has(e.id));
-    if (shot.skillShot === 'deadeye' && !marked) { shot.life = 0; continue; }
+    const targetedArrow = shot.skillShot === 'deadeye' || shot.skillShot === 'greatbow';
+    if (targetedArrow && !marked) { shot.life = 0; continue; }
     const enemy = marked ?? this.nearest(shot, weaponRules.mage.retargetRange, shot.hit);
     if (enemy) {
      shot.target = enemy.id; const d = unit(shot, enemy), speed = Math.hypot(shot.vx, shot.vy);
-     const turn = shot.evolution === 'shard' || shot.skillShot === 'deadeye' ? 1 : Math.min(1, dt * weaponRules.mage.turnRate);
+     const turn = shot.evolution === 'shard' || targetedArrow ? 1 : Math.min(1, dt * weaponRules.mage.turnRate);
      const vx = shot.vx + (d.x * speed - shot.vx) * turn, vy = shot.vy + (d.y * speed - shot.vy) * turn, length = Math.hypot(vx, vy) || 1;
      shot.vx = vx / length * speed; shot.vy = vy / length * speed;
     }
@@ -989,7 +1077,7 @@ export class GameSimulation {
    }
    const length = Math.hypot(dx, dy), ux = dx / (length || 1), uy = dy / (length || 1);
    const impacts: { enemy: Enemy; entry: number }[] = [];
-   const markedOnly = shot.evolution === 'shard' || shot.skillShot === 'deadeye';
+   const markedOnly = shot.evolution === 'shard' || shot.skillShot === 'deadeye' || shot.skillShot === 'greatbow';
    for (const e of s.enemies) {
     if (e.hp <= 0 || shot.hit.has(e.id) || (markedOnly && e.id !== shot.target)) continue;
     const x = e.x - startX, y = e.y - startY;
@@ -1023,7 +1111,13 @@ export class GameSimulation {
     }
     shot.hit.add(e.id);
     if (shot.skillShot === 'deadeye') this.effect('deadeye', e, 0xffdf75, 12, .24, angle);
-    this.damageEnemy(e, shot.damage, shot.evolution === 'blade' ? weaponRules.warrior.knockback : 4, { angle });
+    if (shot.chill) {
+     e.chilledUntil = s.elapsed + shot.chill.duration;
+     if (shot.hit.size === 1) this.onSound?.('pierce');
+    }
+    if (shot.skillShot === 'greatbow') this.effect('deadeye', e, 0xffc043, 24, .32, angle);
+    this.damageEnemy(e, shot.damage + (shot.chill?.damage ?? 0), shot.evolution === 'blade' ? weaponRules.warrior.knockback : 4,
+     { angle, heavy:shot.critical, critical:shot.critical });
     if (this.hasWon()) break;
     if (shot.evolution === 'orb') this.splitOrb(shot, e);
     if (shot.kind === 'magic' || shot.evolution) {
@@ -1165,7 +1259,7 @@ export class GameSimulation {
   }
   this.state.hazards = this.state.hazards.filter(h => h.life > 0);
  }
- damageEnemy(enemy: Enemy, amount: number, knockback = 4, impact?: { angle: number; heavy?: boolean; maxHpRatio?: number } | 'tick') {
+ damageEnemy(enemy: Enemy, amount: number, knockback = 4, impact?: { angle: number; heavy?: boolean; critical?: boolean; maxHpRatio?: number } | 'tick') {
   if (enemy.hp <= 0 || this.state.status === 'victory' || this.state.status === 'gameover' || this.state.status === 'crossroad') return;
   if ((isBoss(enemy.kind) || enemy.elite) && this.state.relicStats.bossDamageBonus > 0) amount *= 1 + this.state.relicStats.bossDamageBonus;
   // Apply the shield's per-target ceiling after all offensive bonuses.
@@ -1177,7 +1271,8 @@ export class GameSimulation {
    this.onFeedback({ kind: 'enemyHit', enemy, angle, heavy: impact?.heavy ?? false });
   }
   this.effect('hit', enemy, 0xffedc2, impact === 'tick' ? 5 : 9, .14);
-  this.effect('text', { x: enemy.x + this.random() * 12 - 6, y: enemy.y - 15 }, 0xffecc9, 0, .65, 0, `${Math.round(amount)}`);
+  const critical = impact !== 'tick' && impact?.critical;
+  this.effect('text', { x: enemy.x + this.random() * 12 - 6, y: enemy.y - 15 }, critical ? 0xffcc29 : 0xffecc9, 0, .65, 0, `${Math.round(amount)}${critical ? '!' : ''}`);
   if (knockback && !isBoss(enemy.kind) && this.state.timeStopRemaining <= 0) { const away = unit(this.state.player, enemy); enemy.x += away.x * knockback; enemy.y += away.y * knockback; }
   if (enemy.hp > 0) return;
   const s = this.state; s.kills++; if (isBoss(enemy.kind)) s.bosses++;
@@ -1197,6 +1292,7 @@ export class GameSimulation {
   if (enemy.kind === 'warden') {
    this.goldRaw += CAMPAIGN.clearGold * (1 + s.rank * .5) * (s.act === 3 ? 1.5 : s.act === 2 ? 1.25 : 1);
    s.gold = Math.floor(this.goldRaw);
+   delete s.greatbow; this.relay = undefined;
    s.timeStopRemaining = 0; s.choices = []; s.projectiles = []; s.hazards = []; s.groundFields = []; s.meteorShower = undefined; this.pendingChoices = 0; this.pendingKillXp = [];
    if (!s.singleAct && s.act < 3) {
     s.withdrawn += s.enemies.filter(other => other !== enemy && other.hp > 0).length;
@@ -1396,6 +1492,8 @@ export class GameSimulation {
   if (!next) return false;
   const schedule = actMiddleBossSchedule(next.id);
   this.combo = undefined;
+  this.relay = undefined;
+  delete s.greatbow;
   s.act = next.act;
   s.actNode = next.id;
   s.actElapsed = 0;

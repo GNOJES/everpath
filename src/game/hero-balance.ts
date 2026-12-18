@@ -14,20 +14,21 @@ export const effects = {
  shield: warrior.skills.shield.effect, lunge: warrior.skills.lunge.effect, quake: warrior.skills.quake.effect,
  multishot: archer.skills.multishot.effect, pierce: archer.skills.pierce.effect, rain: archer.skills.rain.effect,
  windWard: archer.skills.windWard.effect, ricochet: archer.skills.ricochet.effect, blastArrow: archer.skills.blastArrow.effect,
- frost: mage.skills.frost.effect, chain: mage.skills.chain.effect, meteor: mage.skills.meteor.effect,
+ frost: mage.skills.frost.effect, fire: mage.skills.fire.effect, duskSeal: mage.skills.duskSeal.effect, forkShot: archer.skills.forkShot.effect, meteor: mage.skills.meteor.effect,
  gravity: mage.skills.gravity.effect, runeCross: mage.skills.runeCross.effect,
 };
 
 const pct = (fraction: number) => Number((100 * fraction).toFixed(3));
 const descriptions: Partial<Record<SkillId, Record<string, number>>> = {
  bash: { cap: pct(effects.bash.maxHpRatio) },
- forkShot: { targets: archer.skills.forkShot.count },
+ forkShot: { charge: effects.forkShot.charge, threshold: effects.forkShot.threshold },
+ fire: { duration: Number((effects.fire.ticks * effects.fire.interval).toFixed(3)) },
  blade: { loss: pct(1 - effects.blade.pierceScale) }, rain: { interval: effects.rain.interval, waves: effects.rain.waves, duration: Number((effects.rain.interval * effects.rain.waves).toFixed(3)) },
  whirl: { interval: effects.whirl.interval },
  quake: { stun: effects.quake.stun, slow: pct(effects.quake.slow), duration: effects.quake.duration },
  ricochet: { retained: pct(effects.ricochet.damageRetention) }, blastArrow: { interval: effects.blastArrow.interval },
  meteor: { duration: Number((effects.meteor.waves * effects.meteor.interval).toFixed(3)), interval: effects.meteor.interval },
- chain: { cooldownPercent: pct(effects.chain.killCooldownScale) }, frost: { bossPercent: pct(effects.frost.bossScale) },
+ chain: { range: mage.skills.chain.radius }, frost: { bossPercent: pct(effects.frost.bossScale) },
 };
 export function describe(text: string, values: Record<string, number | string> = {}) {
  return text.replace(/\{(\w+)\}/g, (_, key: string) => {
@@ -56,11 +57,12 @@ export const SKILLS: Record<string, SkillConfig> = Object.fromEntries(
   const row = rawSkills[id];
   const skill: SkillConfig = {
    ...row, description: describe(row.description, descriptions[id]),
-   damage: 'damageMultiplier' in row ? row.damageMultiplier : 0,
-   cooldown: 'cooldown' in row ? row.cooldown : id === 'shield' ? effects.shield.recharge[0] : 0,
+   damage: 'damageByRank' in row ? row.damageByRank[0] : 'damageMultiplier' in row ? row.damageMultiplier : 0,
+   cooldown: 'cooldownByRank' in row ? row.cooldownByRank[0] : 'cooldown' in row ? row.cooldown : id === 'shield' ? effects.shield.recharge[0] : 0,
    radius: 'radius' in row ? row.radius : id === 'frost' ? effects.frost.radius[0] : id === 'gravity' ? effects.gravity.radius[0] : 0,
    count: 'count' in row ? row.count : id === 'meteor' ? effects.meteor.waves : id === 'frost' ? 0 : 1,
   };
+  if ('damageByRank' in row) skill.radiusPerLevel = 0;
   if (id === 'frost') skill.maxRank = effects.frost.radius.length;
   if (id === 'windWard') skill.maxRank = effects.windWard.radius.length;
   return [id, skill];

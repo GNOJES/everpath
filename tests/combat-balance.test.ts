@@ -183,57 +183,54 @@ describe('weapon and skill balance regressions', () => {
   frames(sim, .25);
   expect(center.hp).toBeCloseTo(881.6);
  });
- it('recasts a mastered lightning spell sooner only if the spell killed its target', () => {
-  const countCasts = (firstHp: number) => {
-   const sim = new GameSimulation('mage', parseSave(null), () => .5);
-   sim.state.skills.chain = 4;
-   sim.state.timeStopRemaining = 3;
-   const p = sim.state.player;
-   const first = sim.spawnEnemy('slime', p.x, p.y - 200)!;
-   first.hp = firstHp;
-   sim.spawnEnemy('slime', p.x + 30, p.y - 235);
-   let casts = 0;
-   sim.onSound = cue => { if (cue === 'chain') casts++; };
-   // Sample between the half-cooldown kill bonus and a normal recast.
-   frames(sim, attackSkillStats('chain', 4, sim.power, sim.haste).cooldown * .75);
-   return casts;
-  };
-  expect(countCasts(15)).toBe(2);
-  expect(countCasts(1000)).toBe(1);
- });
- it('casts focused lightning for 59.2 damage on the nearest target within 240', () => {
-  const sim = new GameSimulation('mage', parseSave(null), () => .5);
-  const { player, skills } = sim.state;
-  skills.chain = 1;
-  sim.state.timeStopRemaining = 1;
-  const target = sim.spawnEnemy('brute', player.x, player.y - 239)!;
-  const outside = sim.spawnEnemy('brute', player.x, player.y - 241)!;
-  target.hp = outside.hp = 1000;
+ it.each([1,2,3,4])('keeps rank %i lightning at 75px and does not refund on kill', rank => {
+  const sim = new GameSimulation('mage',parseSave(null));
+  Object.assign(sim,{spawnTimer:999,attackTimer:999});
+  const s=sim.state,p=s.player;
+  s.skills.chain=rank;
+  s.timeStopRemaining=5;
+  const enemy=sim.spawnEnemy('brute',p.x,p.y-76)!;
+  enemy.hp=1000;
   sim.update(.05);
-  expect(target.hp).toBeCloseTo(940.8);
-  expect(outside.hp).toBe(1000);
-  const next = new GameSimulation('mage', parseSave(null), () => .5);
-  next.state.skills.chain = 1;
-  next.state.timeStopRemaining = 1;
-  const lone = next.spawnEnemy('brute', player.x, player.y - 241)!;
-  lone.hp = 1000;
-  next.update(.05);
-  expect(lone.hp).toBe(1000);
- });
- it('uses fire mark on the nearest elite within 350 before nearby regular targets', () => {
-  const sim = new GameSimulation('mage', parseSave(null), () => .5);
-  const { player, skills } = sim.state;
-  skills.fire = 1;
-  sim.state.timeStopRemaining = 1;
-  const mob = sim.spawnEnemy('brute', player.x, player.y - 100)!;
-  const elite = sim.spawnEnemy('brute', player.x, player.y - 290)!;
-  const fartherElite = sim.spawnEnemy('brute', player.x, player.y - 315)!;
-  const outside = sim.spawnEnemy('brute', player.x, player.y - 351)!;
-  for (const enemy of [mob, elite, fartherElite, outside]) enemy.hp = enemy.maxHp = 1000;
-  elite.elite = fartherElite.elite = outside.elite = true;
+  expect(enemy.hp).toBe(1000);
+  enemy.y++;
   sim.update(.05);
-  expect(elite.hp).toBeCloseTo(881.6);
-  expect([mob.hp, fartherElite.hp, outside.hp]).toEqual([1000, 1000, 1000]);
+  expect(1000-enemy.hp).toBeCloseTo([110,180,265,360][rank-1]);
+  const again=new GameSimulation('mage',parseSave(null));
+  Object.assign(again,{spawnTimer:999,attackTimer:999});
+  again.state.skills.chain=rank;
+  again.state.timeStopRemaining=5;
+  again.spawnEnemy('slime',p.x,p.y-50)!.hp=1;
+  const next=again.spawnEnemy('brute',p.x,p.y-55)!;
+  next.hp=1000;
+  const cooldown=attackSkillStats('chain',rank,again.power,again.haste).cooldown;
+  frames(again,cooldown*.8);
+  expect(next.hp).toBe(1000);
+  frames(again,cooldown*.3);
+  expect(next.hp).toBeLessThan(1000);
+ });
+ it('marks highest remaining HP in range, burns four times then bursts once', () => {
+  const sim = new GameSimulation('mage',parseSave(null));
+  Object.assign(sim,{spawnTimer:999,attackTimer:999});
+  const s=sim.state,p=s.player;
+  s.skills.fire=4;
+  s.timeStopRemaining=5;
+  const targets=[40,340,351].map((d,i)=>{
+   const e=sim.spawnEnemy('brute',p.x,p.y-d)!;
+   e.hp=e.maxHp=1000*(i+1);
+   e.elite=i===0;
+   return e;
+  });
+  sim.update(.05);
+  expect(targets[1].brand).toBeDefined();
+  expect(targets[1].hp).toBe(2000);
+  for(let i=1;i<=3;i++){
+   frames(sim,.5);
+   expect(targets[1].hp).toBeCloseTo(2000-18*i);
+  }
+  frames(sim,.5);
+  expect(targets.map(e=>e.hp)).toEqual([1000,1640,3000]);
+  expect(targets[1].brand).toBeUndefined();
  });
  it.each([[1, 80], [2, 110], [3, 140], [4, 165]])('grows gravity well at rank %i around the farthest eligible target including middle bosses', (rank, radius) => {
   const sim = new GameSimulation('mage', parseSave(null), () => .5);
@@ -499,20 +496,23 @@ it('ignites the impact area with much lower initial damage and six burn ticks wi
  expect(distant.slowedUntil).toBeUndefined();
 });
 
-it('fires a narrow heavy piercing shot that hits more than six aligned enemies at rank one', () => {
- const sim = new GameSimulation('archer', parseSave(null), () => .5);
- const { player } = sim.state;
- player.y = 710;
- sim.state.skills.pierce = 1;
- sim.state.timeStopRemaining = 2;
- const line = Array.from({length: 9}, (_, index) => sim.spawnEnemy('slime', player.x, player.y - 425 - index * 28)!);
- const flank = sim.spawnEnemy('slime', player.x + 20, player.y - 455)!;
- for (const mob of [...line, flank]) mob.hp = mob.maxHp = 1000;
- frames(sim, 1.5);
- expect(line.map(mob => mob.hp)).toEqual(Array(9).fill(955));
- expect(flank.hp).toBe(1000);
+it('adds the full frost bonus to every pierced target with no separate shot', () => {
+ const sim = new GameSimulation('archer',parseSave(null));
+ const s=sim.state,p=s.player;
+ s.skills.pierce=4;
+ s.weaponLevel=5;
+ s.timeStopRemaining=2;
+ const line=[35,62,90,115,141].map(d=>sim.spawnEnemy('brute',p.x,p.y-d)!);
+ for (const e of line) e.hp=e.maxHp=1000;
+ sim.update(.05);
+ expect(s.projectiles).toHaveLength(0);
+ frames(sim,.42);
+ line.slice(0,4).forEach((e,i)=>{
+  expect(1000-e.hp).toBeCloseTo(sim.damage*.94**i+12);
+  expect(e.chilledUntil).toBe(.75);
+ });
+ expect(line[4].hp).toBe(1000);
 });
-
 it.each([[1,3], [2,4], [3,5], [4,6]])('gives lightning arrow rank %i its own chain limit and 10% falloff', (rank, hits) => {
  const sim = new GameSimulation('archer', parseSave(null), () => .5);
  const { player } = sim.state;
@@ -662,9 +662,12 @@ it('rank-four damage improves only the selected offensive skill', () => {
  const cast = (rank: number) => {
   const sim = new GameSimulation('mage', parseSave(null), () => .5);
   sim.state.skills.fire = rank;
+  sim.state.timeStopRemaining=4;
+  Object.assign(sim,{attackTimer:999});
   const target = sim.spawnEnemy('brute', 216, 450)!;
   target.hp = 10000;
   sim.update(.05);
+  frames(sim,2);
   return { dealt: 10000 - target.hp, weaponDamage: sim.damage };
  };
  const base = cast(3), mastered = cast(4);
@@ -703,8 +706,12 @@ it('keeps single-target and area spells distinct with the same damage rules', ()
    sim.spawnEnemy('slime', 162, 441)!,
   ];
   sim.state.skills[skill] = 1;
+  sim.state.timeStopRemaining=3;
+  Object.assign(sim,{attackTimer:999});
+  for (const t of targets) t.hp=t.maxHp=500;
   sim.update(.05);
-  return targets.map(target => (target.maxHp - target.hp) / (sim.power * SKILLS[skill].damage));
+  if (skill==='fire') frames(sim,2);
+  return targets.map(target => (target.maxHp - target.hp) / attackSkillStats(skill,1,sim.power,sim.haste).damage);
  };
  const focused = cast('fire'), area = cast('runeCross');
  expect(focused[0]).toBeCloseTo(1);
@@ -815,9 +822,10 @@ it.each([
   sim.state.timeStopRemaining = 1;
   sim.update(.01);
   const damage = attackSkillStats(skill, rank, sim.power, sim.haste).damage;
-  const hits = hero === 'warrior' ? [2,0,0,0] : hero === 'archer' ? [1,1,0,0] : [0,0,1,0];
+  if(hero==='archer') frames(sim,.66);
+  const hits = hero === 'warrior' ? [2,0,0,0] : hero === 'archer' ? [1,0,0,0] : [0,0,1,0];
   enemies.forEach((enemy, i) => expect(enemy.maxHp - enemy.hp).toBeCloseTo(damage * hits[i]));
-  expect(sim.state.effects.some(effect => effect.kind === skill)).toBe(true);
+  expect(sim.state.effects.some(effect => effect.kind === (skill==='forkShot'?'deadeye':skill))).toBe(true);
  }
 });
 
@@ -1019,9 +1027,11 @@ it.each(['brute','boss','briar','warden'] as const)('applies the same uncapped s
   const s=sim.state;
   Object.assign(sim,{spawnTimer:999,attackTimer:999});
   s.skills[id]=4;
-  const enemy=sim.spawnEnemy(kind,s.player.x,s.player.y-76)!;
+  s.timeStopRemaining=4;
+  const enemy=sim.spawnEnemy(kind,s.player.x,s.player.y-70)!;
   enemy.hp=enemy.maxHp=10000;
   sim.update(1/30);
+  if (id==='fire') frames(sim,2);
   expect(enemy.maxHp-enemy.hp).toBeCloseTo(attackSkillStats(id,4,sim.power,sim.haste).damage);
  }
 });

@@ -33,6 +33,10 @@ for (const {id: hero, skills} of Object.values(HEROES)) {
   const target = sim.spawnEnemy('brute', 216, id === 'gravity' ? 325 : 465)!;
   target.hp = target.maxHp = 10000;
   sim.update(.05);
+  if (id==='pierce') {
+   expect(cues).not.toContain(id);
+   for (let i=0;i<5;i++) sim.update(.05);
+  }
   expect(cues.filter(cue => cue === id)).toHaveLength(1);
   sim.update(.05);
   expect(cues.filter(cue => cue === id)).toHaveLength(1);

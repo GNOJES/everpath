@@ -13,10 +13,16 @@ export function weaponHaste(haste: number, rank: number, evolved: boolean, rules
  return haste + (rank - 1) * rules.weaponHasteStep + (evolved ? rules.weaponEvolutionHaste : 0);
 }
 
-type Attack = { damage: number; cooldown: number; damagePerLevel?: number; hastePerLevel?: number };
-export function attackTiming(skill: Attack, rank: number, power: number, haste: number, rules: Growth) {
+type Attack = { damageByRank?:number[]; cooldownByRank?:number[]; damage: number; cooldown: number; damagePerLevel?: number; hastePerLevel?: number };
+export function attackTiming(skill: Attack, rank: number, power: number, haste: number, rules: Growth, basePower = 1) {
  const level = Math.min(rank, regularSkillRanks);
  const finalRank = rank === regularSkillRanks + 1;
+ // Rank tables give unbuffed damage directly, including mastery.
+ if (skill.damageByRank) return {
+  level, finalRank,
+  damage: skill.damageByRank[rank-1] * (power / basePower),
+  cooldown: (skill.cooldownByRank?.[rank-1] ?? 0) / haste,
+ };
  const rankHaste = 1 + (level - 1) * (skill.hastePerLevel ?? rules.skillHasteStep);
  return {
   level, finalRank,

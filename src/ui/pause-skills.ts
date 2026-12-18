@@ -24,6 +24,9 @@ function primaryStats(sim: GameSimulation, id: SkillId, rank: number): Stat[] {
   return [{ label: '일반 적 감속', value: percent(slow) }, { label: '중간보스 감속', value: percent(slow * FROST_AURA.bossScale) }];
  }
  const { damage } = attackSkillStats(id, rank, sim.power, sim.haste);
+ if (id === 'pierce') return [{label:'냉기 피해',value:'+'+number(damage)},{label:'빙결',value:seconds(effects.pierce.freeze[rank-1])}];
+ if (id === 'forkShot') return [{label:'피해',value:number(damage)},{label:'치명타',value:number(damage*effects.forkShot.critical[rank-1])}];
+ if (id === 'duskSeal') return [{label:'첫 피해',value:number(damage)},{label:'최대',value:effects.duskSeal.targets[rank-1]+'명'}];
  if (id === 'blastArrow') return [{ label: '폭발 피해', value: number(damage) }, { label: '장판 1회 피해', value: number(damage * ARCHER_FIELDS.burnDamageScale) }];
  if (id === 'rain' || id === 'meteor') {
   const { waves } = id === 'rain' ? effects.rain : METEOR_SHOWER;
@@ -31,8 +34,8 @@ function primaryStats(sim: GameSimulation, id: SkillId, rank: number): Stat[] {
  }
  const labels: Partial<Record<SkillId, string>> = {
   whirl: '3타 합계', bash: '최대 피해', blade: '검기당 첫 피해', multishot: '화살당 피해', prism: '광선당 피해', ricochet: '첫 대상 피해',
-  twinCut: '타격당 피해', forkShot: '화살당 피해', duskSeal: '단일 피해',
-  sunder: '단일 피해', deadeye: '단일 피해', chain: '단일 피해', fire: '단일 피해',
+  twinCut: '타격당 피해',
+  sunder: '단일 피해', deadeye: '단일 피해', chain: '단일 피해', fire: '총 피해',
  };
  return [{ label: labels[id] ?? '적마다 피해', value: number(damage) }];
 }
@@ -78,7 +81,7 @@ function extraSkillValues(sim: GameSimulation, id: SkillId, rank: number): strin
  if (id === 'frost') {
   return ['상시 · 피해 없음', `오라 반경 ${FROST_AURA.radius[index]}`];
  }
- const { level, finalRank, cooldown, radius } = attackSkillStats(id, rank, sim.power, sim.haste);
+ const { level, damage, cooldown, radius } = attackSkillStats(id, rank, sim.power, sim.haste);
  const cfg = SKILLS[id];
  const interval = `재사용 ${seconds(cooldown)}`;
  switch (id) {
@@ -88,17 +91,17 @@ function extraSkillValues(sim: GameSimulation, id: SkillId, rank: number): strin
   case 'lunge': return [interval, `찌르기 거리 ${radius}`];
   case 'quake': return [interval, `강타 반경 ${radius}`, `기절 ${effects.quake.stun}초 후 ${percent(effects.quake.slow)} 감속`];
   case 'twinCut': return [interval, '동일 대상 2타', `사거리 ${radius}`];
-  case 'forkShot': return [interval, `최대 ${cfg.count}명 명중`, `사거리 ${radius}`];
-  case 'duskSeal':
+  case 'forkShot': return [interval, `사거리 ${radius} · 치명타 ${percent(effects.forkShot.critical[index])}`];
+  case 'duskSeal': return [interval, `사거리 ${radius} · 전이 ${effects.duskSeal.bounceRange}px`, `${seconds(effects.duskSeal.interval)}마다 직전 피해의 ${percent(effects.duskSeal.retention[index])}`];
   case 'sunder': return [interval, `사거리 ${radius}`];
   case 'multishot': return [interval, `화살 ${cfg.count + (level - 1) * effects.multishot.countStep}발`];
-  case 'pierce': return [interval, '관통 횟수 제한 없음'];
+  case 'pierce': return ['기본 화살마다 적용', `중간보스 ${percent(effects.pierce.middleSlow)} · 막 보스 ${percent(effects.pierce.finalSlow)} 감속`];
   case 'rain': return [interval, `낙하 반경 ${number(radius)}`, `${seconds(effects.rain.interval)}마다 ${effects.rain.waves}회`];
   case 'ricochet': return [interval, `최대 ${cfg.count + index}명 명중`];
   case 'blastArrow': return [interval, `반경 ${radius} · ${seconds(effects.blastArrow.duration[index])} 지속`, `조준 거리 ${BLAST_ARROW_AIM_RANGE}`];
   case 'deadeye': return [interval, `사거리 ${radius}`];
-  case 'chain': return [interval, `사거리 ${cfg.radius}`, ...(finalRank ? [`처치 시 재사용 ${seconds(cooldown * effects.chain.killCooldownScale)}`] : [])];
-  case 'fire': return [interval, `사거리 ${cfg.radius}`];
+  case 'chain': return [interval, `사거리 ${cfg.radius}`];
+  case 'fire': return [interval, `사거리 ${radius}`, `${seconds(effects.fire.interval)}마다 ${number(damage*effects.fire.burnShare/effects.fire.ticks)} × ${effects.fire.ticks}회`, `폭발 ${number(damage*(1-effects.fire.burnShare))}`];
   case 'meteor': return [interval, `낙하 ${METEOR_SHOWER.waves}회`];
   case 'gravity': return [interval, `반경 ${GRAVITY_WELL.radius[index]}`, `중심 대상 거리 ${GRAVITY_WELL.minRange}~${GRAVITY_WELL.maxRange}`, `흡인 ${seconds(GRAVITY_WELL.pullDuration)}`];
   case 'prism': return [interval, `최대 ${cfg.count + level - 1}명 명중`, `사거리 ${radius}`];

@@ -56,18 +56,27 @@
       }
     },
     "pierce": {
-      "name": "관통 화살",
-      "subtitle": "TRUEFLIGHT",
-      "description": "좁은 직선으로 강한 화살 한 발을 쏩니다. 경로의 모든 적을 같은 피해로 관통합니다.",
+      "name": "냉기 화살",
+      "subtitle": "FROST ARROW",
+      "description": "기본 화살에 냉기 피해를 더합니다. 관통한 적도 매번 얼고 보스는 이동과 공격이 느려집니다.",
       "icon": "pierce",
-      "color": "#f1cc82",
-      "cooldown": 7.4,
-      "radius": 3,
-      "damageMultiplier": 7.5,
+      "color": "#74eaff",
+      "damageByRank": [
+        3,
+        5,
+        7,
+        12
+      ],
       "effect": {
-        "speed": 490
-      },
-      "hastePerLevel": 0.25
+        "freeze": [
+          0.25,
+          0.35,
+          0.45,
+          0.75
+        ],
+        "middleSlow": 0.5,
+        "finalSlow": 0.2
+      }
     },
     "rain": {
       "name": "화살비",
@@ -148,17 +157,35 @@
       "damageMultiplier": 15
     },
     "forkShot": {
-      "name": "갈래 사격",
-      "subtitle": "FORKED SHOT",
-      "description": "가까운 적부터 최대 {targets}명에게 한 발씩 속사합니다. 적이 하나면 한 발만 명중합니다.",
+      "name": "대궁 사격",
+      "subtitle": "GREATBOW",
+      "description": "체력이 가장 많이 남은 적을 {charge}초간 조준합니다. 발사 거리 {threshold}px 이상이면 치명타가 됩니다.",
       "icon": "forkShot",
-      "color": "#96f3a1",
-      "cooldown": 3.6,
-      "radius": 345,
-      "damageMultiplier": 6.8,
-      "damagePerLevel": 0.7,
-      "hastePerLevel": 0.18,
-      "count": 2
+      "color": "#ffca5a",
+      "damageByRank": [
+        95,
+        150,
+        215,
+        290
+      ],
+      "cooldownByRank": [
+        6.5,
+        6,
+        5.5,
+        5
+      ],
+      "radius": 520,
+      "effect": {
+        "charge": 0.6,
+        "threshold": 250,
+        "critical": [
+          1.5,
+          1.6,
+          1.7,
+          1.8
+        ],
+        "speed": 1100
+      }
     }
   }
 }
