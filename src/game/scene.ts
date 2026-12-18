@@ -17,9 +17,10 @@ import { PlayerInput } from './input';
 import { GameSimulation } from './simulation';
 import { GameAudio } from './audio';
 import { OpeningFeedback } from './opening-feedback';
-import { clamp, formatTime } from './math';
+import { clamp } from './math';
+import { junctionTexture, drawSign } from './crossroad-art';
 import { renderArcherField, renderArrowRain, renderArrowShot, renderFrostAura, renderMageShot, renderMeteorShower, renderShield, renderSkillEffect, renderSkillShot, renderSwordCut, renderWindWard } from './skill-effects';
-import { branchNodesFor, crossroadPads, worldNodeById } from './world-map';
+import { branchNodesFor, crossroadArrival, crossroadPads, worldNodeById } from './world-map';
 import type { InputObservation } from '../diagnostics/types';
 import type { BiomeTheme, BossStyle, Effect, Projectile, Enemy, EnemyKind, RunState, Vec } from './types';
 import wardenHydraAtlas from './assets/preview-packs/mini/warden-hydra.png?no-inline';
@@ -88,6 +89,7 @@ export class ForestScene extends Phaser.Scene {
  private shadows!: Phaser.GameObjects.Graphics; private groundFx!: Phaser.GameObjects.Graphics; private hazardFx!: Phaser.GameObjects.Graphics; private fx!: Phaser.GameObjects.Graphics; private joystick!: Phaser.GameObjects.Graphics;
  private hero!: Phaser.GameObjects.Image; private fallenWarden!: Phaser.GameObjects.Image; private companions: Phaser.GameObjects.Image[] = []; private scenery: { image: Phaser.GameObjects.Image; y: number; x: number }[] = [];
  private labels: Phaser.GameObjects.Text[] = []; private titleScroll = 0; private clock = 0; private lastEffect = 0; private endFxTime = 0;
+ private junction?: Phaser.GameObjects.Image;
  private currentTheme: BiomeTheme = 'forest'; private crossroadLabels: Phaser.GameObjects.Text[] = [];
  constructor(private readonly storybook = false, private readonly cc0 = false, private readonly previewPack?: PreviewPack, private readonly miniEnemies = false, miniAudio = false, private readonly openingPreview = false, private readonly combatPolish = false) {
   super('forest');
@@ -207,6 +209,10 @@ export class ForestScene extends Phaser.Scene {
   const dt = Math.min(delta / 1000, .05); const sim = this.simulation;
   const visualStep = dt * (sim?.speedMultiplier ?? 1);
   if (!sim || sim.state.status === 'running') this.clock += visualStep;
+  if (sim?.state.status === 'crossroad') {
+   this.clock += dt;
+   this.miniStrike = undefined;
+  }
   if (sim) {
    const direction = this.controls.direction();
    const { x, y } = sim.state.player;
@@ -216,7 +222,7 @@ export class ForestScene extends Phaser.Scene {
     sim.update(dt, direction);
     if (this.previewPack === 'mini') {
      this.miniIsWalking = x !== sim.state.player.x || y !== sim.state.player.y;
-     this.miniWalkTime = this.miniIsWalking ? this.miniWalkTime + visualStep : 0;
+     this.miniWalkTime = this.miniIsWalking ? this.miniWalkTime + (sim.state.status === 'crossroad' ? dt : visualStep) : 0;
     }
    }
   } else this.titleScroll += dt * 9;
@@ -260,7 +266,7 @@ export class ForestScene extends Phaser.Scene {
   }
   this.hero.setTint(defeated ? 0xd7b3a5 : s?.evolved ? 0xffe9a8 : 0xffffff);
   this.hero.setPosition(p.x, p.y + bob + fall * 5).setDepth(100 + p.y).setScale(facingLeft ? -heroScale : heroScale, heroScale)
-   .setAngle((facingLeft ? -1 : 1) * 82 * fall).setAlpha(!defeated && p.invincible > 0 && Math.sin(this.clock * 40) > 0 ? .4 : 1);
+   .setAngle((facingLeft ? -1 : 1) * 82 * fall).setAlpha(!defeated && s?.status !== 'crossroad' && p.invincible > 0 && Math.sin(this.clock * 40) > 0 ? .4 : 1);
   this.heroShadow(this.hero, p.y, fall);
   this.companions.forEach((image, i) => {
    image.setVisible(!s);
@@ -282,9 +288,9 @@ export class ForestScene extends Phaser.Scene {
    }
    this.opening?.draw(this.fx, s, this.clock + this.endFxTime, this.combatEffectsEnabled && !this.reducedMotion.matches);
    if (s.meteorShower && !defeated) renderMeteorShower(this.fx, s.meteorShower.elapsed);
-   if (p.shield) renderShield(this.fx, p.x, p.y - 12, SKILLS.shield.radius, .9);
-   if (s.skills.windWard) renderWindWard(this.groundFx, p.x, p.y, WIND_WARD.radius[s.skills.windWard - 1], this.clock);
-   if (s.skills.frost) {
+   if (s.status !== 'crossroad' && p.shield) renderShield(this.fx, p.x, p.y - 12, SKILLS.shield.radius, .9);
+   if (s.status !== 'crossroad' && s.skills.windWard) renderWindWard(this.groundFx, p.x, p.y, WIND_WARD.radius[s.skills.windWard - 1], this.clock);
+   if (s.status !== 'crossroad' && s.skills.frost) {
     const radius = FROST_AURA.radius[s.skills.frost - 1];
     renderFrostAura(this.groundFx, p.x, p.y, radius, this.clock);
    }
@@ -557,48 +563,40 @@ export class ForestScene extends Phaser.Scene {
   this.shadow(impact.x + direction * drop * 23, impact.y + 5, 34 + drop * 17, 12);
  }
  private renderCrossroad(s?: RunState) {
-  const show = s?.status === 'crossroad';
-  if (!show || !s) {
+  const visible = s?.status === 'crossroad' || (s?.status === 'victory' && s.crossroadChoice === 'return');
+  if (!visible || !s) {
+   this.junction?.setVisible(false);
    for (const label of this.crossroadLabels) label.setVisible(false);
    return;
   }
+  const texture = junctionTexture(this, this.currentTheme);
+  if (!this.junction) this.junction = this.add.image(0,0,texture).setOrigin(0).setDepth(-9);
+  if (this.junction.texture.key !== texture) this.junction.setTexture(texture);
+  const dy = Math.round((crossroadArrival(s.crossroadLock)-1)*W.height);
+  this.junction.setY(dy).setVisible(true);
   const branches = branchNodesFor(s.actNode);
   const pads = crossroadPads();
-  const hub = { x: 216, y: 390 };
-  const gf = this.groundFx;
-  const fx = this.fx;
-  const locked = s.crossroadLock > 0;
-  gf.lineStyle(22, 0x263136, .35);
-  for (const pad of [pads.left, pads.right, pads.back]) gf.lineBetween(hub.x, hub.y, pad.x, pad.y);
-  gf.lineStyle(12, 0xd8c39a, .55);
-  for (const pad of [pads.left, pads.right, pads.back]) gf.lineBetween(hub.x, hub.y, pad.x, pad.y);
-  const gates: Array<{ id: string; title: string; sub: string; x: number; y: number; color: number }> = [
-   ...(branches[0] ? [{ id: branches[0].id, title: `← ${branches[0].shortName}`, sub: `${branches[0].act}막 · ${formatTime(branches[0].duration)}`, x: pads.left.x, y: pads.left.y, color: parseInt(branches[0].accent.slice(1), 16) }] : []),
-   ...(branches[1] ? [{ id: branches[1].id, title: `${branches[1].shortName} →`, sub: `${branches[1].act}막 · ${formatTime(branches[1].duration)}`, x: pads.right.x, y: pads.right.y, color: parseInt(branches[1].accent.slice(1), 16) }] : []),
-   { id: 'return', title: '↓ 귀환 정산', sub: '승리로 마침', x: pads.back.x, y: pads.back.y, color: 0xf4cf78 },
-  ];
-  gates.forEach((gate, i) => {
-   const active = s.crossroadChoice === gate.id;
-   const alpha = locked ? .38 : active ? .95 : .74;
-   gf.fillStyle(0x162226, .68).fillCircle(gate.x, gate.y, 44);
-   gf.fillStyle(gate.color, active ? .34 : .16).fillCircle(gate.x, gate.y, 38);
-   gf.lineStyle(3, gate.color, alpha).strokeCircle(gate.x, gate.y, 42);
-   if (active && s.crossroadProgress > 0 && !locked) {
-    fx.lineStyle(5, 0xfff3b8, 1).beginPath()
-     .arc(gate.x, gate.y, 47, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * s.crossroadProgress)
-     .strokePath();
-   }
+  const gates = branches.map((node,i) => ({
+   id:node.id as string, title:node.shortName, color:parseInt(node.accent.slice(1),16),
+   x:i === 0 ? pads.left.x : pads.right.x, y:pads.left.y - 36,
+  }));
+  gates.push({id:'return',title:'귀환 정산',color:0xffcf66,x:pads.back.x,y:pads.back.y+20});
+  gates.forEach((gate,i) => {
+   const back = gate.id === 'return';
+   const y = gate.y + (back ? -dy : dy);
+   const progress = s.crossroadChoice === gate.id ? s.crossroadProgress : 0;
    let label = this.crossroadLabels[i];
    if (!label) {
-    label = this.add.text(0, 0, '', { fontFamily: 'sans-serif', fontSize: '14px', color: '#fff4d4', stroke: '#131d21', strokeThickness: 4, fontStyle: 'bold', align: 'center' }).setOrigin(.5).setDepth(2200);
+    label = this.add.text(0,0,'',{fontFamily:'sans-serif',fontSize:'21px',fontStyle:'bold',
+     color:'#fff6d9',stroke:'#291f29',strokeThickness:2}).setOrigin(.5).setDepth(2200);
     this.crossroadLabels.push(label);
    }
-   label.setText(`${gate.title}\n${locked ? '갈림길 개방 중...' : gate.sub}`)
-    .setPosition(gate.x, gate.y + (gate.id === 'return' ? -58 : -60))
-    .setAlpha(locked ? .72 : 1)
-    .setVisible(true);
+   const show = s.status === 'crossroad' && y > -105 && y < W.height + 105;
+   label.setVisible(show);
+   if (!show) return;
+   drawSign(this.groundFx,gate.x,y,back,gate.color,progress,this.reducedMotion.matches ? 0 : this.clock);
+   label.setText(gate.title).setPosition(gate.x,y+1);
   });
-  for (let i = gates.length; i < this.crossroadLabels.length; i++) this.crossroadLabels[i].setVisible(false);
  }
  private renderBossHealth(boss: Enemy, head: number) {
   if (boss.entryTarget && head < 0) return;

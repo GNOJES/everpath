@@ -3,7 +3,7 @@ import { GameSimulation } from '../src/game/simulation';
 import { parseSave, SaveStore } from '../src/game/save';
 import { decodeBackup, encodeBackup } from '../src/game/backup';
 import { availableUpgrades, rollUpgrades } from '../src/game/progression';
-import { crossroadPads, edgeKey, routeKey } from '../src/game/world-map';
+import { CROSSROAD_HUB, crossroadPads, edgeKey, routeKey } from '../src/game/world-map';
 
 describe('multi-act crossroads, relics, and carry-over', () => {
  it('opens crossroads after Act 1 boss defeat and supports Return vs Branch doors after lock', () => {
@@ -25,11 +25,72 @@ describe('multi-act crossroads, relics, and carry-over', () => {
   sim.update(0.05);
   expect(sim.state.status).toBe('crossroad');
 
-  // After lock expires, dwelling 0.5s on Return settles as Victory.
+  // After lock expires, dwelling 2s on Return settles as Victory.
   sim.state.crossroadLock = 0;
-  for (let i = 0; i < 12; i++) sim.update(0.05);
+  for (let i = 0; i < 39; i++) sim.update(0.05);
+  expect(sim.state.status).toBe('crossroad');
+  expect(sim.state.crossroadProgress).toBeCloseTo(1.95 / 2);
+  sim.update(0.05);
   expect(sim.state.status).toBe('victory');
   expect(sim.result().cleared).toBe(true);
+ });
+
+ it('rolls to a stop without advancing combat or carrying combat input into a choice', () => {
+  const sim = new GameSimulation('archer', parseSave(null));
+  const s = sim.state;
+  Object.assign(s.player, {x:392, y:730});
+  sim.damageEnemy(sim.spawnEnemy('warden',216,160)!,1e9);
+  expect(s.player).toMatchObject({x:392, y:730});
+  const positions = [s.scroll];
+  for (let i=0; i<52; i++) {
+   sim.update(.05, {x:1,y:-1});
+   positions.push(s.scroll);
+   expect(s.crossroadProgress).toBe(0);
+  }
+  expect(positions.every((v,i) => !i || v > positions[i-1])).toBe(true);
+  expect(positions[52]-positions[51]).toBeLessThan(positions[34]-positions[33]);
+  expect(s.player).toMatchObject(CROSSROAD_HUB);
+  for (let i=0;i<60;i++) sim.update(.05,{x:0,y:-1});
+  expect(s.scroll).toBeCloseTo(positions[52]);
+  expect(s.elapsed).toBe(0);
+  expect(s.status).toBe('crossroad');
+  expect(s.crossroadChoice).toBeUndefined();
+  expect(s.player.y).toBeGreaterThan(200);
+ });
+
+ it('lets the hero leave the top exit before committing and walk back to settle', () => {
+  const sim = new GameSimulation('warrior', parseSave(null));
+  const s = sim.state;
+  sim.damageEnemy(sim.spawnEnemy('warden',216,160)!,1e9);
+  for (let i=0;i<54;i++) sim.update(.05);
+  for (let i=0;i<50;i++) sim.update(.05,{x:1,y:-1});
+  expect(s.crossroadChoice).toBe('canyon_2');
+  expect(s.crossroadProgress).toBeGreaterThan(0);
+  for (let i=0;i<3;i++) sim.update(.05,{x:0,y:1});
+  expect(s.crossroadProgress).toBe(0);
+  expect(s.crossroadChoice).toBeUndefined();
+  for (let i=0;i<105;i++) sim.update(.05,{x:0,y:1});
+  expect(s.status).toBe('victory');
+  expect(s.route).toEqual(['forest_1']);
+ });
+
+ it('restarts a full two-second hold after leaving and reentering the same branch at 2x', () => {
+  const sim = new GameSimulation('warrior', parseSave(null));
+  const s = sim.state;
+  sim.speedMultiplier = 2;
+  sim.damageEnemy(sim.spawnEnemy('warden',216,160)!,1e9);
+  for (let i=0;i<54;i++) sim.update(.05);
+  const {x,y} = crossroadPads().right;
+  Object.assign(s.player, {x,y});
+  for (let i=0;i<30;i++) sim.update(.05);
+  expect(s.crossroadProgress).toBeCloseTo(.75);
+  sim.update(.05,{x:0,y:1});
+  expect(s.crossroadProgress).toBe(0);
+  for (let i=0;i<39;i++) sim.update(.05,{x:0,y:-1});
+  expect(s.status).toBe('crossroad');
+  sim.update(.05);
+  expect(s.actNode).toBe('canyon_2');
+  expect(s.status).toBe('relic');
  });
 
  it('carries HP, timeStopCharges, and rerolls into Act 2 without free heal and only recovers via Relic choice', () => {
@@ -51,7 +112,10 @@ describe('multi-act crossroads, relics, and carry-over', () => {
   const pads = crossroadPads();
   sim.state.player.x = pads.left.x;
   sim.state.player.y = pads.left.y;
-  for (let i = 0; i < 12; i++) sim.update(0.05);
+  for (let i = 0; i < 39; i++) sim.update(0.05);
+  expect(sim.state.status).toBe('crossroad');
+  expect(sim.state.crossroadProgress).toBeCloseTo(1.95 / 2);
+  sim.update(0.05);
 
   expect(sim.state.status).toBe('relic');
   expect(sim.state.act).toBe(2);

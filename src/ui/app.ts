@@ -31,6 +31,9 @@ const bossHints: Record<number, string> = {
  360: '덩굴과 발밑 포격 예고가 닿지 않는 곳으로 이동하세요.',
  480: '늑대의 돌진을 피하면서 정령의 덩굴과 포격 예고를 살피세요.',
 };
+// Leave the second half of the approach clear so the fork is visible as it arrives.
+const bannerRemaining = 1.2;
+
 export class App {
  private backupMessage = '';
  private backupBusy = false;
@@ -48,7 +51,7 @@ export class App {
  private touchInput = false;
  private readonly combatPolish: boolean;
  private upgradeLoadout = false;
- private settingsReturn: Screen = 'title'; private shopReturn: Screen = 'title'; private worldMapReturn: Screen = 'select'; private selectedMapNode: WorldNodeId = 'forest_1'; private lastResult?: RunResult; private newRecord = false; private crossroadLocked = false;
+ private settingsReturn: Screen = 'title'; private shopReturn: Screen = 'title'; private worldMapReturn: Screen = 'select'; private selectedMapNode: WorldNodeId = 'forest_1'; private lastResult?: RunResult; private newRecord = false; private showingClearBanner = false;
  constructor(element: HTMLElement, private readonly store = new SaveStore()) {
   const preview = import.meta.env.DEV ? new URLSearchParams(window.location.search) : undefined;
   const art = preview?.get('art') ?? null;
@@ -202,7 +205,7 @@ export class App {
    this.store.data.lastHero = this.hero; this.store.write();
    this.sim.onCheckpoint = cp => this.store.saveCheckpoint(cp, cp.route);
   }
-  this.scene.setRun(this.sim); this.screen = 'run'; this.previousStatus = this.sim.state.status; this.crossroadLocked = false; this.render();
+  this.scene.setRun(this.sim); this.screen = 'run'; this.previousStatus = this.sim.state.status; this.showingClearBanner = false; this.render();
  }
  private resumeCheckpoint() {
   const cp = this.store.data.checkpoint;
@@ -212,7 +215,7 @@ export class App {
   this.rank = cp.rank;
   this.sim = new GameSimulation(cp.hero, this.store.data, Math.random, cp.rank, { checkpoint: cp });
   this.sim.onCheckpoint = next => this.store.saveCheckpoint(next, next.route);
-  this.scene.setRun(this.sim); this.screen = 'run'; this.previousStatus = 'running'; this.crossroadLocked = false; this.render();
+  this.scene.setRun(this.sim); this.screen = 'run'; this.previousStatus = 'running'; this.showingClearBanner = false; this.render();
  }
  suspendForNative() { this.diagnostics.setForeground(false, 'native'); this.suspendInBackground(); this.store.write(); }
  resumeForNative() { this.diagnostics.setForeground(true, 'native'); if (!this.store.persistent) this.store.write(); this.resumeUpgradeMusic(); }
@@ -269,12 +272,12 @@ export class App {
     this.syncRecords();
    }
    this.upgradeLoadout = false;
-   this.crossroadLocked = state.status === 'crossroad' && state.crossroadLock > 0;
+   this.showingClearBanner = state.status === 'crossroad' && state.crossroadLock > bannerRemaining;
    const upgradeEntrance = state.status === 'upgrade' && this.scene.combatEffectsEnabled && !this.preparingPractice;
    if (state.status === 'upgrade') this.scene.audio.levelUp(upgradeEntrance);
    this.render(upgradeEntrance);
-  } else if (state.status === 'crossroad' && this.crossroadLocked && state.crossroadLock <= 0) {
-   this.crossroadLocked = false;
+  } else if (state.status === 'crossroad' && this.showingClearBanner && state.crossroadLock <= bannerRemaining) {
+   this.showingClearBanner = false;
    this.render();
   }
   if ((state.status === 'gameover' && endFxTime >= 1.05) || (state.status === 'victory' && endFxTime >= 1.72)) {
@@ -517,7 +520,7 @@ export class App {
   else if (s.status === 'crossroad') {
    this.overlay.classList.add('inactive');
    const bossName = escapeHtml(worldNodeById(s.actNode).bossName);
-   this.overlay.innerHTML = s.crossroadLock > 0
+   this.overlay.innerHTML = s.crossroadLock > bannerRemaining
     ? `<div class="victory-banner" role="status">${icon('trophy')}<div><span>${s.act}막 완료 · 갈림길 개방</span><strong>${bossName} 격파</strong></div></div>`
     : '';
   }
@@ -695,7 +698,16 @@ export class App {
   if (this.miniPolish && s.elapsed >= 7) this.overlay.querySelector('.first-steps')?.remove();
   const goal = this.hud.querySelector<HTMLElement>('#campaign-goal');
   if (goal) goal.hidden = s.status !== 'victory' && s.status !== 'crossroad';
-  text('campaign-goal', s.status === 'crossroad' ? '갈림길 · 이동해 선택' : s.status === 'victory' ? '원정 완료' : '');
+  let goalText = s.status === 'victory' ? '원정 완료' : '';
+  if (s.status === 'crossroad') {
+   goalText = '갈림길 · 이동해 선택';
+   if (s.crossroadChoice === 'return') goalText = '귀환 · 승리 정산';
+   else if (s.crossroadChoice) {
+    const next = worldNodeById(s.crossroadChoice);
+    goalText = `${next.act}막 · ${formatTime(next.duration)}`;
+   }
+  }
+  text('campaign-goal', goalText);
   text('hud-level', s.act > 1 ? `Lv.${s.level} · ${s.act}막` : `Lv.${s.level}`);
   text('hud-time', formatTime(s.act === 1 ? s.elapsed : s.actElapsed));
   text('hp-text', `${Math.ceil(s.player.hp)} / ${Math.round(s.player.maxHp)}`);

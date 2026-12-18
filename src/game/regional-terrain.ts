@@ -1,6 +1,8 @@
+import { CROSSROAD_BRIDGE_Y, crossroadLane } from './world-map';
+
 // Draw on a 216 x 512 grid, matching the two-screen-pixel scale of the heroes.
 // The path and banks are periodic so the tile joins cleanly while scrolling.
-export function paintRegion(c: CanvasRenderingContext2D, wet: boolean, random: () => number) {
+export function paintRegion(c: CanvasRenderingContext2D, wet: boolean, random: () => number, fork = false) {
  c.scale(2, 2);
  const rand = (n: number) => Math.floor(random() * n);
  const box = (color: string, x: number, y: number, w: number, h: number) => {
@@ -13,8 +15,9 @@ export function paintRegion(c: CanvasRenderingContext2D, wet: boolean, random: (
   }));
  };
  const wave = (y: number) => Math.sin(y * Math.PI / 256);
- const center = (y: number) => Math.round(108 + wave(y) * 13 + wave(y*3) * 5);
- const width = (y: number) => Math.round(48 + wave(y*2) * 6 + wave(y*5) * 4);
+ const center = (y: number) => fork ? 108 : Math.round(108 + wave(y) * 13 + wave(y*3) * 5);
+ const split = (y: number) => fork ? Math.round(crossroadLane(y*2).offset/2) : 0;
+ const width = (y: number) => fork ? Math.round(crossroadLane(y*2).half/2) : Math.round(48 + wave(y*2) * 6 + wave(y*5) * 4);
  for (let y=0; y<512; y+=2) {
   const x = center(y), half = width(y);
   box(wet ? '165265' : 'ba5c47', 0,y,216,2);
@@ -23,12 +26,14 @@ export function paintRegion(c: CanvasRenderingContext2D, wet: boolean, random: (
    : ['ce7050','dc8159','e49160','eda467','efaf6e','efb471','f5bc77'];
   layers.forEach((color,i) => {
    const r = half + [20,14,11,9,7,3,0][i] + rand(3);
-   box(color,x-r,y,r*2,2);
+   const dx=split(y);
+   box(color,x-dx-r,y,r*2,2);
+   if (dx) box(color,x+dx-r,y,r*2,2);
   });
  }
  for (let i=0; i<1750; i++) {
   const x=rand(216), y=rand(512);
-  const d = Math.abs(x - center(y)) - width(y);
+  const d = Math.abs(Math.abs(x - center(y)) - split(y)) - width(y);
   if (d < 0) {
    if (i%3 === 0) box(wet ? 'a8c77d' : 'ffcf89',x,y,2+rand(7),1);
    else if (i%3 === 1) box(wet ? '88ae67' : 'eaae6c',x,y,1+rand(4),2);
@@ -42,7 +47,7 @@ export function paintRegion(c: CanvasRenderingContext2D, wet: boolean, random: (
  }
  if (wet) {
   // Reclaimed boardwalk, sunken timber and pools of flowering water lilies.
-  for (const y of [58,317]) {
+  for (const y of fork ? [CROSSROAD_BRIDGE_Y / 2] : [58,317]) {
    const x=center(y);
    for (let j=-72; j<72; j+=2) {
     const bank = y+9+Math.round(4*Math.sin(j/13))+rand(3);
@@ -68,13 +73,13 @@ export function paintRegion(c: CanvasRenderingContext2D, wet: boolean, random: (
   }
   for (let i=0;i<50;i++) {
    const y=rand(492), side=i%2?-1:1;
-   const x=center(y)+side*(width(y)+24+rand(25))-6;
+   const x=center(y)+side*(width(y)+split(y)+24+rand(25))-6;
    stamp(x,y,['.1111.','122211','111...','.0000.'],['143f53','42a078','8bcc67']);
    if (i%3===0) stamp(x+2,y-4,['..2.','1211','.00.'],['c64890','ff96bd','fffca8']);
   }
   for (let i=0;i<40;i++) {
    const y=10+Math.floor(i/2)*24+rand(10), side=i%2?-1:1;
-   const x=center(y)+side*(width(y)+6)-8;
+   const x=fork && y<88 && i%3===0 ? 100 : center(y)+side*(width(y)+split(y)+6)-8;
    if (i%7 === 0) {
     stamp(x-3,y,['1..2.3.1','12.12311','.122311.','..4321..','..4321..','..33211.','.233211.','13312111'],['183346','3b3948','695054','927060','c69967']);
    } else if (i%5 === 0) {
@@ -88,7 +93,7 @@ export function paintRegion(c: CanvasRenderingContext2D, wet: boolean, random: (
   for (const side of [-1,1]) {
    for (let t=2; t<500;) {
     const height = Math.min(510-t, 26+rand(42));
-    const size = 15 + rand(18), x=side===1?216-size:0;
+    const size = fork ? Math.max(4, 96-width(t)-split(t)-rand(6)) : 15 + rand(18), x=side===1?216-size:0;
     for (let dy=0;dy<height;dy+=2) {
      const j=Math.floor(dy * 38 / height);
      const r = Math.min(j,10) - Math.max(0,j-30) + rand(3);
@@ -105,7 +110,7 @@ export function paintRegion(c: CanvasRenderingContext2D, wet: boolean, random: (
   }
   for (let i=0;i<24;i++) {
    const y=8+Math.floor(i/2)*40+rand(28), side=i%2?-1:1;
-   const x=center(y)+side*(width(y)+2)-8;
+   const x=fork && y<88 && i%3===0 ? 100 : center(y)+side*(width(y)+split(y)+2)-8;
    if (i%3 === 0) {
     box('c67143',x,y+19,19,4);
     stamp(x,y,['....4....','...323...','...321...','3..321..3','21.321.32','21.321.21','122321221','.1132111.','...321...','...321...','...110...'],['713e43','29624e','509351','a7c65e','ff3454']);
@@ -118,6 +123,7 @@ export function paintRegion(c: CanvasRenderingContext2D, wet: boolean, random: (
   for (let i=0; i<20; i++) {
    let x=55+rand(106);
    const y=rand(508);
+   if (fork && y<160) continue;
    for (let j=0; j<4; j++) {
     box('da955e',x,y+j*2,4,2);
     x+=rand(2)?3:-3;

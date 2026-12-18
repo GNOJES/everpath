@@ -7,7 +7,7 @@ import { clamp, distance, normalize, unit } from './math';
 import { availableUpgrades, rollUpgrades } from './progression';
 import { MIXED_WAVE_RECOVERY, spawnInterval, chooseEnemyKind, MIDDLE_BOSS_WAVES, openingProgress, regularXpScale } from './encounters';
 import { archerHitLimit, attackSkillStats, warriorBlockLimit } from './skill-stats';
-import { actEnemyScale, actMiddleBossSchedule, branchNodesFor, chooseActEnemyKind, crossroadPads, worldNodeById } from './world-map';
+import { actEnemyScale, actMiddleBossSchedule, branchNodesFor, chooseActEnemyKind, CROSSROAD_HUB, CROSSROAD_HOLD_SECONDS, CROSSROAD_TIME, CROSSROAD_TRAVEL, crossroadArrival, crossroadLane, crossroadPads, worldNodeById } from './world-map';
 import { applyBlessing, applyRelic, emptyRelicStats, rollRelics } from './relics';
 import type { CombatFeedback, CombatSound, DamageCause, FieldShot, GroundField, Hazard, HeroId, SaveData, RunState, Vec, EnemyKind, Enemy, Projectile, Pickup, Effect, PassiveId, RunResult, SkillId, SkillShot, RunCheckpoint, WorldNodeId, RelicId, BlessingId } from './types';
 export interface SimulationOptions { singleAct?: boolean; checkpoint?: RunCheckpoint }
@@ -112,25 +112,42 @@ export class GameSimulation {
   const s = this.state, p = s.player;
   for (const effect of s.effects) effect.life -= dt;
   s.effects = s.effects.filter(e => e.life > 0);
-  if (s.crossroadLock > 0) s.crossroadLock = Math.max(0, s.crossroadLock - dt);
-  const input = normalize(direction.x, direction.y);
-  const moveSpeed = p.speed * (1 + s.relicStats.speedBonus);
-  p.x = clamp(p.x + input.x * moveSpeed * dt, W.margin, W.width - W.margin);
-  p.y = clamp(p.y + input.y * moveSpeed * dt, W.minY, W.height - W.margin);
-  if (input.x || input.y) p.facing = Math.atan2(input.y, input.x);
   if (s.crossroadLock > 0) {
-   s.crossroadChoice = undefined;
-   s.crossroadProgress = 0;
+   const before = crossroadArrival(s.crossroadLock);
+   const approach = Math.max(0, Math.min(dt, s.crossroadLock - CROSSROAD_TRAVEL));
+   s.scroll += W.scrollSpeed * approach;
+   s.crossroadLock = Math.max(0, s.crossroadLock - dt);
+   const after = crossroadArrival(s.crossroadLock);
+   s.scroll += W.height * (after - before);
+   // Walk to the junction from the actual finishing position without snapping.
+   const fraction = before < 1 ? (after - before) / (1 - before) : 1;
+   p.x += (CROSSROAD_HUB.x - p.x) * fraction;
+   p.y += (CROSSROAD_HUB.y - p.y) * fraction;
+   p.facing = -Math.PI / 2;
    return;
   }
-  const branches = branchNodesFor(s.actNode);
+  const input = normalize(direction.x, direction.y);
+  const move = Math.max(200, p.speed * (1 + s.relicStats.speedBonus)) * dt;
   const pads = crossroadPads();
-  const candidates: Array<{ id: WorldNodeId | 'return'; x: number; y: number; radius: number }> = [
-   { id: 'return', ...pads.back },
-   ...(branches[0] ? [{ id: branches[0].id, ...pads.left }] : []),
-   ...(branches[1] ? [{ id: branches[1].id, ...pads.right }] : []),
+  const top = pads.left.y + pads.left.halfHeight, bottom = pads.back.y - pads.back.halfHeight;
+  let y = clamp(p.y + input.y * move, top - 8, bottom + 22);
+  const x = p.x + input.x * move, mid = CROSSROAD_HUB.x;
+  const { offset, half } = crossroadLane(y, worldNodeById(s.actNode).theme);
+  const edge = offset + half - W.playerRadius;
+  const inside = offset - half + W.playerRadius;
+  // Stop at the tip of the median until the player steers left or right.
+  if (inside > 0 && p.x === mid && x === mid) y = p.y;
+  else if (inside <= 0) p.x = clamp(x, mid - edge, mid + edge);
+  else if (p.x < mid || (p.x === mid && x < mid)) p.x = clamp(x, mid - edge, mid - inside);
+  else p.x = clamp(x, mid + inside, mid + edge);
+  p.y = y;
+  if (input.x || input.y) p.facing = Math.atan2(input.y, input.x);
+  const branches = branchNodesFor(s.actNode);
+  const candidates = [
+   { id: 'return' as const, ...pads.back },
+   ...branches.map((node, i) => ({ id: node.id, ...(i === 0 ? pads.left : pads.right) })),
   ];
-  const hit = candidates.find(pad => distance(p, pad) <= pad.radius + 8);
+  const hit = candidates.find(pad => Math.abs(p.x - pad.x) <= pad.halfWidth && Math.abs(p.y - pad.y) <= pad.halfHeight);
   if (!hit) {
    s.crossroadChoice = undefined;
    s.crossroadProgress = 0;
@@ -140,7 +157,7 @@ export class GameSimulation {
    s.crossroadChoice = hit.id;
    s.crossroadProgress = 0;
   }
-  s.crossroadProgress = Math.min(1, s.crossroadProgress + dt / 0.5);
+  s.crossroadProgress = Math.min(1, s.crossroadProgress + dt / CROSSROAD_HOLD_SECONDS);
   if (s.crossroadProgress >= 1 - 1e-9) this.chooseCrossroad(hit.id);
  }
  private advance(dt: number, direction: Vec, frozen: boolean) {
@@ -1186,11 +1203,9 @@ export class GameSimulation {
     s.enemies = [];
     s.pickups = [];
     s.status = 'crossroad';
-    s.crossroadLock = 1.4;
+    s.crossroadLock = CROSSROAD_TIME;
     s.crossroadChoice = undefined;
     s.crossroadProgress = 0;
-    s.player.x = clamp(s.player.x, 72, W.width - 72);
-    s.player.y = clamp(s.player.y, 280, 470);
    } else {
     s.status = 'victory';
    }

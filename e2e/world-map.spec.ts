@@ -40,18 +40,18 @@ test('fixed-branch crossroads, relic sanctuary, Act 2-3 biomes/bosses, checkpoin
    const boss = sim.spawnEnemy('warden', 216, 170)!;
    sim.damageEnemy(boss, 1e9);
   });
-  await page.clock.runFor(1600);
+  await page.clock.runFor(2800);
   await expect(page.locator('#campaign-goal')).toHaveText('갈림길 · 이동해 선택');
   await page.screenshot({ path: 'test-results/worldmap-crossroad.png' });
 
   // Dwell onto Left Gate (swamp_2) -> opens Act 2 Relic Sanctuary WITHOUT free heal beforehand.
-  await page.evaluate(() => {
-   const { sim } = (window as unknown as { worldApp: { sim: import('../src/game/simulation').GameSimulation } }).worldApp;
-   sim.state.player.x = 112;
-   sim.state.player.y = 188;
-   for (let i = 0; i < 12; i++) sim.update(0.05);
-  });
-  await page.clock.runFor(100);
+  await page.keyboard.down('ArrowLeft');
+  await page.keyboard.down('ArrowUp');
+  await page.clock.runFor(3200);
+  await expect(page.locator('.relic-panel')).toHaveCount(0);
+  await page.clock.runFor(1600);
+  await page.keyboard.up('ArrowLeft');
+  await page.keyboard.up('ArrowUp');
   await expect(page.locator('.relic-panel')).toBeVisible();
   await expect(page.locator('.relic-status-bar')).toContainText('체력 52/');
   await page.screenshot({ path: 'test-results/worldmap-relic.png' });
@@ -191,5 +191,61 @@ for (const [theme, role, action] of [
    expect(visual.action).toBe(action);
    await page.screenshot({path:'test-results/region-'+theme+'.png'});
   } finally { await page.close(); }
+ });
+}
+
+for (const [theme, exit] of [['forest','right'],['swamp','back'],['canyon','left']] as const) {
+ test(`Walk through the ${theme} junction by touch to ${exit}`, async ({browser}) => {
+  const page = await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  try {
+   await page.clock.install();
+   await page.route('**/junction',route=>route.fulfill({contentType:'text/html',
+    body:'<meta name="viewport" content="width=device-width"><div id="app"></div><script type="module">import "/src/style.css";import {App} from "/src/ui/app.ts";window.app=new App(document.querySelector("#app"));</script>'}));
+   await page.goto('/junction');
+   await page.locator('[data-action="embark"]').tap();
+   await page.locator('[data-action="start"]').tap();
+   await page.clock.runFor(200);
+   await page.evaluate(theme=>{
+    const {sim}=(window as unknown as {app:{sim:import('../src/game/simulation').GameSimulation}}).app;
+    const s=sim.state;
+    if (theme !== 'forest') {
+     s.status='crossroad';
+     sim.chooseCrossroad(theme === 'swamp' ? 'swamp_2' : 'canyon_2');
+     sim.chooseRelic(s.relicChoices[0].id);
+    }
+    s.elapsed=s.act===1 ? 613 : 986;
+    s.actElapsed=s.actDuration+10;
+    s.scroll=42*s.elapsed;
+    s.player.x=358;
+    s.player.y=604;
+    sim.damageEnemy(sim.spawnEnemy('warden',216,160)!,1e9);
+   },theme);
+   await page.clock.runFor(1760);
+   await page.screenshot({path:`test-results/fork-${theme}-arrival.png`});
+   await page.clock.runFor(1050);
+   await page.screenshot({path:`test-results/fork-${theme}.png`});
+   const state=()=>page.evaluate(()=>{
+    const {sim,scene}=(window as unknown as {app:{sim:import('../src/game/simulation').GameSimulation;
+     scene:{junction:{y:number;texture:{key:string}},crossroadLabels:{text:string}[]}}}).app;
+    return {y:scene.junction.y,key:scene.junction.texture.key,labels:scene.crossroadLabels.map(l=>l.text),
+     actNode:sim.state.actNode,status:sim.state.status};
+   });
+   expect(await state()).toMatchObject({y:0,key:'junction-'+theme,status:'crossroad',labels:
+    theme==='forest'?['안개 늪지','가시 협곡','귀환 정산']:theme==='swamp'?['달빛 유적','뿌리 성채','귀환 정산']:['뿌리 성채','화염 제단','귀환 정산']});
+   const client=await page.context().newCDPSession(page);
+   await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:194,y:480}]});
+   await client.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:exit==='back'?194:exit==='right'?228:160,y:exit==='back'?550:400}]});
+   await page.clock.runFor(2650);
+   expect((await state()).status).toBe('crossroad');
+   await page.clock.runFor(1600);
+   await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+   if (exit==='back') {
+    await page.clock.runFor(1800);
+    await expect(page.locator('.result-panel')).toBeVisible();
+   } else {
+    expect(await state()).toMatchObject({status:'relic',actNode:exit==='right'?'canyon_2':'citadel_3'});
+    await expect(page.locator('.relic-panel')).toBeVisible();
+   }
+  } finally {await page.close();}
  });
 }

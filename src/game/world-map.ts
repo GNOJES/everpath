@@ -275,10 +275,32 @@ export function actMiddleBossSchedule(nodeId: WorldNodeId): MiddleBossWaveSpec[]
  ];
 }
 
+// The road, navigation bounds and destination signs all use field coordinates.
+export const CROSSROAD_TIME = 2.6;
+export const CROSSROAD_HOLD_SECONDS = 2;
+export const CROSSROAD_TRAVEL = 1.8;
+export const CROSSROAD_HUB = { x: 216, y: 440 };
+export function crossroadArrival(lock: number) {
+ // Let the boss fall before the camera catches up with the junction.
+ const t = Math.max(0, Math.min(1, 1 - lock / CROSSROAD_TRAVEL));
+ return t * t * (3 - 2 * t);
+}
+
+export const CROSSROAD_BRIDGE_Y = 528;
+export function crossroadLane(y: number, theme?: BiomeTheme) {
+ if (theme === 'swamp') {
+  const fromBridge = Math.max(CROSSROAD_BRIDGE_Y - y, y - CROSSROAD_BRIDGE_Y - 112, 0);
+  if (fromBridge < 64) return { offset: 0, half: 64 + fromBridge*36/64 };
+ }
+ const t = Math.max(0, Math.min(1, (CROSSROAD_HUB.y - y) / 370));
+ const split = t * t * (3 - 2 * t);
+ return { offset: 120 * split, half: 100 - 39 * Math.sqrt(split) };
+}
+
 export function crossroadPads() {
  return {
-  left: { x: 112, y: 188, radius: 44 },
-  right: { x: 320, y: 188, radius: 44 },
-  back: { x: 216, y: 590, radius: 44 },
+  left: { x: 96, y: 70, halfWidth: 62, halfHeight: 32 },
+  right: { x: 336, y: 70, halfWidth: 62, halfHeight: 32 },
+  back: { x: 216, y: 712, halfWidth: 100, halfHeight: 34 },
  };
 }
