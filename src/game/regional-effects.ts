@@ -1,5 +1,5 @@
 import type Phaser from 'phaser';
-import type { Vec } from './types';
+import type { Hazard, Vec } from './types';
 import { MOON_FAN, ROOT_RING, type RegionalMove } from './regional-enemies';
 
 type Graphics = Phaser.GameObjects.Graphics;
@@ -59,5 +59,33 @@ export function renderFinalRegionMotes(g: Graphics, theme: 'ruins'|'citadel'|'ca
    g.fillStyle(lava?0xff921d:0x34dca2,.19).fillCircle(x,y,5);
    g.fillStyle(lava?0xffec7e:0xadffb9,alpha).fillRect(x,y,2,lava?6:2);
   }
+ }
+}
+
+// The outer stroke is the actual collision boundary. The expanding ring is the windup.
+export function renderPoisonPool(g: Graphics, h: Hazard, progress: number, reduced: boolean) {
+ const {x,y,radius:r} = h;
+ const alpha = h.hitPlayer ? .27 : Math.min(1,h.life * 5);
+ const time = reduced ? 0 : h.life;
+ g.fillStyle(0x351c51, .48*alpha).fillCircle(x,y,r);
+ g.fillStyle(h.fired ? 0x67b21d : 0x7eb933, (h.fired ? .77 : .34)*alpha).fillCircle(x,y,r-2);
+ g.lineStyle(4,0x502854,alpha).strokeCircle(x,y,r);
+ g.lineStyle(2,0xdaf94d,alpha).strokeCircle(x,y,r);
+ if (!h.fired) {
+  g.lineStyle(2,0xffffc3,.97).strokeCircle(x,y,r*progress);
+  for (let i=0;i<4;i++) {
+   const a=i*Math.PI/2, dx=Math.cos(a), dy=Math.sin(a);
+   const px=x+dx*(r-5), py=y+dy*(r-5);
+   g.fillStyle(0xeffe77,1).fillTriangle(px-5*dy,py+5*dx,px+5*dy,py-5*dx,px-8*dx,py-8*dy);
+  }
+  return;
+ }
+ for (let i=0;i<8;i++) {
+  const a=i*2.4, d=r*(.25+.47*(i%3)/2);
+  const bx=x+Math.cos(a)*d, by=y+Math.sin(a)*d+Math.sin(time*5+i)*2;
+  const size=3+Math.sin(i+time*6)*1.4;
+  g.fillStyle(0x315c42,.8*alpha).fillCircle(bx,by,size+1);
+  g.fillStyle(0xcaff43,.9*alpha).fillCircle(bx,by,size);
+  g.fillStyle(0xfcffcc,alpha).fillRect(bx-1,by-2,2,2);
  }
 }

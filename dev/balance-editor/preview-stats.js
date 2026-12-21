@@ -47,11 +47,10 @@ function skillRow(id, skill, rules, rank, power, haste, scenario, book) {
     detail:`기본 화살 ${hits}명 × 추가 피해 ${number(hit)} · 빙결 ${ef.freeze[rank-1]}초 · 기본 공격 간격 기준`};
   }
   case 'forkShot': {
-   const range = scenario.distance ?? 300;
-   const crit = hit*ef.critical[rank-1];
-   damage = range > skill.radius ? 0 : range >= ef.threshold ? crit : hit;
-   period = Math.max(ef.charge,cooldown);
-   detail = `발사 거리 ${range}px · 기본 ${number(hit)} · ${ef.threshold}px부터 치명타 ${number(crit)} · 조준 ${ef.charge}초`;
+   const duration = ef.interval*ef.ticks;
+   damage = hit*targets*ef.ticks;
+   period = Math.max(duration,cooldown);
+   detail = `접촉 ${number(hit)} × 최대 ${ef.ticks}회 · ${targets}명이 ${number(duration)}초간 시위에 닿는 경우 · 고정 거리 ${skill.radius}px`;
    break;
   }
   case 'fire':

@@ -17,6 +17,12 @@ export function planRegionalMove(e: Enemy, node: WorldNodeId, player: Vec): Regi
  if (e.timer > 0 || e.y < 42 || e.x < 12 || e.x > WORLD.width - 12) return;
  const range = distance(e, player);
  const target = { x: player.x, y: player.y };
+ if (node === 'canyon_2' && e.kind === 'goblin' && range >= 70 && range <= 175) {
+  // Short straight dash through the announced position, never tracking a sidestep.
+  target.x = clamp(player.x + (player.x - e.x)*24/range, 12, WORLD.width-12);
+  target.y = clamp(player.y + (player.y - e.y)*24/range, 22, WORLD.height-15);
+  return { kind: 'rush', target, elapsed: 0, windup: .72, travel: .34 };
+ }
  if (node === 'ruins_3' && e.kind === 'skeleton' && range >= 120 && range <= 420) {
   return { kind: 'volley', target, elapsed: 0, windup: .94, travel: 0 };
  }

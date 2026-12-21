@@ -5,12 +5,15 @@ type Noise = [center: number, seconds: number, gain: number, delay?: number, end
 interface SoundProfile { tones: Tone[]; noise?: Noise; tail?: Noise }
 
 export const COMBAT_SOUNDS: Record<CombatSound, SoundProfile> = {
- bowRelease: { tones: [[217,73,.2,.115,'triangle'],[860,178,.15,.045,'sine']], noise:[1850,.2,.19,0,490] },
+ chestLand: { tones:[[880,1046,.12,.06,'triangle'],[1568,1568,.21,.045,'sine',.05]], noise:[470,.085,.065] },
+ moonPluck: { tones:[[1318,988,.16,.037,'sine'],[1976,1976,.18,.018,'triangle',.025]] },
+ emberFuse: { tones:[[193,579,.32,.048,'triangle']], noise:[1600,.3,.07,0,5100,.12] },
+ emberBurst: { tones:[[140,43,.24,.086,'triangle']], noise:[1980,.28,.12,0,185] },
  brandBurst: { tones: [[144,46,.27,.146,'sine']], noise:[850,.24,.21,0,164] },
  sealJump: { tones: [[738,1100,.11,.057,'sine'],[1110,1460,.09,.028,'triangle',.025]] },
  sealEnd: { tones: [[988,1318,.2,.052,'sine'],[1480,1976,.19,.034,'sine',.05]] },
  twinCut: { tones: [[430, 180, .08, .055, 'triangle'], [590, 245, .10, .064, 'triangle', .07]], noise: [1800, .12, .12] },
- forkShot: { tones: [[125,415,.46,.048,'triangle'],[288,552,.34,.024,'sine',.13]], noise:[785,.4,.065,0,2160,.2] },
+ forkShot: { tones:[[392,784,.16,.055,'triangle'],[988,988,.32,.05,'sine',.05],[1479,1479,.38,.03,'sine',.11]], noise:[3600,.12,.03] },
  duskSeal: { tones: [[560, 260, .19, .075, 'sine'], [837, 390, .17, .042, 'sine', .035]] },
  // Steel, shields and impact.
  whirl: { tones: [[520, 245, .1, .05, 'triangle']], noise: [1060,.12,.15,0,3450] },
@@ -49,6 +52,8 @@ export const COMBAT_SOUNDS: Record<CombatSound, SoundProfile> = {
  healPickup: { tones: [[523, 587, .12, .065, 'sine'], [659, 784, .18, .065, 'triangle', .06], [988, 1046, .22, .055, 'sine', .12]] },
  evolve: { tones: [[392, 392, .16, .08, 'triangle'], [523, 523, .18, .08, 'triangle', .08], [659, 659, .22, .085, 'sine', .16], [1046, 1046, .42, .095, 'triangle', .24]], noise: [2400, .18, .07, .22] },
  // Enemy telegraphs, releases and outcomes.
+ venomSpit: { tones: [[465, 158, .14, .055, 'sine'], [280, 610, .075, .025, 'triangle', .065]], noise: [1560, .09, .04] },
+ scorpionDash: { tones: [[268, 79, .12, .045, 'triangle']], noise: [3120, .16, .064, 0, 620], tail: [930, .05, .035, .075, 370] },
  enemyBow: { tones: [[268, 154, .058, .043, 'triangle']], noise: [2700, .063, .072, 0, 1050], tail: [1240, .035, .044, .018, 620] },
  briarDefeat: { tones: [[235, 92, .20, .09, 'triangle'], [698, 696, .22, .052, 'sine', .11], [1047, 1040, .28, .043, 'sine', .18]], noise: [1490, .16, .13, 0, 510] },
  wardenDiagonal: { tones: [[392, 233, .10, .068, 'triangle'], [494, 294, .10, .065, 'triangle', .085], [587, 349, .14, .062, 'triangle', .17]], noise: [1900, .22, .085, 0, 710] },
@@ -82,7 +87,7 @@ export const STORYBOOK_CUES: Partial<Record<CombatSound, SoundProfile>> = {
 
 export const MINI_WORLD_CUES: Partial<Record<CombatSound, SoundProfile>> = {
  twinCut: { tones: [[760, 420, .086, .034, 'triangle', .07]], noise: [1100, .095, .16, 0, 3200], tail: [2600, .12, .16, .075, 680] },
- forkShot: { tones: [[164,450,.5,.044,'triangle'], [310,642,.38,.022,'sine',.12]], noise:[740,.43,.066,0,2040,.21] },
+ forkShot: { tones:[[392,784,.16,.055,'triangle'],[988,988,.32,.05,'sine',.05],[1479,1479,.38,.03,'sine',.11]], noise:[3600,.12,.03] },
  duskSeal: { tones: [[762, 380, .21, .075, 'sine'], [1143, 574, .18, .045, 'sine', .038]], tail: [1750, .15, .065, .045, 690] },
  // Swept air for blades, short resonances for metal, staggered debris for the ground.
  whirl: { tones: [[815,595,.093,.032,'sine',.031]], noise: [670,.13,.19,0,3800,.022], tail:[3200,.07,.08,.05,1780] },

@@ -69,8 +69,8 @@ export function setupPreview(documents, selectEditorHero) {
   }
   attackPicker.value=ability;
   const output=$('preview-output'), targets=$('preview-targets').valueAsNumber;
-  $('preview-bow').parentElement.hidden=$('preview-distance').parentElement.hidden=!doc.draft.skills.pierce;
-  const scenario={targets,bow:Number($('preview-bow').value),distance:Number($('preview-distance').value),power:Number($('preview-power').value),haste:Number($('preview-haste').value),fullVolley:$('preview-volley').checked};
+  $('preview-bow').parentElement.hidden=!doc.draft.skills.pierce;
+  const scenario={targets,bow:Number($('preview-bow').value),power:Number($('preview-power').value),haste:Number($('preview-haste').value),fullVolley:$('preview-volley').checked};
   const invalid = [hero,'growth'].find(key=>!balanceSchemas[key].safeParse(documents[key].draft).success);
   if (invalid || !Number.isInteger(targets) || targets<1 || targets>100) {
    output.replaceChildren(textNode('p',invalid?`${invalid}.json의 입력 오류를 수정하면 비교가 다시 표시됩니다.`:'명중 가능한 적 수를 1~100 사이의 정수로 입력하세요.'));

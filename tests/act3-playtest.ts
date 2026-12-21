@@ -37,9 +37,9 @@ function classify(s: RunState, { cause, source }: Hurt, fan: WeakSet<Projectile>
  return enemy.regionalMove?.kind === 'rush' ? 'rush' : 'contact-' + enemy.kind;
 }
 
-function run(hero: HeroId, node: typeof routes[number], seed: number, build: Build, mode: Act3Steering, focused: boolean, priority = false, level26 = false) {
+function run(hero: HeroId, node: typeof routes[number], seed: number, build: Build, mode: Act3Steering, focused: boolean, priority = false, level26 = false, meta = 20) {
  const save = parseSave(null);
- for (const key of ['attack','hp','speed','gold'] as const) save.upgrades[key] = 20;
+ for (const key of ['attack','hp','speed','gold'] as const) save.upgrades[key] = meta;
  save.upgrades.timeStop = 3;
  if (focused) save.upgrades.reroll = 3;
  const originalRandom = Math.random;
@@ -72,7 +72,7 @@ function run(hero: HeroId, node: typeof routes[number], seed: number, build: Bui
    : ['evolve','passive:vitality','skill:frost','skill:windWard','skill:shield'];
   let entry = '', evolutionAt: number | null = null;
   for (let frame=0;frame<14500;frame++) {
-   if (s.status === 'gameover' || s.status === 'victory') break;
+   if (s.status === 'gameover' || s.status === 'victory' || s.status === 'crossroad') break;
    while (s.status === 'upgrade') {
     // Sensitivity check: change only the priority of the indicated card.
     const extra = hero === 'archer' ? (s.passives.haste < 3 ? 'passive:haste' : '') :
@@ -117,7 +117,23 @@ function run(hero: HeroId, node: typeof routes[number], seed: number, build: Bui
 const suite = process.argv[2] ?? 'matched';
 const focused = suite === 'mage';
 const sensitivity = suite === 'priority';
-if (suite==='difficulty') {
+if (suite==='act2' || suite==='act3') {
+ const offset = process.argv[3]==='holdout' ? 50000 : 0;
+ for (const meta of [10,20]) for (const hero of trio) for (const initial of extended) {
+  const seed = initial + offset;
+  const selected = suite==='act3' ? nodes : ['swamp_2','canyon_2'] as const;
+  const pair = selected.map(node =>
+   run(hero,node,seed,'balanced','predictive',false,hero!=='warrior',false,meta));
+  if (pair.some(r=>JSON.stringify(pair[0].entry)!==JSON.stringify(r.entry))) throw Error('Entry mismatch');
+  for (const result of pair) {
+   if (![suite==='act3'?'victory':'crossroad','gameover'].includes(result.status)) throw Error('Incomplete run '+result.status);
+   const {snapshots,hits,...summary}=result;
+   console.log(JSON.stringify({...summary,meta,received:hits.reduce((n,h)=>n+h.amount,0),
+    fatal:result.status==='gameover'?hits.at(-1)?.source:null,
+    bossHp:snapshots.find(s=>s.t>=360)?.hp, peak:Math.max(...snapshots.map(s=>s.alive))}));
+  }
+ }
+} else if (suite==='difficulty') {
  const offset = process.argv[4]==='holdout' ? 50000 : 0;
  for (const hero of trio) {
   if (process.argv[3] && hero!==process.argv[3]) continue;
@@ -132,7 +148,7 @@ if (suite==='difficulty') {
     if (baseline && baseline!==entry || second && entry!==JSON.stringify(direct.entry)) throw Error('Mismatched starting loadouts');
     baseline=entry;
     for (const result of [direct,control]) {
-     if (!['victory','gameover'].includes(result.status)) throw Error('Incomplete run '+node);
+     if (!['victory','crossroad','gameover'].includes(result.status)) throw Error('Incomplete run '+node);
      console.log(JSON.stringify(result));
     }
    }
@@ -142,12 +158,12 @@ if (suite==='difficulty') {
  // Smoke test with the previous priority experiment and no rerolls.
  for (const hero of trio) for (const node of routes) for (const seed of common) {
   const result=run(hero,node,seed,'balanced','predictive',false,hero!=='warrior');
-  if (!['victory','gameover'].includes(result.status)) throw Error('Incomplete run '+node);
+  if (!['victory','crossroad','gameover'].includes(result.status)) throw Error('Incomplete run '+node);
   console.log(JSON.stringify(result));
  }
-} else if (!['matched','full','mage','priority'].includes(suite)) throw Error('Choose matched, full, mage, priority or regions');
+} else if (!['matched','full','mage','priority'].includes(suite)) throw Error('Choose matched, full, mage, priority, difficulty, act2, act3 or regions');
 const modes: Act3Steering[] = focused ? ['legacy','predictive'] : ['legacy','tells','predictive'];
-if (suite!=='regions' && suite!=='difficulty') for (const hero of trio) {
+if (suite!=='act3' && suite!=='act2' && suite!=='regions' && suite!=='difficulty') for (const hero of trio) {
  if (focused && hero !== 'mage' || sensitivity && hero === 'warrior') continue;
  if (process.argv[3] && hero !== process.argv[3]) continue;
  for (const seed of suite==='matched' ? common : extended) {

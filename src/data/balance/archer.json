@@ -157,34 +157,28 @@
       "damageMultiplier": 15
     },
     "forkShot": {
-      "name": "대궁 사격",
-      "subtitle": "GREATBOW",
-      "description": "체력이 가장 많이 남은 적을 {charge}초간 조준합니다. 발사 거리 {threshold}px 이상이면 치명타가 됩니다.",
+      "name": "달빛 시위",
+      "subtitle": "MOONSTRING",
+      "description": "먼 적이 있던 곳에 {duration}초간 빛의 줄을 겁니다. 이동하며 줄에 닿는 적에게 {interval}초마다 피해를 줍니다.",
       "icon": "forkShot",
-      "color": "#ffca5a",
+      "color": "#95eaff",
       "damageByRank": [
-        95,
-        150,
-        215,
-        290
+        16,
+        24,
+        32,
+        46
       ],
       "cooldownByRank": [
-        6.5,
         6,
-        5.5,
-        5
+        5.6,
+        5.2,
+        4.6
       ],
-      "radius": 520,
+      "radius": 380,
       "effect": {
-        "charge": 0.6,
-        "threshold": 250,
-        "critical": [
-          1.5,
-          1.6,
-          1.7,
-          1.8
-        ],
-        "speed": 1100
+        "interval": 0.5,
+        "ticks": 6,
+        "halfWidth": 10
       }
     }
   }

@@ -56,7 +56,7 @@ export class Pilot {
     if (s.act === 1 || this.act3 !== 'predictive') {
      for (const shot of s.projectiles) if (shot.kind === 'enemy' && distance(future, shot) < 50) score -= 50;
     }
-    for (const h of s.hazards) if (h.owner === 'enemy' && !h.fired && distance(future, h) < h.radius + 20) score -= 180;
+    for (const h of s.hazards) if (h.owner === 'enemy' && (!h.fired || (h.kind==='poison' && !h.hitPlayer)) && distance(future, h) < h.radius + 20) score -= 180;
     if (threats) score -= threats(d);
     if (score > best) { best = score; chosen = d; }
    }

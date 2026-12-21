@@ -7,7 +7,7 @@ import { clamp, distance, normalize, unit } from './math';
 import { availableUpgrades, rollUpgrades } from './progression';
 import { MIXED_WAVE_RECOVERY, spawnInterval, chooseEnemyKind, MIDDLE_BOSS_WAVES, openingProgress, regularXpScale } from './encounters';
 import { archerHitLimit, attackSkillStats, warriorBlockLimit } from './skill-stats';
-import { actEnemyScale, actMiddleBossSchedule, branchNodesFor, chooseActEnemyKind, CROSSROAD_HUB, CROSSROAD_HOLD_SECONDS, CROSSROAD_TIME, CROSSROAD_TRAVEL, crossroadArrival, crossroadLane, crossroadPads, worldNodeById } from './world-map';
+import { actEnemyScale, actMiddleBossSchedule, branchNodesFor, chooseActEnemyKind, chooseReinforcement, CROSSROAD_HUB, CROSSROAD_HOLD_SECONDS, CROSSROAD_TIME, CROSSROAD_TRAVEL, crossroadArrival, crossroadLane, crossroadPads, worldNodeById } from './world-map';
 import { applyBlessing, applyRelic, emptyRelicStats, rollRelics } from './relics';
 import type { CombatFeedback, CombatSound, DamageCause, FieldShot, GroundField, Hazard, HeroId, SaveData, RunState, Vec, EnemyKind, Enemy, Projectile, Pickup, Effect, PassiveId, RunResult, SkillId, SkillShot, RunCheckpoint, WorldNodeId, RelicId, BlessingId } from './types';
 export interface SimulationOptions { singleAct?: boolean; checkpoint?: RunCheckpoint }
@@ -59,6 +59,9 @@ export class GameSimulation {
  private middleWaveXpBase = new Map<number, number>();
  private nextShamanAt = 0;
  private nextRegionalMoveAt = 0;
+ private nextScorpionAt = 0;
+ private nextEmberAt = 0;
+ private nextPursuerAt = 0;
  private parryTimer = 0;
  private vitalityTime = 0;
  private combatTime = 0;
@@ -212,7 +215,7 @@ export class GameSimulation {
    if (!s.finalSpawned && actTime >= s.nextBoss) this.spawnMiddleBossWave();
    this.moveEnemies(dt); if (p.hp <= 0) return;
   }
-  this.collectPickups();
+  this.collectPickups(dt);
   this.updateMeteorShower(dt);
   if (this.hasWon()) return;
   this.advanceDelayedSkills(dt);
@@ -268,6 +271,14 @@ export class GameSimulation {
    elite = !isBoss(kind) && this.random() < Math.min(.34, (s.act === 2 ? .14 : .20) + s.actElapsed / 2400);
    hp = cfg.hp * (kind === 'warden' ? node.finalHpScale * (1 + s.rank * .35) : actScale.hp * (1 + s.rank * .35)) * (elite ? 2.3 : 1);
    speed = cfg.speed * actScale.speed;
+   if (s.actNode === 'canyon_2') {
+    // Scorpions close slowly between dashes. The former ranged slot flanks on foot.
+    if (kind === 'goblin') speed *= .82;
+    if (kind === 'skeleton') speed *= 1.95;
+   }
+   if (s.actNode === 'citadel_3' && !isBoss(kind)) speed *= .9;
+   if (kind === 'skeleton' && s.actNode === 'citadel_3') speed *= 1.18;
+   if (kind === 'skeleton' && s.actNode === 'caldera_3') speed *= 1.65;
    damage = cfg.damage * (kind === 'warden' ? node.finalDamageScale : isBoss(kind) ? actScale.damage * .6 : .85 * actScale.damage) * (elite ? 1.3 : 1);
   }
   const enemy: Enemy = { id: ++this.serial, kind, x, y, hp, maxHp: hp, speed, damage, radius: cfg.radius * (elite ? 1.2 : 1), elite, timer: isBoss(kind) ? 3 : 1.8 + this.random(), phase: 'chase', aim: { x: 0, y: 1 }, hitFlash: 0, seed: this.random() * Math.PI * 2 };
@@ -337,11 +348,13 @@ export class GameSimulation {
   const doubleChance = act === 1 ? .12 * clamp((elapsed - 90) / 30, 0, 1) : (act === 2 ? .22 : .32);
   const count = !finalSpawned && this.random() < doubleChance ? 2 : 1;
   for (let i = 0; i < count && enemies.length < W.maxEnemies; i++) {
-   let kind: EnemyKind = finalSpawned ? (this.random() < .55 ? 'goblin' : 'bat')
+   let kind = finalSpawned ? chooseReinforcement(actNode, this.random())
     : act === 1 ? chooseEnemyKind(elapsed, this.random) : chooseActEnemyKind(actNode, actElapsed, this.random);
    if (kind === 'shaman') {
-    if ((act === 1 && elapsed < this.nextShamanAt) || enemies.some(enemy => enemy.kind === 'shaman' && enemy.hp > 0)) kind = 'brute';
-    else this.nextShamanAt = (act === 1 ? elapsed : actElapsed) + (act === 1 ? 18 : 13);
+    const now = act === 1 ? elapsed : actElapsed;
+    const onCooldown = now < this.nextShamanAt;
+    if (onCooldown || enemies.some(enemy => enemy.kind === 'shaman' && enemy.hp > 0)) kind = act === 1 ? 'brute' : actNode === 'ruins_3' ? 'bat' : 'goblin';
+    else this.nextShamanAt = now + (act === 1 ? 18 : 13);
    }
    const offset = this.random();
    // Count arrivals so double waves and seeded RNG cannot bias the split.
@@ -413,15 +426,21 @@ export class GameSimulation {
     if (!bossEntering && distance(e, p) < e.radius + W.playerRadius) this.damageEnemyContact(e);
     continue;
    }
-   if (s.act > 1 && !e.regionalMove && s.actElapsed >= this.nextRegionalMoveAt) {
+   const scorpion = s.actNode === 'canyon_2' && e.kind === 'goblin';
+   const readyAt = scorpion ? this.nextScorpionAt : this.nextPursuerAt;
+   if (s.act > 1 && !e.regionalMove && s.actElapsed >= Math.max(this.nextRegionalMoveAt, readyAt)) {
     e.regionalMove = planRegionalMove(e, s.actNode, p);
-    if (e.regionalMove) this.nextRegionalMoveAt = s.actElapsed + 5;
+    if (e.regionalMove) {
+     this.nextRegionalMoveAt = s.actElapsed + (s.act === 2 ? 2.4 : s.actNode === 'ruins_3' ? 2.4 : s.actNode === 'citadel_3' ? 4.5 : 3.5);
+     if (scorpion) this.nextScorpionAt = s.actElapsed + 4.8;
+     else if (s.act === 2) this.nextPursuerAt = s.actElapsed + (s.actNode === 'canyon_2' ? 4.8 : 3.6);
+    }
    }
    if (e.regionalMove) {
     const move = e.regionalMove;
     const done = advanceRegionalMove(e, move, dt);
     if (move.kind === 'rush' && move.elapsed > move.windup) {
-     if (move.elapsed - dt <= move.windup) this.onSound?.('grormDash');
+     if (move.elapsed - dt <= move.windup) this.onSound?.(scorpion ? 'scorpionDash' : 'grormDash');
      if (distance(e, p) < e.radius + W.playerRadius) this.damageEnemyContact(e);
     }
     if (!done) continue;
@@ -473,6 +492,78 @@ export class GameSimulation {
      }
     }
     else if (e.phase === 'recover') { speed = 0; if (e.timer <= 0) { e.phase = 'chase'; e.timer = BOSS_PATTERN.chase; } }
+   } else if (s.actNode === 'swamp_2' && e.kind === 'shaman') {
+    if (distance(e,p) < 200) speed = 0;
+    if (e.timer <= 0 && e.y > 80) {
+     if (!s.hazards.some(h => h.kind === 'poison')) {
+      this.addHazard(p, 43, 1.35, e.damage, 'enemy', 'poison', 'shamanImpact');
+      this.onEnemyAttack?.(e);
+      this.onSound?.('shamanCast');
+     }
+     e.timer = 5;
+    }
+   } else if (s.actNode === 'swamp_2' && e.kind === 'skeleton') {
+    const gap = distance(e,p);
+    if (gap < 230 && gap > 115) speed = 0;
+    if (e.timer <= 0 && e.y > 70 && gap > 65 && gap < 355) {
+     const shot = this.shoot(e,p,'enemy',e.damage,98,1,0,undefined,1,undefined,undefined,'venom');
+     if (shot) {
+      this.onEnemyAttack?.(e);
+      this.onSound?.('venomSpit');
+     }
+     e.timer = 3.8;
+    }
+   } else if (s.actNode === 'canyon_2' && e.kind === 'skeleton') {
+    // Approach a flank first, then commit to melee even if the hero keeps moving.
+    if (e.timer > 0 && distance(e,p) > 90) {
+     const side = e.x < p.x ? -1 : 1;
+     dir = unit(e, { x:clamp(p.x + side*136, 22, W.width-22), y:p.y });
+    } else e.timer = 0;
+   } else if (s.actNode === 'swamp_2' && e.kind === 'goblin') {
+    // Mushrooms converge into small groups before closing the last stretch.
+    if (distance(e,p) > 150) {
+     const leader = s.enemies.find(other => other.id < e.id && other.kind === 'goblin' &&
+      other.hp > 0 && distance(e,other) < 105 && distance(other,p) < distance(e,p));
+     if (leader) dir = unit(e, {x:leader.x*.75+p.x*.25, y:leader.y*.75+p.y*.25});
+    }
+   } else if (s.act === 3 && e.kind === 'skeleton') {
+    const gap = distance(p,e);
+    if (s.actNode === 'ruins_3') {
+     // Only the announced fan can fire. Other bowmen strafe while waiting.
+     if (gap >= 135 && gap < 250 && e.x > 24 && e.x < W.width-24) {
+      dir = { x:Math.sin(e.seed + s.elapsed*1.8)*.75, y:0 };
+     }
+    } else if (s.actNode === 'citadel_3') {
+     // Thorn stalkers curl around the pack, then close straight in.
+     if (gap > 140) {
+      const side = e.seed < Math.PI ? .25 : -.25;
+      dir = normalize(dir.x - side*dir.y,dir.y + side*dir.x);
+     }
+    } else if (e.timer <= 0 && gap < 86 && s.actElapsed >= this.nextEmberAt) {
+     this.addHazard(e,72,1.1,e.damage,'enemy','slam','emberBurst');
+     this.onEnemyAttack?.(e);
+     this.onSound?.('emberFuse');
+     e.timer = 4;
+     this.nextEmberAt = s.actElapsed + 3.8;
+    }
+   } else if (s.act === 3 && e.kind === 'shaman') {
+    if (distance(e,p) < 210) speed = 0;
+    if (e.timer <= 0 && e.y > 80) {
+     if (s.actNode === 'citadel_3') {
+      for (const side of [-1,1]) {
+       const spot = {x:clamp(p.x+side*96,20,W.width-20),y:p.y};
+       this.addHazard(spot,33,1.4,e.damage,'enemy','poison',side===1?'shamanImpact':undefined);
+      }
+     } else if (s.actNode === 'caldera_3') {
+      for (let i=-1;i<=1;i++) {
+       const spot = {x:p.x+dir.x*i*64, y:p.y+dir.y*i*64};
+       if (this.onScreen({...spot,radius:39})) this.addHazard(spot,39,1.32+i*.24,e.damage,'enemy','slam','emberBurst');
+      }
+     } else this.addHazard(p,46,1.45,e.damage,'enemy','slam','shamanImpact');
+     e.timer = s.actNode === 'citadel_3' ? 7 : 5.4;
+     this.onEnemyAttack?.(e);
+     this.onSound?.(s.actNode === 'caldera_3' ? 'emberFuse' : 'shamanCast');
+    }
    } else if (e.kind === 'shaman') {
     if (distance(e, p) < 200) speed = 0;
     if (e.timer <= 0 && e.y > 80) { this.addHazard({ ...p }, 43, 1.55, e.damage, 'enemy', 'slam', 'shamanImpact'); e.timer = 4.2; this.onEnemyAttack?.(e); this.onSound?.('shamanCast'); }
@@ -762,8 +853,8 @@ export class GameSimulation {
  private shoot(from: Vec, to: Vec, kind: Projectile['kind'], damage: number, speed: number, pierce: number, spread = 0, target?: number, pierceScale = 1, skillShot?: SkillShot, field?: FieldShot, sprite?: Projectile['sprite']) {
   const s = this.state; if (s.projectiles.length >= W.maxProjectiles) return false;
   const a = Math.atan2(to.y - from.y, to.x - from.x) + spread;
-  const radius = kind === 'magic' ? 7 : kind === 'blade' ? effects.blade.hitRadius : kind === 'arrow' && skillShot ? 6 : 4;
-  const shot: Projectile = { id: ++this.serial, x: from.x, y: from.y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, radius, damage, kind, life: 3.5, pierce, hit: new Set(), target, pierceScale, skillShot, field, sprite };
+  const radius = sprite === 'venom' ? 9 : kind === 'magic' ? 7 : kind === 'blade' ? effects.blade.hitRadius : kind === 'arrow' && skillShot ? 6 : 4;
+  const shot: Projectile = { id: ++this.serial, x: from.x, y: from.y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, radius, damage, kind, life: sprite === 'venom' ? 4 : 3.5, pierce, hit: new Set(), target, pierceScale, skillShot, field, sprite };
   s.projectiles.push(shot);
   return shot;
  }
@@ -777,10 +868,16 @@ export class GameSimulation {
    return true;
   }
   if (id === 'forkShot') {
-   if (s.greatbow) return false;
-   const marked = this.rankedTarget(p,radius);
-   if (!marked) return false;
-   s.greatbow = {target:marked.id, remaining:effects.forkShot.charge, damage, rank};
+   if (s.moonString) return false;
+   let target: Enemy | undefined, longest = -1;
+   for (const e of s.enemies) {
+    if (e.hp <= 0 || !this.onScreen(e)) continue;
+    const d = distance(p,e);
+    if (d <= radius && d > longest) { target = e; longest = d; }
+   }
+   if (!target) return false;
+   s.moonString = { anchor:{x:target.x,y:target.y}, elapsed:0, damage, soundAt:.16, nextHit:new Map() };
+   this.hitMoonString();
    return true;
   }
   if (id === 'duskSeal') {
@@ -911,21 +1008,38 @@ export class GameSimulation {
    this.onSound?.('sealEnd');
   }
  }
+ private hitMoonString() {
+  const { moonString:line, player:p, enemies } = this.state;
+  if (!line) return;
+  const { interval, halfWidth } = effects.forkShot;
+  const dx = line.anchor.x - p.x, dy = line.anchor.y - p.y;
+  const lengthSquared = dx*dx + dy*dy || 1;
+  let hit = false;
+  for (const e of enemies) {
+   if (e.hp <= 0 || (line.nextHit.get(e.id) ?? 0) > line.elapsed + 1e-9) continue;
+   const t = clamp(((e.x-p.x)*dx + (e.y-p.y)*dy) / lengthSquared,0,1);
+   const x = p.x+t*dx, y = p.y+t*dy;
+   if ((x-e.x)**2 + (y-e.y)**2 > (halfWidth + e.radius)**2) continue;
+   line.nextHit.set(e.id,line.elapsed + interval);
+   this.effect('shotImpact', {x,y}, 0x89faff, 14, .24, Math.atan2(dy,dx));
+   this.damageEnemy(e,line.damage,0,'tick');
+   hit = true;
+   if (this.hasWon()) return;
+  }
+  if (hit && line.elapsed >= line.soundAt) {
+   this.onSound?.('moonPluck');
+   line.soundAt = line.elapsed + .16;
+  }
+ }
  private advanceDelayedSkills(dt: number) {
   const s = this.state;
-  const bow = s.greatbow;
-  if (bow && (bow.remaining -= dt) <= 1e-9) {
-   delete s.greatbow;
-   const range = SKILLS.forkShot.radius;
-   const target = s.enemies.find(e => e.id === bow.target && e.hp > 0 && distance(e,s.player) <= range)
-    ?? this.rankedTarget(s.player,range);
-   if (target) {
-    const ef = effects.forkShot;
-    const critical = distance(s.player,target) >= ef.threshold;
-    const shot = this.shoot(s.player,target,'arrow',bow.damage*(critical ? ef.critical[bow.rank-1] : 1),
-     ef.speed,1,0,target.id,1,'greatbow');
-    if (shot) { shot.critical = critical; this.onSound?.('bowRelease'); }
-   } else this.skillTimers.forkShot = 0;
+  const string = s.moonString;
+  if (string) {
+   string.elapsed += dt;
+   const {ticks,interval} = effects.forkShot;
+   if (string.elapsed + 1e-9 >= ticks*interval) delete s.moonString;
+   else this.hitMoonString();
+   if (this.hasWon()) return;
   }
   const relay = this.relay;
   if (relay && this.combatTime+1e-9 >= relay.next) {
@@ -1056,7 +1170,7 @@ export class GameSimulation {
    }
    if (shot.target) {
     const marked = s.enemies.find(e => e.id === shot.target && e.hp > 0 && !shot.hit.has(e.id));
-    const targetedArrow = shot.skillShot === 'deadeye' || shot.skillShot === 'greatbow';
+    const targetedArrow = shot.skillShot === 'deadeye';
     if (targetedArrow && !marked) { shot.life = 0; continue; }
     const enemy = marked ?? this.nearest(shot, weaponRules.mage.retargetRange, shot.hit);
     if (enemy) {
@@ -1077,7 +1191,7 @@ export class GameSimulation {
    }
    const length = Math.hypot(dx, dy), ux = dx / (length || 1), uy = dy / (length || 1);
    const impacts: { enemy: Enemy; entry: number }[] = [];
-   const markedOnly = shot.evolution === 'shard' || shot.skillShot === 'deadeye' || shot.skillShot === 'greatbow';
+   const markedOnly = shot.evolution === 'shard' || shot.skillShot === 'deadeye';
    for (const e of s.enemies) {
     if (e.hp <= 0 || shot.hit.has(e.id) || (markedOnly && e.id !== shot.target)) continue;
     const x = e.x - startX, y = e.y - startY;
@@ -1115,7 +1229,6 @@ export class GameSimulation {
      e.chilledUntil = s.elapsed + shot.chill.duration;
      if (shot.hit.size === 1) this.onSound?.('pierce');
     }
-    if (shot.skillShot === 'greatbow') this.effect('deadeye', e, 0xffc043, 24, .32, angle);
     this.damageEnemy(e, shot.damage + (shot.chill?.damage ?? 0), shot.evolution === 'blade' ? weaponRules.warrior.knockback : 4,
      { angle, heavy:shot.critical, critical:shot.critical });
     if (this.hasWon()) break;
@@ -1176,7 +1289,7 @@ export class GameSimulation {
  private inGroundField(field: GroundField, enemy: Enemy) {
   return Math.hypot(enemy.x - field.x, enemy.y - field.groundY - this.state.scroll) < field.radius + enemy.radius;
  }
- private onScreen({ x, y, radius }: Enemy) {
+ private onScreen({ x, y, radius }: Vec & { radius:number }) {
   return x + radius > 0 && x - radius < W.width && y + radius > 0 && y - radius < W.height;
  }
  private updateMeteorShower(dt: number) {
@@ -1222,21 +1335,31 @@ export class GameSimulation {
   s.groundFields = s.groundFields.filter(field => field.remaining > 1e-9);
  }
  private addHazard(center: Vec, radius: number, delay: number, damage: number, owner: Hazard['owner'], kind: Hazard['kind'], impactSound?: CombatSound, waves = 1, formation?: Hazard['formation']) {
-  if (this.state.hazards.length < W.maxHazards) this.state.hazards.push({ id: ++this.serial, x: center.x, y: center.y, radius, delay, life: delay * waves + .45, damage, owner, kind, fired: false, windup: delay, impactSound, ...(formation ? { formation } : {}), ...(waves > 1 ? { wavesLeft: waves } : {}) });
+  if (this.state.hazards.length < W.maxHazards) this.state.hazards.push({ id: ++this.serial, x: center.x, y: center.y, radius, delay, life: delay * waves + (kind === 'poison' ? 2.4 : .45), damage, owner, kind, fired: false, windup: delay, impactSound, ...(formation ? { formation } : {}), ...(waves > 1 ? { wavesLeft: waves } : {}) });
  }
  private updateHazards(dt: number, frozen: boolean) {
   for (const h of this.state.hazards) {
    if (this.state.player.hp <= 0) break;
    if (frozen && h.owner === 'enemy') continue;
    h.delay -= dt; h.life -= dt;
+   if (h.kind === 'poison') {
+    if (h.delay > 0 || h.life <= 0) continue;
+    if (!h.fired && h.impactSound) this.onSound?.(h.impactSound);
+    h.fired = true;
+    if (!h.hitPlayer && this.state.player.invincible <= 0 && distance(h,this.state.player) < h.radius) {
+     h.hitPlayer = true;
+     this.damagePlayer(h.damage,'ground',h);
+    }
+    continue;
+   }
    if (h.kind === 'vines') {
     if (h.delay > 0 || h.life <= 0) continue;
     if (!h.fired) this.onSound?.('briarImpact');
     h.fired = true;
     const p = this.state.player;
     const dx = Math.abs(p.x - h.x), dy = Math.abs(p.y - h.y);
-    if (!h.vineHit && p.invincible <= 0 && (h.horizontal ? dy : dx) < FLOWER_VINES.halfWidth && (h.horizontal ? dx : dy) < FLOWER_VINES.halfHeight) {
-     h.vineHit = true;
+    if (!h.hitPlayer && p.invincible <= 0 && (h.horizontal ? dy : dx) < FLOWER_VINES.halfWidth && (h.horizontal ? dx : dy) < FLOWER_VINES.halfHeight) {
+     h.hitPlayer = true;
      this.damagePlayer(h.damage, 'ground', h);
     }
     continue;
@@ -1292,7 +1415,7 @@ export class GameSimulation {
   if (enemy.kind === 'warden') {
    this.goldRaw += CAMPAIGN.clearGold * (1 + s.rank * .5) * (s.act === 3 ? 1.5 : s.act === 2 ? 1.25 : 1);
    s.gold = Math.floor(this.goldRaw);
-   delete s.greatbow; this.relay = undefined;
+   delete s.moonString; this.relay = undefined;
    s.timeStopRemaining = 0; s.choices = []; s.projectiles = []; s.hazards = []; s.groundFields = []; s.meteorShower = undefined; this.pendingChoices = 0; this.pendingKillXp = [];
    if (!s.singleAct && s.act < 3) {
     s.withdrawn += s.enemies.filter(other => other !== enemy && other.hp > 0).length;
@@ -1359,15 +1482,26 @@ export class GameSimulation {
    } else return;
   }
   // Ground-space Y remains fixed while the camera scrolls down the field.
-  const pickup = { kind, gold,
-   x: clamp(enemy.x, W.margin, W.width - W.margin), groundY: clamp(enemy.y, W.minY, W.height - W.margin) - s.scroll };
+  const dropY = clamp(enemy.y, W.minY, W.height - W.margin);
+  const toss = kind === 'chest' && dropY > PICKUPS.chestLandingY;
+  const pickup: Pickup = { kind, gold,
+   ...(toss ? { toss: {from:dropY, progress:0} } : {}),
+   x: clamp(enemy.x, W.margin, W.width - W.margin), groundY: (toss ? PICKUPS.chestLandingY : dropY) - s.scroll };
   s.pickups.push(pickup);
   if (kind === 'chest') this.onFeedback?.({ kind: enemy.middleWave === MIDDLE_BOSS_WAVES[0].at ? 'firstChest' : 'chest', pickup });
  }
- private collectPickups() {
+ private collectPickups(dt:number) {
   const s = this.state, p = s.player;
   const radius = PICKUPS.radius * (1 + s.relicStats.magnetBonus);
   s.pickups = s.pickups.filter(pickup => {
+   if (pickup.toss) {
+    pickup.toss.progress += dt / PICKUPS.chestFlight;
+    pickup.groundY = PICKUPS.chestLandingY - s.scroll;
+    if (pickup.toss.progress < 1 - 1e-9) return true;
+    delete pickup.toss;
+    this.effect('chestPickup', { x:pickup.x, y:PICKUPS.chestLandingY }, 0xffcf60, 38, .46);
+    this.onSound?.('chestLand');
+   }
    const y = pickup.groundY + s.scroll;
    if (y > W.height + radius) return false;
    if (Math.hypot(p.x - pickup.x, p.y - y) > radius) return true;
@@ -1493,7 +1627,7 @@ export class GameSimulation {
   const schedule = actMiddleBossSchedule(next.id);
   this.combo = undefined;
   this.relay = undefined;
-  delete s.greatbow;
+  delete s.moonString;
   s.act = next.act;
   s.actNode = next.id;
   s.actElapsed = 0;
@@ -1513,6 +1647,9 @@ export class GameSimulation {
   this.spawnTimer = 1.2;
   this.nextShamanAt = 0;
   this.nextRegionalMoveAt = 0;
+  this.nextScorpionAt = 0;
+  this.nextEmberAt = 0;
+  this.nextPursuerAt = 0;
   s.player.x = W.width / 2;
   s.player.y = 515;
   s.crossroadChoice = next.id;

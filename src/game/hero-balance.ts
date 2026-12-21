@@ -21,7 +21,7 @@ export const effects = {
 const pct = (fraction: number) => Number((100 * fraction).toFixed(3));
 const descriptions: Partial<Record<SkillId, Record<string, number>>> = {
  bash: { cap: pct(effects.bash.maxHpRatio) },
- forkShot: { charge: effects.forkShot.charge, threshold: effects.forkShot.threshold },
+ forkShot: { duration: effects.forkShot.interval * effects.forkShot.ticks, interval: effects.forkShot.interval },
  fire: { duration: Number((effects.fire.ticks * effects.fire.interval).toFixed(3)) },
  blade: { loss: pct(1 - effects.blade.pierceScale) }, rain: { interval: effects.rain.interval, waves: effects.rain.waves, duration: Number((effects.rain.interval * effects.rain.waves).toFixed(3)) },
  whirl: { interval: effects.whirl.interval },

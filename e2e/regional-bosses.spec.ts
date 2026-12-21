@@ -67,3 +67,44 @@ test('regional bosses use their own textures during combat and defeat on a phone
   } finally { await board.close(); }
  } finally { await page.close(); }
 });
+
+test('a chest from a low charge lands above the bottom while Act 3 hazards stay readable', async ({browser},info) => {
+ const page=await browser.newPage({viewport:{width:360,height:740},isMobile:true,hasTouch:true});
+ const errors:string[]=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ try {
+  await page.clock.install();
+  await page.route('**/chest-e2e',route=>route.fulfill({contentType:'text/html',
+   body:'<meta name="viewport" content="width=device-width"><div id="app"></div><script type="module">import "/src/style.css"; import {App} from "/src/ui/app.ts"; window.worldApp=new App(document.querySelector("#app"));</script>'}));
+  await page.goto('/chest-e2e');
+  await page.locator('[data-action="embark"]').tap();
+  await page.locator('[data-action="start"]').tap();
+  await page.clock.runFor(250);
+  for(const node of ['citadel_3','caldera_3'] as const) {
+   await page.evaluate(node=>{
+    const {sim}=(window as unknown as Host).worldApp, s=sim.state;
+    Object.assign(s,{act:3,actNode:node,actElapsed:15,elapsed:975,xpNext:1e7,
+     enemies:[],projectiles:[],pickups:[],hazards:[],effects:[]});
+    Object.assign(sim,{attackTimer:999,spawnTimer:999});
+    const boss=sim.spawnEnemy('boss',124,734)!;
+    sim.damageEnemy(boss,boss.hp);
+    sim.spawnEnemy('shaman',135,206)!.timer=0;
+    sim.spawnEnemy('skeleton',s.player.x-62,s.player.y-42)!.timer=0;
+   },node);
+   await page.clock.runFor(150);
+   const chest=()=>page.evaluate(()=>{
+    const s=(window as unknown as Host).worldApp.sim.state;
+    return {moving:!!s.pickups[0].toss,y:s.pickups[0].groundY+s.scroll,spots:s.hazards.length};
+   });
+   expect((await chest()).moving).toBe(true);
+   await page.clock.runFor(330);
+   const landed=await chest();
+   expect(landed.moving).toBe(false);
+   expect(landed.y).toBeGreaterThanOrEqual(598);
+   expect(landed.y).toBeLessThan(625);
+   expect(landed.spots).toBe(node==='citadel_3'?2:4);
+   await page.screenshot({path:info.outputPath(node+'-chest.png')});
+  }
+  expect(errors).toEqual([]);
+ } finally {await page.close();}
+});

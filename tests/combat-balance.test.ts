@@ -822,10 +822,10 @@ it.each([
   sim.state.timeStopRemaining = 1;
   sim.update(.01);
   const damage = attackSkillStats(skill, rank, sim.power, sim.haste).damage;
-  if(hero==='archer') frames(sim,.66);
-  const hits = hero === 'warrior' ? [2,0,0,0] : hero === 'archer' ? [1,0,0,0] : [0,0,1,0];
+  if(hero==='archer') expect(sim.state.moonString?.anchor.y).toBe(p.y-72);
+  const hits = hero === 'warrior' ? [2,0,0,0] : hero === 'archer' ? [1,1,1,0] : [0,0,1,0];
   enemies.forEach((enemy, i) => expect(enemy.maxHp - enemy.hp).toBeCloseTo(damage * hits[i]));
-  expect(sim.state.effects.some(effect => effect.kind === (skill==='forkShot'?'deadeye':skill))).toBe(true);
+  expect(sim.state.effects.some(effect => effect.kind === (skill==='forkShot'?'shotImpact':skill))).toBe(true);
  }
 });
 

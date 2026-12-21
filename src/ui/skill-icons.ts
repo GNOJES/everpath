@@ -14,7 +14,7 @@ const emblems: Record<SkillId | PassiveId | 'sword' | 'bow' | 'staff', Emblem> =
  lunge: ['#65442c', '<path fill="#f6b63f" d="m2 16 20-12-14 16z"/><path stroke="#fff4b3" d="m5 17 16-12"/><path stroke="#d88e51" d="m2 10 7-3m5 11 6-4"/>'],
  quake: ['#523b31', '<ellipse cx="12" cy="15" rx="9" ry="5" stroke="#edb26e"/><path stroke="#f5d99d" d="m12 10-3 4 3 1-4 5m5-6 3 1 2-2"/><path fill="#bc8c60" d="m3 7 3-4 2 6zm12-2 3-3 2 4z"/>'],
  twinCut: ['#673d34', '<path stroke="#ffe0a6" stroke-width="2.5" d="M5 3q17 9 0 18M18 3Q4 12 18 20"/>'],
- forkShot: ['#563047', '<path d="M3 4Q21 3 20 21L4 20Z" stroke="#ffd153" stroke-width="2"/><path d="M4 20 19 5" stroke="#fff5ac" stroke-width="2"/><path fill="#fff5ac" d="m21 3-2 8-6-6z"/>'],
+ forkShot: ['#283664', '<path d="M20 3A7 7 0 1 0 21 12A6 6 0 0 1 20 3" fill="#fff7c0"/><path d="M4 20L16 8" stroke="#51d9fe" stroke-width="3"/><path d="M4 20L16 8M5 8V14M2 11H8M13 15V21M10 18H16" stroke="#e6feff" stroke-width="1.4"/>'],
  duskSeal: ['#543661', '<circle cx="12" cy="12" r="9" stroke="#ca85ff"/><path fill="#f7c5ff" d="m12 4 5 8-5 8-5-8z"/>'],
  sunder: ['#3b3e4a', '<path fill="#a2c2ce" d="m4 5 7 1-2 7 2 6-6-4zm10 1 6 1-2 10-6 3 4-8z"/><path stroke="#ffb25f" stroke-width="2" d="m16 2-5 8 3 1-5 10"/>'],
  multishot: ['#5b3c29', '<path stroke="#ffdaa0" stroke-width="1.8" d="m11 20-6-12m7 10V4m1 15 6-11"/><path fill="#f6a255" d="M3 5l5 3-4 2zm9-3 3 5H9zm9 3-1 6-4-3z"/>'],

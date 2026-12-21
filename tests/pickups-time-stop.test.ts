@@ -225,3 +225,30 @@ describe('time-stop pocket watch', () => {
   expect(new GameSimulation('warrior', save).state.timeStopCharges).toBe(2);
  });
 });
+
+it('arcs a low boss chest up, pays only on contact and gives four seconds after landing',()=>{
+ const sim=new GameSimulation('archer',parseSave(null),()=>.5);
+ const s=sim.state;
+ Object.assign(sim,{attackTimer:999,spawnTimer:999});
+ Object.assign(s,{act:2,actNode:'swamp_2',xpNext:1e6});
+ const sounds:string[]=[];
+ sim.onSound=id=>sounds.push(id);
+ const boss=sim.spawnEnemy('briar',70,734)!;
+ sim.damageEnemy(boss,1e6);
+ const chest=s.pickups[0], gold=s.gold;
+ expect(chest.toss?.from).toBe(734);
+ for(let i=0;i<6;i++) sim.update(.05);
+ expect(chest.toss).toBeDefined();
+ sim.update(.05);
+ expect(chest.toss).toBeUndefined();
+ expect(chest.groundY+s.scroll).toBeCloseTo(598);
+ expect(sounds.filter(id=>id==='chestLand')).toHaveLength(1);
+ for(let i=0;i<80;i++) sim.update(.05);
+ expect(s.pickups).toContain(chest);
+ expect(s.gold).toBe(gold);
+ s.player.x=70; s.player.y=WORLD.height-WORLD.margin;
+ sim.update(.01);
+ sim.update(.01);
+ expect(s.gold).toBe(gold+chest.gold);
+ expect(s.pickups).toHaveLength(0);
+});

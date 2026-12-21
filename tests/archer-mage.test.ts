@@ -61,25 +61,36 @@ it('does not stretch a telegraphed charge', () => {
  expect(e.timer).toBeCloseTo(.25);
 });
 
-it.each([[249,290],[250,522]])('greatbow tests the %i px boundary at release and ignores intervening enemies', (distance,damage) => {
- const {s,target,ticks}=setup('archer');
- s.timeStopRemaining=3; s.skills.forkShot=4;
- const e=target(distance),screen=target(100,1000);
- ticks(37);
- expect(s.projectiles.find(a=>a.skillShot==='greatbow')?.damage).toBeCloseTo(damage);
- ticks(22);
- expect(e.hp).toBeCloseTo(3000-damage);
- expect(screen.hp).toBe(1000);
+it('keeps a fixed anchor through the target death and sweeps the line with the archer', () => {
+ const {s,p,target,ticks}=setup('archer');
+ s.timeStopRemaining=4; s.skills.forkShot=4;
+ const fixed=target(300,1), other=target(150), beyond=target(400);
+ other.x+=60;
+ ticks(1);
+ expect(fixed.hp).toBeLessThanOrEqual(0);
+ expect(s.moonString?.anchor).toEqual({x:p.x,y:p.y-300});
+ expect(other.hp).toBe(3000);
+ p.x+=120;
+ ticks(1);
+ expect(other.hp).toBe(2954);
+ p.x-=120;
+ ticks(48);
+ expect(other.hp).toBe(2954);
+ expect(beyond.hp).toBe(3000);
 });
 
-it('allows backing away during the draw to gain a critical hit', () => {
+it('limits each enemy to six ticks, even during time stop, with no overlapping string', () => {
  const {s,target,ticks}=setup('archer');
- s.timeStopRemaining=3; s.skills.forkShot=4;
- const e=target(235);
- ticks(37,1);
- expect(s.projectiles.some(a=>a.critical)).toBe(true);
- ticks(25);
- expect(e.hp).toBeCloseTo(2478);
+ s.timeStopRemaining=4; s.skills.forkShot=4;
+ const e=target(210), close=target(70);
+ ticks(30);
+ expect(e.hp).toBe(2954);
+ ticks(1);
+ expect(e.hp).toBe(2908);
+ ticks(150);
+ expect(s.moonString).toBeUndefined();
+ for(const enemy of [e,close]) expect(enemy.hp).toBe(3000-6*46);
+ expect(s.projectiles).toHaveLength(0);
 });
 
 it('loses the delayed explosion if burn kills the target and never splashes', () => {

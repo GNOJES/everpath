@@ -25,7 +25,7 @@ function primaryStats(sim: GameSimulation, id: SkillId, rank: number): Stat[] {
  }
  const { damage } = attackSkillStats(id, rank, sim.power, sim.haste);
  if (id === 'pierce') return [{label:'냉기 피해',value:'+'+number(damage)},{label:'빙결',value:seconds(effects.pierce.freeze[rank-1])}];
- if (id === 'forkShot') return [{label:'피해',value:number(damage)},{label:'치명타',value:number(damage*effects.forkShot.critical[rank-1])}];
+ if (id === 'forkShot') return [{label:'접촉 피해',value:number(damage)},{label:'최대 '+effects.forkShot.ticks+'회',value:number(damage*effects.forkShot.ticks)}];
  if (id === 'duskSeal') return [{label:'첫 피해',value:number(damage)},{label:'최대',value:effects.duskSeal.targets[rank-1]+'명'}];
  if (id === 'blastArrow') return [{ label: '폭발 피해', value: number(damage) }, { label: '장판 1회 피해', value: number(damage * ARCHER_FIELDS.burnDamageScale) }];
  if (id === 'rain' || id === 'meteor') {
@@ -91,7 +91,7 @@ function extraSkillValues(sim: GameSimulation, id: SkillId, rank: number): strin
   case 'lunge': return [interval, `찌르기 거리 ${radius}`];
   case 'quake': return [interval, `강타 반경 ${radius}`, `기절 ${effects.quake.stun}초 후 ${percent(effects.quake.slow)} 감속`];
   case 'twinCut': return [interval, '동일 대상 2타', `사거리 ${radius}`];
-  case 'forkShot': return [interval, `사거리 ${radius} · 치명타 ${percent(effects.forkShot.critical[index])}`];
+  case 'forkShot': return [interval, `고정 거리 ${radius}px · ${seconds(effects.forkShot.interval)} 간격`];
   case 'duskSeal': return [interval, `사거리 ${radius} · 전이 ${effects.duskSeal.bounceRange}px`, `${seconds(effects.duskSeal.interval)}마다 직전 피해의 ${percent(effects.duskSeal.retention[index])}`];
   case 'sunder': return [interval, `사거리 ${radius}`];
   case 'multishot': return [interval, `화살 ${cfg.count + (level - 1) * effects.multishot.countStep}발`];

@@ -70,6 +70,7 @@ export class OpeningFeedback {
     this.chests.delete(chest);
     continue;
    }
+   if (chest.toss) continue;
    const { x, groundY } = chest, y = groundY + s.scroll;
    if (y >= 0 && y < W.height - 8) {
     const pulse = .6 + .4 * Math.sin(clock * 6) ** 2;

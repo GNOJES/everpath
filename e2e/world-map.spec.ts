@@ -166,16 +166,16 @@ for (const [theme, role, action] of [
    }, theme);
    await page.clock.runFor(100);
    await page.locator('[data-action="relic"]').first().tap();
-   await page.evaluate(role => {
+   const roles = (['brute','skeleton','shaman','goblin','bat'] as const).filter(kind=>theme!=='canyon'||kind!=='shaman');
+   await page.evaluate(({role,roles}) => {
     const {sim} = (window as unknown as {worldApp:{sim:import('../src/game/simulation').GameSimulation}}).worldApp;
-    const roles = ['brute','skeleton','shaman','goblin','bat'] as const;
     let i = 0;
     for (const kind of roles) {
      const special = kind === role;
      const enemy = sim.spawnEnemy(kind, special ? 216 : 76+i++*94, special ? (kind === 'brute' ? 414 : 303) : 195)!;
      if (special) { enemy.timer = 0; enemy.hp = enemy.maxHp = 500; }
     }
-   }, role);
+   }, {role,roles});
    await page.clock.runFor(650);
    const visual = await page.evaluate(() => {
     const {scene,sim} = (window as unknown as {worldApp:{
@@ -187,7 +187,7 @@ for (const [theme, role, action] of [
    });
    expect(visual.terrain).toBe('terrain-'+theme);
    expect(visual.track).toBe(theme);
-   expect(visual.actors).toEqual(expect.arrayContaining(['brute','skeleton','shaman','goblin','bat'].map(role=>theme+'-'+role)));
+   expect(visual.actors).toEqual(expect.arrayContaining(roles.map(role=>theme+'-'+role)));
    expect(visual.action).toBe(action);
    await page.screenshot({path:'test-results/region-'+theme+'.png'});
   } finally { await page.close(); }

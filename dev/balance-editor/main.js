@@ -196,6 +196,7 @@ function render() {
    for (const [theme, roster] of Object.entries(regionalArt)) {
     const label = labels[theme];
     const model = roster[kind];
+    if (!model) continue;
     const icon = el('canvas');
     icon.width = icon.height = 40;
     const ctx = icon.getContext('2d');

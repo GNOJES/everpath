@@ -54,7 +54,7 @@ const archer = object({
   windWard: object({...labels,effect:object({radius:ranks(positive),slow:ranks(ratio)})}),
   ricochet: attack({...reach,count,effect:object({bounceRange:positive,damageRetention:ratio})}, ['retained']),
   blastArrow: attack({...reach,effect:object({...projectile,aimRange:positive,duration,interval:positive,tickScale:nonNegative})}, ['interval']),
-  deadeye: attack(reach), forkShot: object({...ranked,description:description(['charge','threshold']),effect:object({...projectile,charge:positive,threshold:positive,critical:ranks(positive.min(1))})}),
+  deadeye: attack(reach), forkShot: object({...ranked,description:description(['duration','interval']),effect:object({interval:positive,ticks:count.max(40),halfWidth:positive})}),
  }),
 });
 const mage = object({

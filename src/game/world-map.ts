@@ -53,7 +53,7 @@ export const WORLD_NODES: WorldNode[] = [
   shortName: '안개 늪지',
   theme: 'swamp',
   duration: laterActDuration,
-  summary: '독안개 습지 · 06:00 말라크',
+  summary: '독방울과 도약 · 06:00 말라크',
   bossName: '역병 군주 말라크',
   bossStyle: 'malak',
   finalHpScale: 1.55,
@@ -71,7 +71,7 @@ export const WORLD_NODES: WorldNode[] = [
   shortName: '가시 협곡',
   theme: 'canyon',
   duration: laterActDuration,
-  summary: '붉은 절벽 · 06:00 크라그',
+  summary: '돌진과 포위 · 06:00 크라그',
   bossName: '바위 비룡 크라그',
   bossStyle: 'krag',
   finalHpScale: 1.62,
@@ -89,7 +89,7 @@ export const WORLD_NODES: WorldNode[] = [
   shortName: '달빛 유적',
   theme: 'ruins',
   duration: laterActDuration,
-  summary: '월식 제단 · 06:00 니크스',
+  summary: '부채꼴 사격 · 06:00 니크스',
   bossName: '월식 군주 니크스',
   bossStyle: 'nyx',
   finalHpScale: 2.35,
@@ -107,7 +107,7 @@ export const WORLD_NODES: WorldNode[] = [
   shortName: '뿌리 성채',
   theme: 'citadel',
   duration: laterActDuration,
-  summary: '심연 합류 · 06:00 태초 모르바',
+  summary: '뿌리와 포자 · 06:00 태초 모르바',
   bossName: '태초의 심장 모르바',
   bossStyle: 'heart',
   finalHpScale: 2.45,
@@ -125,7 +125,7 @@ export const WORLD_NODES: WorldNode[] = [
   shortName: '화염 제단',
   theme: 'caldera',
   duration: laterActDuration,
-  summary: '용암 심부 · 06:00 이그니스',
+  summary: '돌진과 연쇄 폭발 · 06:00 이그니스',
   bossName: '잿빛 군주 이그니스',
   bossStyle: 'ignis',
   finalHpScale: 2.55,
@@ -185,7 +185,8 @@ export function actEnemyScale(act: 1 | 2 | 3, actElapsed: number, nodeId?: World
    hp: 3.2 + bridge * 0.45 + ramp * (2.15 + offset * 4),
    damage: 1.83 + bridge * 0.17 + ramp * (0.75 + offset * 2),
    speed: 1.4 + bridge * 0.08 + ramp * 0.16,
-   xp: 1.65 + ramp * 0.45,
+   // Keep Act 3 entry near the previous level with fewer high-XP brutes.
+   xp: (1.65 + ramp * 0.45) * 1.38,
    spawnInterval: Math.max(0.28, 0.42 - bridge * 0.04 - ramp * 0.09),
   };
  }
@@ -193,7 +194,7 @@ export function actEnemyScale(act: 1 | 2 | 3, actElapsed: number, nodeId?: World
   hp: 5.45 + bridge * 0.65 + ramp * (2.6 + offset * 5),
   damage: 2.65 + bridge * 0.2 + ramp * (0.85 + offset * 2.5),
   speed: 1.6 + bridge * 0.06 + ramp * 0.14,
-  xp: 2.15 + ramp * 0.65,
+  xp: (2.15 + ramp * 0.65) * 1.38,
   spawnInterval: Math.max(0.23, 0.33 - bridge * 0.03 - ramp * 0.07),
  };
 }
@@ -210,20 +211,27 @@ export function actWaveTime(act: 1 | 2 | 3, actElapsed: number): number {
 export function chooseActEnemyKind(nodeId: WorldNodeId, actElapsed: number, rand: () => number): EnemyKind {
  const r = rand();
  if (nodeId === 'swamp_2') {
-  if (actElapsed < 150) return r < 0.26 ? 'shaman' : r < 0.5 ? 'bat' : r < 0.72 ? 'skeleton' : r < 0.88 ? 'brute' : 'goblin';
-  return r < 0.3 ? 'shaman' : r < 0.54 ? 'brute' : r < 0.76 ? 'skeleton' : 'bat';
+  return r < .35 ? 'bat' : r < .65 ? 'goblin' : r < .85 ? 'brute' : r < .95 ? 'skeleton' : 'shaman';
  }
  if (nodeId === 'canyon_2') {
-  if (actElapsed < 150) return r < 0.28 ? 'brute' : r < 0.56 ? 'goblin' : r < 0.78 ? 'bat' : r < 0.92 ? 'skeleton' : 'shaman';
-  return r < 0.34 ? 'brute' : r < 0.6 ? 'skeleton' : r < 0.82 ? 'bat' : 'shaman';
+  return r < .4 ? 'goblin' : r < .7 ? 'bat' : r < .9 ? 'brute' : 'skeleton';
  }
  if (nodeId === 'ruins_3') {
-  return r < 0.34 ? 'shaman' : r < 0.62 ? 'skeleton' : r < 0.82 ? 'bat' : 'brute';
+  return r < .32 ? 'bat' : r < .57 ? 'goblin' : r < .73 ? 'skeleton' : r < .94 ? 'brute' : 'shaman';
  }
  if (nodeId === 'caldera_3') {
-  return r < 0.38 ? 'brute' : r < 0.64 ? 'shaman' : r < 0.84 ? 'skeleton' : 'goblin';
+  return r < .38 ? 'goblin' : r < .62 ? 'bat' : r < .8 ? 'brute' : r < .95 ? 'skeleton' : 'shaman';
  }
- return r < 0.32 ? 'brute' : r < 0.62 ? 'shaman' : r < 0.84 ? 'skeleton' : 'bat';
+ return r < .3 ? 'goblin' : r < .52 ? 'brute' : r < .83 ? 'bat' : r < .94 ? 'skeleton' : 'shaman';
+}
+
+export function chooseReinforcement(node: WorldNodeId, roll: number): EnemyKind {
+ if (node === 'swamp_2') return roll < .6 ? 'bat' : 'goblin';
+ if (node === 'canyon_2') return roll < .65 ? 'goblin' : 'skeleton';
+ if (node === 'ruins_3') return roll < .7 ? 'bat' : 'skeleton';
+ if (node === 'citadel_3') return roll < .7 ? 'goblin' : 'skeleton';
+ if (node === 'caldera_3') return roll < .6 ? 'goblin' : 'bat';
+ return roll < .55 ? 'goblin' : 'bat';
 }
 
 export function actMiddleBossSchedule(nodeId: WorldNodeId): MiddleBossWaveSpec[] {

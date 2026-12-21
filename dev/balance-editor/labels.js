@@ -1,6 +1,6 @@
 export const labels = {
  damageByRank:'단계별 기본 피해 (강화 전)', cooldownByRank:'단계별 재사용 (초)', freeze:'빙결 시간 (초)', middleSlow:'중간보스 감속 비율', finalSlow:'막 보스 감속 비율',
- charge:'시위 당기는 시간 (초)', threshold:'치명타 최소 거리 (px)', critical:'치명타 배율', ticks:'지속 피해 횟수', burnShare:'총 피해 중 지속 피해 비율', retention:'전이 피해 유지 비율', targets:'총 대상 수',
+ halfWidth:'시위 판정 반폭 (px)', ticks:'지속 피해 횟수', burnShare:'총 피해 중 지속 피해 비율', retention:'전이 피해 유지 비율', targets:'총 대상 수',
  hero:'영웅 능력치', weapon:'기본무기', evolution:'무기 진화', unlockLevel:'최초 습득 원정 레벨', weaponUnlockLevels:'기본무기 단계별 최소 원정 레벨', evolutionUnlockLevel:'진화 최소 원정 레벨', skills:'고유 스킬', passives:'공통 패시브', effect:'고유 효과',
  name:'이름', title:'영문 칭호', role:'직업', subtitle:'영문 이름', description:'설명', approach:'플레이 안내', weaponLevelDescription:'기본무기 강화 문구', upgradeDescription:'기본무기 설명', cardDescription:'레벨업 카드 문구', icon:'아이콘 키', color:'표시 색상', bars:'소개 능력 막대',
  hp:'기본 체력', speed:'속도 (px/초)', weaponDamage:'기본무기 피해', skillPower:'스킬 위력', cooldown:'발동 간격 (초)', range:'사거리 (px)', projectileSpeed:'투사체 속도 (px/초)',

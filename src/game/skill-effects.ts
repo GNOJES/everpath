@@ -54,7 +54,6 @@ const arrowColors = {
  volley: { head: 0xfff2cc, shaft: 0xe6b370, feathers: 0xf9a64d, length: 16 },
  ricochet: { head: 0xdaf8ff, shaft: 0xb5d6e4, feathers: 0x53c4ff, length: 21 },
  deadeye: { head: 0xfff0b3, shaft: 0xffdda1, feathers: 0xe79841, length: 26 },
- greatbow: { head: 0xfff6b5, shaft: 0xf9ab29, feathers: 0xff7320, length: 40 },
  ice: { head: 0xe9ffff, shaft: 0x5ee4ff, feathers: 0x4ba9ff, length: 23 },
  blast: { head: 0xffc56a, shaft: 0xf3b080, feathers: 0xff6539, length: 21 },
  evolved: { head: 0xf2ffe0, shaft: 0xd8f8c3, feathers: 0x69ee9b, length: 25 },
@@ -83,9 +82,9 @@ function flightArrow(g: Phaser.GameObjects.Graphics, x: number, y: number, angle
 
 export function renderArrowShot(g: Phaser.GameObjects.Graphics, shot: Projectile, angle: number) {
  const style = shot.chill ? 'ice' : shot.evolution === 'arrow' ? 'evolved' : shot.skillShot;
- if (style === 'blast' || style === 'evolved' || style === 'greatbow' || style === 'ice') {
-  if (style === 'greatbow' || style === 'ice') {
-   const length = style === 'ice' ? 34 : 70;
+ if (style === 'blast' || style === 'evolved' || style === 'ice') {
+  if (style === 'ice') {
+   const length = 34;
    g.lineStyle(shot.critical ? 9 : 5, arrowColors[style].shaft, .52).lineBetween(
     shot.x,shot.y,shot.x-Math.cos(angle)*length,shot.y-Math.sin(angle)*length);
   }
@@ -573,22 +572,23 @@ export function renderSkillEffect(g: Phaser.GameObjects.Graphics, effect: Effect
  return true;
 }
 
-export function drawGreatbow(g: Phaser.GameObjects.Graphics, p:Vec, target:Vec, drawn:number, critical:boolean) {
- const angle=Math.atan2(target.y-p.y,target.x-p.x), dx=Math.cos(angle), dy=Math.sin(angle);
- const at=(reach:number,side:number) => ({x:p.x+dx*reach-dy*side, y:p.y-11+dy*reach+dx*side});
- const color=critical ? 0xffc633 : 0xd19056;
- const notch=at(12-drawn*24,0);
- for (const sign of [-1,1]) {
-  const arm=[at(26,0),at(24,sign*13),at(17,sign*25),at(5,sign*36)];
-  for(let i=0;i<3;i++) {
-   const a=arm[i],b=arm[i+1];
-   g.lineStyle(7-i,0x502338,1).lineBetween(a.x,a.y,b.x,b.y);
-   g.lineStyle(4-i,color,1).lineBetween(a.x,a.y,b.x,b.y);
-  }
-  g.lineStyle(1.6,0xfffce5,1).lineBetween(arm[3].x,arm[3].y,notch.x,notch.y);
+export function drawMoonString(g: Phaser.GameObjects.Graphics, p:Vec, anchor:Vec, time:number, duration:number, width:number, reduced:boolean) {
+ const {x,y}=anchor, dx=x-p.x, dy=y-p.y;
+ const length=Math.hypot(dx,dy)||1;
+ const alpha=Math.min(1,(duration-time)*6);
+ const phase=reduced ? 0 : time;
+ const pulse=.75+.25*Math.cos(phase*12);
+ g.lineStyle(width*2,0x5854dd,.22*alpha).lineBetween(p.x,p.y,x,y);
+ g.lineStyle(6,0x34badb,.62*alpha).lineBetween(p.x,p.y,x,y);
+ g.lineStyle(2,0xeeffff,alpha).lineBetween(p.x,p.y,x,y);
+ for (let i=0;i<7;i++) {
+  const t=(phase*.52+i/7)%1, offset=Math.sin(t*Math.PI)*Math.sin(phase*8+i)*5;
+  const sx=p.x+dx*t-dy/length*offset,sy=p.y+dy*t+dx/length*offset;
+  g.fillStyle(0xd7fdff,alpha).fillRect(sx-1,sy-4,2,8).fillRect(sx-4,sy-1,8,2);
  }
- const tip=at(51-drawn*20,0);
- flightArrow(g,tip.x,tip.y,angle,'greatbow');
- g.lineStyle(2,color,.95).strokeCircle(target.x,target.y-10,22-9*drawn);
- if (critical) g.fillStyle(0xffffbe,.9).fillCircle(tip.x,tip.y,3+3*drawn);
+ g.fillStyle(0x252661,.85*alpha).fillCircle(x,y,13);
+ g.lineStyle(2,0x9bfcff,alpha*pulse).strokeCircle(x,y,15);
+ g.fillStyle(0xfff9cb,alpha).fillCircle(x,y,10);
+ g.fillStyle(0x3a347b,alpha).fillCircle(x+4,y-3,9);
+ g.fillStyle(0xffffff,alpha).fillRect(x+5,y-8,2,8).fillRect(x+2,y-5,8,2);
 }

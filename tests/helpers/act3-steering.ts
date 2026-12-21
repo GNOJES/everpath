@@ -69,7 +69,9 @@ export function act3Threats(s: RunState, mode: Act3Steering) {
  const p = s.player, freeze = s.timeStopRemaining;
  const tells = mode === 'previous2' ? [] : s.enemies.filter(e => {
   if (e.hp <= 0 || !e.regionalMove) return false;
-  const second = e.regionalMove.kind==='leap' || e.regionalMove.kind==='burrow';
+  const kind = e.regionalMove.kind;
+  if (kind === 'rush') return true;
+  const second = kind === 'leap' || kind === 'burrow';
   return s.act === 2 ? second : !second;
  });
  const zones = s.enemies.flatMap(e => {

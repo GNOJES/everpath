@@ -28,7 +28,7 @@ export const wardenRingCount = (enraged: boolean) => enraged ? 14 : 10;
 
 export const CAMPAIGN = { finalAt: 600, approachAt: 585, reinforcementInterval: 4, maxReinforcements: 3, clearGold: 300, arenaHeal: .2, rankMax: 3 };
 export const TIME_STOP = { maxCharges: 3, duration: 2, prices: [180, 320, 500] };
-export const PICKUPS = { from: 180, healChance: .0028, maxHeals: 2, healFraction: .50, coinChance: .012, coinGold: 10, firstChestGold: 150, radius: 30 };
+export const PICKUPS = { chestLandingY: 598, chestFlight: .35, from: 180, healChance: .0028, maxHeals: 2, healFraction: .50, coinChance: .012, coinGold: 10, firstChestGold: 150, radius: 30 };
 export const REROLL_PRICES = [1500, 3000, 5000] as const;
 export const FLOWER_VINES = { offset: 72, halfWidth: 18, halfHeight: 72, delay: .95, duration: 1.1 };
 export const permanentLimit = (id: PermanentId) => id === 'timeStop' ? TIME_STOP.maxCharges : id === 'reroll' ? REROLL_PRICES.length : BALANCE.permanentMax;

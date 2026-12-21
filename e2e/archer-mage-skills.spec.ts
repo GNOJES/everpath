@@ -33,12 +33,12 @@ for (const hero of ['archer','mage'] as const) test(hero + ' renders new skills 
    await page.clock.runFor(ms);
    const state=await page.evaluate(() => {
     const s=(window as unknown as GameWindow).app.sim.state;
-    return {chilled:s.enemies.some(e=>(e.chilledUntil??0)>s.elapsed), aiming:!!s.greatbow,
+    return {chilled:s.enemies.some(e=>(e.chilledUntil??0)>s.elapsed), linked:!!s.moonString,
      marked:s.enemies.some(e=>!!e.brand), kills:s.kills, targetHp:s.enemies[0]?.hp};
    });
-   if (hero==='archer' && index===0) expect(state).toMatchObject({aiming:true,chilled:true});
+   if (hero==='archer' && index===0) expect(state).toMatchObject({linked:true,chilled:true});
    if (hero==='mage' && index===1) expect(state).toMatchObject({marked:true,kills:3});
-   if (index===2) expect(state.targetHp).toBeLessThan(2800);
+   if (index===2) expect(state.targetHp).toBeLessThan(hero==='archer'?2900:2800);
    await page.screenshot({path:info.outputPath(hero+'-'+index+'.png')});
   }
   expect(errors).toEqual([]);

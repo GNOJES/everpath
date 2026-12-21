@@ -1,6 +1,6 @@
 import { regionalBoss, type RegionalBoss } from './regional-bosses';
 import { loadBossTiles, drawBossArt, bossPose } from './regional-boss-art';
-import { renderFinalRegionMotes, renderFinalRegionTell } from './regional-effects';
+import { renderFinalRegionMotes, renderFinalRegionTell, renderPoisonPool } from './regional-effects';
 import { creatureFrames, regionalArt } from './regional-art';
 import Phaser from 'phaser';
 import blossoms from './assets/kenney/blossoms.png?no-inline';
@@ -19,7 +19,7 @@ import { GameAudio } from './audio';
 import { OpeningFeedback } from './opening-feedback';
 import { clamp } from './math';
 import { junctionTexture, drawSign } from './crossroad-art';
-import { drawGreatbow, renderArcherField, renderArrowRain, renderArrowShot, renderFrostAura, renderMageShot, renderMeteorShower, renderShield, renderSkillEffect, renderSkillShot, renderSwordCut, renderWindWard } from './skill-effects';
+import { drawMoonString, renderArcherField, renderArrowRain, renderArrowShot, renderFrostAura, renderMageShot, renderMeteorShower, renderShield, renderSkillEffect, renderSkillShot, renderSwordCut, renderWindWard } from './skill-effects';
 import { branchNodesFor, crossroadArrival, crossroadPads, worldNodeById } from './world-map';
 import type { InputObservation } from '../diagnostics/types';
 import type { BiomeTheme, BossStyle, Effect, Projectile, Enemy, EnemyKind, RunState, Vec } from './types';
@@ -287,10 +287,9 @@ export class ForestScene extends Phaser.Scene {
     else this.wardenSweep = undefined;
    }
    this.opening?.draw(this.fx, s, this.clock + this.endFxTime, this.combatEffectsEnabled && !this.reducedMotion.matches);
-   if (s.greatbow && !defeated) {
-    const target=s.enemies.find(e=>e.id===s.greatbow?.target);
-    if (target) drawGreatbow(this.fx,p,target,1-s.greatbow.remaining/effects.forkShot.charge,
-     Math.hypot(target.x-p.x,target.y-p.y)>=effects.forkShot.threshold);
+   if (s.moonString && !defeated) {
+    const {interval,ticks,halfWidth} = effects.forkShot;
+    drawMoonString(this.fx,p,s.moonString.anchor,s.moonString.elapsed,interval*ticks,halfWidth,this.reducedMotion.matches);
    }
    if (s.meteorShower && !defeated) renderMeteorShower(this.fx, s.meteorShower.elapsed);
    if (s.status !== 'crossroad' && p.shield) renderShield(this.fx, p.x, p.y - 12, SKILLS.shield.radius, .9);
@@ -678,6 +677,15 @@ export class ForestScene extends Phaser.Scene {
    const angle = Math.atan2(shot.vy, shot.vx);
    image.setPosition(shot.x, shot.y).setDepth(1600).setRotation(angle).setScale(shot.kind === 'blade' ? 1.8 : 1.45).clearTint();
    if (shot.kind === 'enemy') {
+    if (shot.sprite === 'venom' && !this.reducedMotion.matches) {
+     for (let step=1;step<=3;step++) {
+      const drift = Math.sin(shot.life*9+step)*3;
+      const x = shot.x - Math.cos(angle)*(9+step*4) + Math.sin(angle)*drift;
+      const y = shot.y - Math.sin(angle)*(9+step*4) - Math.cos(angle)*drift;
+      this.fx.fillStyle(0x543060,.7).fillCircle(x,y,4-step*.6);
+      this.fx.fillStyle(0xd4fa46,.9).fillCircle(x,y,3-step*.6);
+     }
+    }
     const rank = s.skills.windWard;
     if (rank && WIND_WARD.slow[rank - 1] > 0 && Math.hypot(shot.x - s.player.x, shot.y - s.player.y) <= WIND_WARD.radius[rank - 1]) {
      const dx = Math.cos(angle), dy = Math.sin(angle);
@@ -738,6 +746,23 @@ export class ForestScene extends Phaser.Scene {
   for (const h of s.hazards) {
    const hostile = h.owner === 'enemy', color = hostile ? 0xd92e61 : 0x4fc3f7;
    const progress = h.fired ? 1 : clamp(1 - h.delay / (h.windup ?? .65), 0, 1);
+   if (h.impactSound === 'emberBurst') {
+    const alpha = h.fired ? Math.min(1,h.life/.45) : 1;
+    foe.fillStyle(h.fired ? 0xff812a : 0x571833,.47*alpha).fillCircle(h.x,h.y,h.radius);
+    foe.lineStyle(4,0x561932,alpha).strokeCircle(h.x,h.y,h.radius);
+    foe.lineStyle(2,0xffb349,alpha).strokeCircle(h.x,h.y,h.radius);
+    foe.lineStyle(3,0xffed91,alpha).strokeCircle(h.x,h.y,h.radius*progress);
+    for (let i=0;i<7;i++) {
+     const a=i*2*Math.PI/7, r=h.radius*(h.fired ? 1-alpha : .87);
+     const x=h.x+r*Math.cos(a),y=h.y+r*Math.sin(a);
+     foe.fillStyle(0xffe972,alpha).fillTriangle(x-3,y+2,x+3,y+2,x+2,y-8);
+    }
+    continue;
+   }
+   if (h.kind === 'poison') {
+    renderPoisonPool(foe,h,progress,this.reducedMotion.matches);
+    continue;
+   }
    if (!hostile && h.kind === 'rain') {
     const waves = effects.rain.waves;
     renderArrowRain(ally, this.fx, h, progress, waves - (h.wavesLeft ?? 1));
@@ -768,9 +793,10 @@ export class ForestScene extends Phaser.Scene {
  }
  private renderPickups(s: RunState) {
   const g = this.fx;
-  for (const { x, groundY, kind } of s.pickups) {
-   const y = groundY + s.scroll;
-   const lift = y - 6;
+  for (const { x, groundY, kind, toss } of s.pickups) {
+   const t = toss?.progress ?? 1;
+   const y = (groundY + s.scroll)*t + (toss?.from ?? 0)*(1-t);
+   const lift = y - 6 - (this.reducedMotion.matches ? 0 : 192*t*(1-t));
    g.fillStyle(0x172927, .65).fillEllipse(x, y + 5, kind === 'chest' ? 43 : 28, 9);
    if (kind === 'chest') {
     g.fillStyle(0xffce63, .26).fillEllipse(x, y + 2, 66, 30);

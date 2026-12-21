@@ -97,6 +97,17 @@ export function createArt(scene: Phaser.Scene, storybook = false, pack?: Preview
   'oo           oro',
   '             o',
  ], { o: '#492c37', r: '#e05247', w: '#fff2d9', s: '#dca879' }));
+ add('venom', pixelSprite([
+  '       ooooo',
+  '     oollgggo',
+  '    olwweglggo',
+  ' ooolweellgggo',
+  'oggllelllggggo',
+  ' ooggllggggdgo',
+  '    ogggggddo',
+  '     ogddddo',
+  '       oooo',
+ ], { o:'#402450', d:'#7a348c', g:'#58ba5e', l:'#bbf430', e:'#e0ff81', w:'#ffffff' }));
  add('grorm-orb', canvas(11, 11, c => {
   rect(c, '#401b14', 2, 0, 7, 11);
   rect(c, '#401b14', 0, 2, 11, 7);

@@ -243,7 +243,7 @@ test('edits each new attack and previews its four ranks before saving', async ({
  await page.getByRole('button',{name:'공격별 상세',exact:true}).click();
  for (const [hero,book,id,name] of [
   ['전사','warrior','twinCut','쌍월 베기'],
-  ['궁수','archer','forkShot','대궁 사격'],
+  ['궁수','archer','forkShot','달빛 시위'],
   ['마법사','mage','duskSeal','황혼 인장'],
  ]) {
   await page.getByRole('button',{name:hero,exact:true}).click();
@@ -273,9 +273,9 @@ test('shows the real monster sprites and saves monster stats in the test snapsho
  await picker.selectOption('units.skeleton');
  const sprite = page.getByRole('img',{name:'해골 궁수'});
  await expect(page.locator(".monster-note canvas")).toHaveCount(5);
- await expect(page.locator(".monster-note")).toContainText("갈대 사수");
- await expect(page.locator(".monster-note")).toContainText("사막 궁병");
- for (const name of ['초승달 궁수','검은숲 추적자','화염 쇠뇌병']) await expect(page.locator('.monster-note')).toContainText(name);
+ await expect(page.locator(".monster-note")).toContainText("갈대 독침꾼");
+ await expect(page.locator(".monster-note")).toContainText("모래 암살자");
+ for (const name of ['초승달 궁수','검은숲 추적자','불씨 운반꾼']) await expect(page.locator('.monster-note')).toContainText(name);
  await expect(sprite).toBeVisible();
  const atlas = await sprite.evaluate(async element => {
   const url = getComputedStyle(element).backgroundImage.slice(5,-2);
@@ -413,7 +413,7 @@ test('previews the shield bash health ceiling and rejects one-shot settings', as
  await expect(detail).toContainText('최대 체력의 35%');
 });
 
-test('previews frost per basic shot, greatbow distance and the new mage tables',async({page})=>{
+test('previews frost per basic shot, moonstring contact and the new mage tables',async({page})=>{
  await page.goto(url);
  await page.getByRole('button',{name:'공격별 상세',exact:true}).click();
  const pick = name => page.getByRole('button',{name,exact:true}).click();
@@ -427,10 +427,10 @@ test('previews frost per basic shot, greatbow distance and the new mage tables',
  await expect(row.first()).toHaveText('36');
  await page.locator('[id="skills.pierce.damageByRank.3"]').fill('14');
  await expect(row.first()).toHaveText('36 → 42');
- await pick('대궁 사격');
- await expect(row).toHaveText(['522','5','104.4']);
- await page.locator('#preview-distance').fill('249');
- await expect(row).toHaveText(['290','5','58']);
+ await pick('달빛 시위');
+ await expect(row).toHaveText(['1,104','4.6','240']);
+ await page.locator('[id="skills.forkShot.effect.ticks"]').fill('3');
+ await expect(row).toHaveText(['1,104 → 552','4.6','240 → 120']);
  await pick('마법사');
  await pick('집중 낙뢰');
  await expect(row).toHaveText(['360','2.5','144']);
