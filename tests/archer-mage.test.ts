@@ -93,6 +93,23 @@ it('limits each enemy to six ticks, even during time stop, with no overlapping s
  expect(s.projectiles).toHaveLength(0);
 });
 
+it('leaves a three-second gap after the mastered string expires at 50% haste', () => {
+ const {s,target,ticks}=setup('archer');
+ s.skills.forkShot=4; s.passives.haste=5; s.timeStopRemaining=10;
+ const e=target(210);
+ ticks(1);
+ expect(s.moonString).toBeDefined();
+ ticks(180);
+ expect(s.moonString).toBeUndefined();
+ const hp=e.hp;
+ ticks(179);
+ expect(s.moonString).toBeUndefined();
+ expect(e.hp).toBe(hp);
+ ticks(2);
+ expect(s.moonString).toBeDefined();
+ expect(e.hp).toBe(hp-46);
+});
+
 it('loses the delayed explosion if burn kills the target and never splashes', () => {
  const {s,target,ticks}=setup('mage');
  s.timeStopRemaining=3; s.skills.fire=4;

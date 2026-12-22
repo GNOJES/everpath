@@ -27,11 +27,85 @@ function gem(g:Graphics,x:number,y:number,r:number,color:number) {
  g.fillStyle(ivory).fillRect(x-r,y-r,r,r);
 }
 
+// Thin highlights sit inside the damage outline. The outside edge stays readable during impact.
+function prism(g:Graphics,x:number,y:number,charge:number,alpha:number) {
+ const w=5+charge*5, h=w*1.65;
+ g.fillStyle(ink,alpha).fillTriangle(x-w-2,y,x,y-h-3,x+w+2,y)
+  .fillTriangle(x-w-2,y,x,y+h+3,x+w+2,y);
+ for (const side of [-1,1]) {
+  g.fillStyle(side<0 ? 0x887aff : 0xaffaff,alpha).fillTriangle(x+side*w,y,x,y-h,x,y+h);
+ }
+ g.lineStyle(2,0xffffff,alpha).lineBetween(x-w,y,x,y-h).lineBetween(x,y-h,x+w,y);
+ g.fillStyle(0xffffff,alpha).fillRect(x-2,y-3,4,6);
+}
+
+function thorn(g:Graphics,x:number,y:number,a:number,length:number,charge:number,alpha:number) {
+ const dx=Math.cos(a),dy=Math.sin(a);
+ let px=x,py=y;
+ for(let i=1;i<=8;i++) {
+  const side=i%2 ? 1 : -1;
+  const step=length*charge*i/8, bend=i===8 ? 0 : side*5*charge;
+  const tx=x+dx*step-dy*bend,ty=y+dy*step+dx*bend;
+  const width=12-i;
+  g.lineStyle(width+3,ink,alpha).lineBetween(px,py,tx,ty)
+   .lineStyle(width,0xbe3465,alpha).lineBetween(px,py,tx,ty)
+   .lineStyle(2,0xffdfa3,alpha).lineBetween(px,py,tx,ty);
+  if (i<8) g.fillStyle(0xffb89d,alpha).fillTriangle(px,py,tx,ty,
+   tx-dx*8-dy*side*14*charge,ty-dy*8+dx*side*14*charge);
+  px=tx;py=ty;
+ }
+}
+
+function fissure(g:Graphics,z:BossZone,t:number,charge:number,alpha:number) {
+ const {x,y,radius:r}=z;
+ for(let i=0;i<5;i++) {
+  const a=i*Math.PI*.4+x*.03,dx=Math.cos(a),dy=Math.sin(a);
+  const k=r*charge, mx=x+k*(dx*.48-dy*.18),my=y+k*(dy*.48+dx*.18);
+  const tx=x+k*dx,ty=y+k*dy;
+  g.lineStyle(6,ink,alpha).lineBetween(x,y,mx,my).lineBetween(mx,my,tx,ty)
+   .lineStyle(2,t>=0?0xffef89:0xff8235,alpha).lineBetween(x,y,mx,my).lineBetween(mx,my,tx,ty);
+  if (t>=0) {
+   const h=(9+6*Math.sin(t*16+i))*alpha;
+   g.fillStyle(0xff531c,alpha).fillTriangle(mx-6,my+3,mx+6,my+3,mx+dx*4,my-h-6);
+   g.fillStyle(0xffec78,alpha).fillRect(mx-2,my-h*.7,4,h*.7);
+  }
+ }
+}
+
+// Long walls land along the whole seam at once. Reserve moving arrows for directional strikes.
+function wall(g:Graphics,z:BossZone,t:number,charge:number,alpha:number) {
+ const rock=z.effect==='stone', {x,y,radius:r}=z;
+ const n=rock?16:13, step=(rock ? z.end!.y-y : z.end!.x-x)/n;
+ const edge=(1-charge)*(r-4);
+ for(const side of [-1,1]) {
+  const shift=side*edge;
+  if(t<0) g.lineStyle(2,ivory,.72*alpha)
+   .lineBetween(x+(rock?shift:0),y+(rock?0:shift),z.end!.x+(rock?shift:0),z.end!.y+(rock?0:shift));
+ }
+ for(let i=0;i<n;i++) {
+  const d=(i+.5)*step, sign=i%2 ? 1 : -1;
+  const px=rock ? x : x+d, py=rock ? y+d : y;
+  const dx=rock ? 8*sign : step/2, dy=rock ? step/2 : 7*sign;
+  g.lineStyle(6,ink,.8*alpha).lineBetween(px-dx,py-dy,px+dx,py+dy)
+   .lineStyle(2,t>=0?ivory:rock?0xffbe48:0xff602a,alpha).lineBetween(px-dx,py-dy,px+dx,py+dy);
+  if(rock) {
+   const drop=t<0 ? 25*(1-charge) : 12*Math.sin(t*8+i);
+   gem(g,px+sign*(t<0?16:30),py-drop,t<0?3:7,0xe09032);
+  } else {
+   const h=(t<0 ? 7+8*charge : 29+11*Math.cos(i+t*15));
+   g.fillStyle(0xff5922,alpha).fillTriangle(px-9,py+5,px+9,py+5,px+sign*5,py-h);
+   g.fillStyle(0xffeb74,alpha).fillTriangle(px-4,py+5,px+4,py+5,px,py-h*.6);
+   g.fillRect(px+sign*6,py-h-7,3,3);
+  }
+ }
+}
+
 // Keep future pulses quiet until their individual windup. Fill only the part that can hurt.
 function drawZone(g:Graphics,cast:BossCast,z:BossZone) {
  const t=cast.elapsed-z.at;
  if (t < -bossCueSeconds || t > z.duration+.21) return;
- const charge=clamp(1+t/bossCueSeconds,0,1), live=t>=0;
+ const windup=Math.min(bossCueSeconds,z.at-(z.cueStart??0));
+ const charge=clamp(1+t/windup,0,1), live=t>=0;
  const color=colors[cast.style], light=live ? ivory : color;
  const alpha=t>z.duration ? Math.max(0,1-(t-z.duration)/.21) : 1;
  const {x,y,radius:r,inner,end}=z;
@@ -56,25 +130,71 @@ function drawZone(g:Graphics,cast:BossCast,z:BossZone) {
     g.fillStyle(0xffe376,.9*alpha).fillRect(fx-3,fy-h,6,h);
    }
   }
-  if (live) g.lineStyle(5,ivory,.93*alpha).lineBetween(sx,sy,end.x,end.y);
+  if(z.effect==='stone' || z.effect==='fault') {
+   wall(g,z,t,charge,alpha);
+  } else if (z.effect==='root') {
+   thorn(g,x,y,a,Math.hypot(end.x-x,end.y-y),charge,alpha);
+   gem(g,x,y,5,0xff6192);
+  } else if (z.effect==='mirror') {
+   const d=live ? 5 : 13*(1-charge);
+   for(const side of [-1,1]) {
+    const ox=dy*d*side,oy=-dx*d*side;
+    g.lineStyle(live?6:2,side>0?0x66faff:0xc89fff,alpha)
+     .lineBetween(x+ox,y+oy,end.x+ox,end.y+oy);
+   }
+   if(live) g.lineStyle(4,0xffffff,alpha).lineBetween(x,y,end.x,end.y);
+   prism(g,x,y,charge,alpha);
+   prism(g,end.x,end.y,charge,alpha);
+  } else if (live) g.lineStyle(5,ivory,.93*alpha).lineBetween(sx,sy,end.x,end.y);
   else for (let i=0;i<4;i++) {
    const k=(i+charge)/4, px=x+k*(end.x-x),py=y+k*(end.y-y);
    for (const side of [-5,5]) g.lineStyle(2,ivory,.92).lineBetween(px,py,px-8*dx-side*dy,py-8*dy+side*dx);
   }
-  if (cast.style==='nyx') gem(g,end.x,end.y,7,color);
+  if (cast.style==='nyx' && !z.effect) prism(g,end.x,end.y,charge,alpha);
   return;
  }
- const thickness=r-inner, mid=r-thickness/2;
- if (inner) g.lineStyle(thickness,ink,.53*alpha).strokeCircle(x,y,mid);
- else g.fillStyle(ink,.38*alpha).fillCircle(x,y,r);
+ const thickness=r-inner, mid=(r+inner)/2;
+ // A very wide WebGL stroke overlaps itself, leaving spokes inside the safe opening.
+ const disk=(tint:number,opacity:number)=>{
+  g.fillStyle(tint,opacity);
+  if (!inner) g.fillCircle(x,y,r);
+  else for (const start of [0,Math.PI]) {
+   g.beginPath().arc(x,y,r,start,start+Math.PI,false)
+    .arc(x,y,inner,start+Math.PI,start,true).closePath().fillPath();
+  }
+ };
+ disk(ink,(inner ? .53 : .38)*alpha);
  const fill=alpha*(live ? .55 : .1+.17*charge);
- if (inner) g.lineStyle(thickness,color,fill).strokeCircle(x,y,mid);
- else g.fillStyle(color,fill).fillCircle(x,y,r);
+ disk(color,fill);
  for (const edge of inner ? [r,inner] : [r]) {
   g.lineStyle(4,ink,.8*alpha).strokeCircle(x,y,edge);
   g.lineStyle(2,light,alpha).strokeCircle(x,y,edge);
  }
  if (!live) g.lineStyle(2,ivory,.9).strokeCircle(x,y,inner+thickness*charge);
+ if (z.effect==='venom') {
+  for(let i=0;i<9;i++) {
+   const f=(charge+t+3+i*.37)%1, size=3+f*(live?8:4);
+   const px=x+Math.cos(i*2.4)*r*.65,py=y+Math.sin(i*2.4)*r*.55-12*f;
+   g.fillStyle(0x376331,alpha).fillCircle(px,py,size);
+   g.lineStyle(2,color,alpha).strokeCircle(px,py,size);
+   g.fillStyle(ivory,alpha).fillRect(px-size/2,py-size/2,2,2);
+  }
+ } else if(z.effect==='stone') {
+  fissure(g,z,t,charge,alpha);
+  gem(g,x,y-(1-charge)*r*.65,6+7*charge,0xffb34d);
+ }
+ if (z.effect==='fault' || z.effect==='impact') {
+  fissure(g,z,t,charge,alpha);
+  if (z.effect==='fault') return;
+ }
+ if (cast.style==='heart' && inner>0) {
+  for (let i=0;i<12;i++) {
+   const a=i*Math.PI/6, dx=Math.cos(a),dy=Math.sin(a);
+   const tip=r-Math.min(26,thickness)*charge;
+   g.fillStyle(0xff779f,.9*alpha).fillTriangle(x+dx*r-dy*8,y+dy*r+dx*8,
+    x+dx*r+dy*8,y+dy*r-dx*8,x+dx*tip,y+dy*tip);
+  }
+ }
  const web=cast.style==='spider';
  for (let i=0;i<8;i++) {
   const a=i*Math.PI/4, dx=Math.cos(a),dy=Math.sin(a);

@@ -64,8 +64,7 @@ test('fixed-branch crossroads, relic sanctuary, Act 2-3 biomes/bosses, checkpoin
   // Verify terrain switched to terrain-swamp and Act 2 spider / Malak sprites render.
   const swampTextures = await page.evaluate(() => {
    const app = (window as unknown as { worldApp: { sim: import('../src/game/simulation').GameSimulation; scene: import('phaser').Scene & { ground: { texture: { key: string } } } } }).worldApp;
-   app.sim.state.actElapsed = 149.98;
-   app.sim.state.nextBoss = 150;
+   app.sim.state.actElapsed = 119.98;
    app.sim.update(0.05);
    app.sim.state.actElapsed = 359.98;
    app.sim.update(0.05);

@@ -4,9 +4,10 @@ import type { GameSimulation } from '../src/game/simulation';
 
 type Host = Window & { worldApp: { sim:GameSimulation; scene:{actors:{images:Phaser.GameObjects.Image[]};fallenWarden:Phaser.GameObjects.Image} } };
 
-test('regional bosses use their own textures during combat and defeat on a phone viewport', async ({browser}) => {
+test('regional bosses use their own textures during combat and defeat on a phone viewport', async ({browser},info) => {
  const page = await browser.newPage({ viewport:{width:360,height:740}, isMobile:true, hasTouch:true });
  const cards:string[]=[];
+ const patterns:string[]=[];
  const errors:string[]=[];
  page.on('pageerror',e=>errors.push(e.message));
  try {
@@ -43,6 +44,43 @@ test('regional bosses use their own textures during combat and defeat on a phone
    const shot=await page.screenshot({path:'test-results/bosses-'+node.theme+'.png'});
    cards.push(`<article><h2>${node.name}</h2><div><img src="data:image/png;base64,${shot.toString('base64')}"></div>
     <h3>${node.bossName}</h3><p>${wave.enemies.map(b=>b.title).join(' · ')}</p></article>`);
+   if(node.act===3) {
+    await page.evaluate(()=>{
+     const {sim}=(window as unknown as Host).worldApp,s=sim.state;
+     const e=s.enemies.find(e=>e.kind==='warden')!;
+     Object.assign(sim,{spawnTimer:999,attackTimer:999});
+     Object.assign(s,{enemies:[e],projectiles:[],hazards:[],effects:[]});
+     Object.assign(e,{hp:e.maxHp*.4,bossCast:undefined,phase:'chase',timer:0,wardenAttack:0});
+     Object.assign(s.player,{x:216,y:428,invincible:10});
+     sim.update(.05);
+     s.player.x=158;
+     for(let i=0;i<50 && e.bossCast?.followUp;i++) sim.update(.05);
+    });
+    await page.clock.runFor(550);
+    const effects=await page.evaluate(()=>(window as unknown as Host).worldApp.sim.state.enemies[0].bossCast?.zones.map(z=>z.effect));
+    expect(effects).toContain({nyx:'mirror',heart:'root',ignis:'fault'}[node.bossStyle as 'nyx'|'heart'|'ignis']);
+    await page.screenshot({path:info.outputPath(node.bossStyle+'-cue.png')});
+    await page.clock.runFor(610);
+    await page.screenshot({path:info.outputPath(node.bossStyle+'-impact.png')});
+   }
+   await page.evaluate(()=>{
+    const {sim}=(window as unknown as Host).worldApp,s=sim.state;
+    const e=s.enemies.find(e=>e.kind==='warden')!;
+    Object.assign(sim,{spawnTimer:999,attackTimer:999});
+    Object.assign(s,{enemies:[e],projectiles:[],hazards:[],effects:[]});
+    Object.assign(e,{x:216,y:170,hp:e.maxHp*.4,bossCast:undefined,phase:'chase',timer:0,wardenAttack:2});
+    Object.assign(s.player,{x:216,y:425,invincible:0});
+    sim.update(.05);
+   });
+   await page.clock.runFor(620);
+   const pattern=await page.evaluate(()=>(window as unknown as Host).worldApp.sim.state.enemies[0].bossCast!);
+   expect(pattern.style).toBe(node.bossStyle);
+   expect(pattern.zones.length).toBeGreaterThanOrEqual(2);
+   expect(pattern.elapsed).toBeLessThan(pattern.zones[0].at);
+   const cue=await page.screenshot({path:info.outputPath(node.bossStyle+'-pattern.png')});
+   patterns.push(`<article><h3>${node.bossName}</h3><img src="data:image/png;base64,${cue.toString('base64')}"></article>`);
+   await page.clock.runFor(550);
+   await page.screenshot({path:info.outputPath(node.bossStyle+'-pattern-hit.png')});
    await page.evaluate(()=>{
     const {sim}=(window as unknown as Host).worldApp;
     sim.damageEnemy(sim.state.enemies.find(e=>e.kind==='warden')!,1e8);
@@ -64,6 +102,12 @@ test('regional bosses use their own textures during combat and defeat on a phone
     img{width:100%;margin-top:-59px;image-rendering:pixelated}
    </style><header><strong>EVERPATH　 /　 ACT II + III</strong><span>지역별 보스 외형 비교　 ·　 위 막 보스　 /　 아래 중간보스 2종</span></header><section>${cards.join('')}</section>`);
    await board.screenshot({path:'test-results/regional-boss-lineup.png'});
+   await board.setViewportSize({width:1260,height:560});
+   await board.setContent(`<meta charset="utf-8"><style>
+    body{display:flex;gap:10px;margin:10px;background:#102337;color:#fff;font:16px system-ui,sans-serif;text-align:center}
+    h3{margin:7px 0 13px}img{width:240px}
+   </style>${patterns.join('')}`);
+   await board.screenshot({path:info.outputPath('duels.png')});
   } finally { await board.close(); }
  } finally { await page.close(); }
 });

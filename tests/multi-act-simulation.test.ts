@@ -169,10 +169,10 @@ describe('multi-act crossroads, relics, and carry-over', () => {
   expect(sim.chooseCrossroad('swamp_2')).toBe(true);
   expect(sim.chooseRelic(sim.state.relicChoices[0].id)).toBe(true);
 
-  sim.state.actElapsed = 149.98;
-  sim.state.nextBoss = 150;
+  sim.state.actElapsed = 119.98;
+  expect(sim.state.nextBoss).toBe(120);
   sim.update(0.05);
-  const spider = sim.state.enemies.find(e => e.middleWave === 150);
+  const spider = sim.state.enemies.find(e => e.middleWave === 120);
   expect(spider?.bossStyle).toBe('spider');
 
   sim.state.actElapsed = 389.98;

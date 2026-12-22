@@ -1,7 +1,7 @@
-import { advanceBossCast, planBossCast, regionalBoss, type RegionalBoss } from './regional-bosses';
+import { advanceBossCast, finaleMovement, finaleStrike, planBossCast, regionalBoss, type RegionalBoss } from './regional-bosses';
 import { advanceRegionalMove, planRegionalMove, MOON_FAN, ROOT_RING } from './regional-enemies';
 import { weaponDamage, weaponHaste } from './combat-scaling';
-import { BALANCE as B, WORLD as W, HEROES, EVOLUTIONS, ENEMIES, SKILLS, PERMANENT, BOSS_PATTERN, PAIRED_GRORM, FIRST_GRORM, CAMPAIGN, PICKUPS, TIME_STOP, FLOWER_VINES, WARDEN_ATTACKS, WARDEN_FAN, nextWardenAttack, wardenRingCount, WARRIOR_PARRY, BLAST_ARROW_AIM_RANGE, ARCHER_FIELDS, SHIELD_RECHARGE, FROST_AURA, WIND_WARD, METEOR_SHOWER, GRAVITY_WELL, warriorSweepAngle, isBoss, bossDefeats, bossDefeatMinute, enemyDefeatDuration } from './config';
+import { BALANCE as B, WORLD as W, HEROES, EVOLUTIONS, ENEMIES, SKILLS, PERMANENT, BOSS_PATTERN, PAIRED_GRORM, FIRST_GRORM, CAMPAIGN, ACT3_RESERVES, PICKUPS, TIME_STOP, FLOWER_VINES, WARDEN_ATTACKS, WARDEN_FAN, nextWardenAttack, wardenRingCount, WARRIOR_PARRY, BLAST_ARROW_AIM_RANGE, ARCHER_FIELDS, SHIELD_RECHARGE, FROST_AURA, WIND_WARD, METEOR_SHOWER, GRAVITY_WELL, warriorSweepAngle, isBoss, bossDefeats, bossDefeatMinute, enemyDefeatDuration } from './config';
 import { effects, weaponRules } from './hero-balance';
 import { clamp, distance, normalize, unit } from './math';
 import { availableUpgrades, rollUpgrades } from './progression';
@@ -207,7 +207,10 @@ export class GameSimulation {
     }
    }
    this.spawnTimer -= dt;
-   if (this.spawnTimer <= 0) {
+   // Keep the standard countdown. A sparse finale can release its next wave early.
+   const early = s.act === 3 && s.finalSpawned && actTime >= finalAt + ACT3_RESERVES.delay
+    && this.sparseFinale() ? CAMPAIGN.reinforcementInterval - ACT3_RESERVES.interval : 0;
+   if (this.spawnTimer <= early) {
     this.spawnWave();
     this.spawnTimer = s.act === 1 ? spawnInterval(s.elapsed) : (s.finalSpawned ? CAMPAIGN.reinforcementInterval : actEnemyScale(s.act, s.actElapsed, s.actNode).spawnInterval);
     if (s.act === 1 && s.elapsed < 120 && s.enemies.length <= 3) this.spawnTimer *= .7 + .3 * openingProgress(s.elapsed);
@@ -335,6 +338,14 @@ export class GameSimulation {
   if (!boss) return;
   boss.entryTarget = { x, y: kind === 'warden' ? 170 : 162 };
   return boss;
+ }
+ private sparseFinale() {
+  let count = 0;
+  for (const e of this.state.enemies) {
+   if (e.hp <= 0 || e.kind === 'warden') continue;
+   if (isBoss(e.kind) || ++count >= ACT3_RESERVES.regularLimit) return false;
+  }
+  return true;
  }
  private spawnWave() {
   const { elapsed, act, actElapsed, actNode, player, enemies, finalSpawned } = this.state;
@@ -465,7 +476,11 @@ export class GameSimulation {
      if (!e.bossCast?.motion && distance(e,p) < e.radius + W.playerRadius) this.damageEnemyContact(e);
      continue;
     }
-    if (e.kind === 'warden') speed *= e.hp <= e.maxHp/2 ? .95 : .8;
+    if (e.kind === 'warden') {
+     const step=finaleMovement(e.bossStyle,e,p);
+     dir=step.dir;
+     speed*=step.scale;
+    }
    } else if (e.kind === 'warden') {
     speed *= this.moveWarden(e, p);
    } else if (e.kind === 'briar') {
@@ -628,7 +643,7 @@ export class GameSimulation {
    if (e.phase === 'recover') {
     if (e.timer > 0) return true;
     e.phase = 'chase';
-    e.timer = final ? (enraged ? 1 : 1.45) : 2.2;
+    e.timer = !final ? 2.2 : style==='heart' ? (enraged ? .45 : .8) : (enraged ? .88 : 1.2);
    }
    if (e.timer > 0) return false;
    e.bossCast = planBossCast(style, e, p);
@@ -643,12 +658,18 @@ export class GameSimulation {
    this.onSound?.(zone.inner ? 'wardenRing' : zone.end ? (style === 'nyx' ? 'wardenFan' : 'grormDash') : final ? 'wardenSlam' : 'briarImpact');
   }, zone => {
    const rushing = cast.motion?.kind === 'rush' && zone === cast.zones[0];
-   this.damagePlayer(e.damage, rushing ? 'charge' : 'ground', zone);
+   let damage=e.damage;
+   if (final) {
+    if (this.state.player.invincible>0 || cast.elapsed-(cast.lastStrike??-Infinity)<finaleStrike.separation) return;
+    cast.lastStrike=cast.elapsed;
+    damage=Math.min(damage*finaleStrike.multiplier,this.state.player.maxHp*finaleStrike.maxHpFraction);
+   }
+   this.damagePlayer(damage, rushing ? 'charge' : 'ground', zone);
   });
   if (done) {
    delete e.bossCast;
    e.phase = 'recover';
-   e.timer = final ? (enraged ? .45 : .75) : 1.1;
+   e.timer = style === 'ignis' ? (enraged ? .25 : .5) : final ? (enraged ? .45 : .75) : 1.1;
   }
   return true;
  }
@@ -1488,7 +1509,7 @@ export class GameSimulation {
    ...(toss ? { toss: {from:dropY, progress:0} } : {}),
    x: clamp(enemy.x, W.margin, W.width - W.margin), groundY: (toss ? PICKUPS.chestLandingY : dropY) - s.scroll };
   s.pickups.push(pickup);
-  if (kind === 'chest') this.onFeedback?.({ kind: enemy.middleWave === MIDDLE_BOSS_WAVES[0].at ? 'firstChest' : 'chest', pickup });
+  if (kind === 'chest') this.onFeedback?.({ kind: s.act === 1 && enemy.middleWave === MIDDLE_BOSS_WAVES[0].at ? 'firstChest' : 'chest', pickup });
  }
  private collectPickups(dt:number) {
   const s = this.state, p = s.player;

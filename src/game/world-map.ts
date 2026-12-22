@@ -238,9 +238,9 @@ export function actMiddleBossSchedule(nodeId: WorldNodeId): MiddleBossWaveSpec[]
  if (nodeId === 'forest_1') return [];
  if (nodeId === 'swamp_2') {
   return [
-   { at: 150, enemies: [{ kind: 'boss', style: 'spider', title: '독안개 거미', hp: 2950, damage: 42, gold: 180 }] },
+   { at: 120, enemies: [{ kind: 'boss', style: 'spider', title: '독안개 거미', hp: 2950, damage: 42, gold: 180 }] },
    {
-    at: 270,
+    at: 240,
     enemies: [
      { kind: 'briar', style: 'gator', title: '늪지 악어', hp: 5100, damage: 46, gold: 210 },
      { kind: 'boss', style: 'spider', title: '독안개 거미', hp: 3100, damage: 44, gold: 180 },
@@ -250,9 +250,9 @@ export function actMiddleBossSchedule(nodeId: WorldNodeId): MiddleBossWaveSpec[]
  }
  if (nodeId === 'canyon_2') {
   return [
-   { at: 150, enemies: [{ kind: 'boss', style: 'scorpion', title: '협곡 전갈', hp: 3150, damage: 45, gold: 190, speedScale: 1.06 }] },
+   { at: 120, enemies: [{ kind: 'boss', style: 'scorpion', title: '협곡 전갈', hp: 3150, damage: 45, gold: 190, speedScale: 1.06 }] },
    {
-    at: 270,
+    at: 240,
     enemies: [
      { kind: 'boss', style: 'scorpion', title: '협곡 전갈', hp: 3250, damage: 46, gold: 190, speedScale: 1.08 },
      { kind: 'briar', style: 'golem', title: '절벽 골렘', hp: 5300, damage: 48, gold: 220 },
@@ -267,14 +267,14 @@ export function actMiddleBossSchedule(nodeId: WorldNodeId): MiddleBossWaveSpec[]
    : [{ style: 'blossom', title: '가시 포식화' }, { style: 'treant', title: '타락한 거목' }] as const;
  return [
   {
-   at: 150,
+   at: 120,
    enemies: [
     { kind: 'boss', ...front, hp: 4650, damage: 56, gold: 230, speedScale: 1.08 },
     { kind: 'briar', ...support, hp: 6400, damage: 56, gold: 240 },
    ],
   },
   {
-   at: 290,
+   at: 240,
    enemies: [
     { kind: 'briar', ...support, hp: 7400, damage: 60, gold: 260 },
     { kind: 'boss', ...front, hp: 5200, damage: 58, gold: 240, speedScale: 1.1 },

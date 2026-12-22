@@ -428,9 +428,9 @@ test('previews frost per basic shot, moonstring contact and the new mage tables'
  await page.locator('[id="skills.pierce.damageByRank.3"]').fill('14');
  await expect(row.first()).toHaveText('36 → 42');
  await pick('달빛 시위');
- await expect(row).toHaveText(['1,104','4.6','240']);
+ await expect(row).toHaveText(['1,104','9','122.667']);
  await page.locator('[id="skills.forkShot.effect.ticks"]').fill('3');
- await expect(row).toHaveText(['1,104 → 552','4.6','240 → 120']);
+ await expect(row).toHaveText(['1,104 → 552','9','122.667 → 61.333']);
  await pick('마법사');
  await pick('집중 낙뢰');
  await expect(row).toHaveText(['360','2.5','144']);

@@ -29,7 +29,7 @@ export class OpeningFeedback {
  }
 
  isFirstGrorm(e: Enemy) {
-  return e.kind === 'boss' && e.middleWave === firstGrormAt;
+  return e.kind === 'boss' && !e.bossStyle && e.middleWave === firstGrormAt;
  }
 
  record(event: CombatFeedback, clock: number) {

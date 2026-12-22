@@ -580,7 +580,7 @@ export class App {
  private renderPause(sim: GameSimulation) {
   const s = sim.state, hero = HEROES[s.hero];
   const livingBosses = s.enemies.filter(enemy => enemy.hp > 0 && enemy.middleWave !== undefined);
-  const activeWave = MIDDLE_BOSS_WAVES.find(wave => livingBosses.some(enemy => enemy.middleWave === wave.at));
+  const activeWave = s.act === 1 && MIDDLE_BOSS_WAVES.find(wave => livingBosses.some(enemy => enemy.middleWave === wave.at));
   const activeCount = activeWave ? livingBosses.filter(enemy => enemy.middleWave === activeWave.at).length : 0;
   const objective = s.finalSpawned ? { label: '최종 목표', text: worldNodeById(s.actNode).bossName + ' 격파', time: '' }
    : activeWave ? { label: '교전 중', text: activeWave.title.replace(/ 등장$/, ''), time: `${activeCount}마리 남음` }

@@ -303,7 +303,7 @@ export class ForestScene extends Phaser.Scene {
   // Small drifting spores are bounded and deterministic, rather than particle emitters.
   for (let i = 0; i < 17; i++) { const x = ((i * 107 + Math.sin(this.clock * .6 + i) * 18) % 430 + 430) % 430, y = (i * 61 + this.clock * (6 + i % 4)) % 768; this.fx.fillStyle(0xf5dca0, .15 + (Math.sin(this.clock * 1.3 + i) + 1) * .15); this.fx.fillRect(x, y, 2, 2); }
   if (s?.status === 'running') {
-   for (const e of s.enemies) if (isBoss(e.kind) && !this.announcedBosses.has(e.id)) { this.announcedBosses.add(e.id); this.audio.boss(this.storybook && e.middleWave === MIDDLE_BOSS_WAVES[0].at); }
+   for (const e of s.enemies) if (isBoss(e.kind) && !this.announcedBosses.has(e.id)) { this.announcedBosses.add(e.id); this.audio.boss(this.storybook && !e.bossStyle && e.middleWave === MIDDLE_BOSS_WAVES[0].at); }
   }
   this.renderJoystick(s); this.audio.syncMusic(s?.status, s?.finalSpawned, theme); this.onFrame?.(s, this.endFxTime);
  }
@@ -439,7 +439,7 @@ export class ForestScene extends Phaser.Scene {
     if (e.hp>0) drawBossArt(this.hazardFx,e,e.bossStyle,this.reducedMotion.matches ? 0 : this.enemyClock,lift);
    }
    const pose = this.miniEnemies || s.act > 1 ? this.miniActorPose(e, s) : undefined;
-   const texture = pose?.texture ?? (this.storybook && e.middleWave === MIDDLE_BOSS_WAVES[0].at ? 'storybook-grorm' : e.kind);
+   const texture = pose?.texture ?? (this.storybook && !e.bossStyle && e.middleWave === MIDDLE_BOSS_WAVES[0].at ? 'storybook-grorm' : e.kind);
    const image = this.actors.at(i, texture);
    if (pose) {
     image.setFrame(pose.frame).setOrigin(.5, pose.originY).setPosition(x, y + 8 + pose.lift - lift)

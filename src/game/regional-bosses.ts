@@ -16,6 +16,33 @@ export function regionalBoss(style?: BossStyle): style is RegionalBoss {
 }
 
 export const bossCueSeconds = 1.14;
+// Keep ordinary contact survivable at sword range. Only marked attacks use these rules.
+export const finaleStrike = { multiplier:5.5, maxHpFraction:.48, separation:.95 };
+const kragRoute = [{x:82,y:245},{x:350,y:470},{x:350,y:245},{x:82,y:470}];
+
+// Between casts only. Entry, windup, committed motion and recovery own their positions.
+export function finaleMovement(style:RegionalBoss,e:Enemy,p:Vec) {
+ const turn=e.wardenAttack??0;
+ const toward=(point:Vec,scale:number,stop=3)=>({
+  dir:unit(e,point), scale:distance(e,point)>stop ? scale : 0,
+ });
+ switch(style) {
+  case 'heart': return toward(e,0);
+  case 'nyx': {
+   const side=p.x<WORLD.width/2 ? 1 : -1;
+   return toward({x:WORLD.width/2+side*134,y:clamp(p.y-215,168,405)},2.35,16);
+  }
+  case 'krag': return toward(kragRoute[turn%kragRoute.length],3.1);
+  case 'malak': {
+   const d=distance(e,p);
+   if(d>=145) return toward(p,1.2,230);
+   const away=unit(p,e);
+   return toward({x:clamp(e.x+away.x*95,48,384),y:clamp(e.y+away.y*95,135,675)},1.35);
+  }
+  case 'ignis': return toward(p,e.hp<=e.maxHp/2 ? 2.65 : 2.15,76);
+  default: return toward(p,1);
+ }
+}
 export interface BossZone extends Vec {
  kind: 'regionalBoss';
  end?: Vec;
@@ -24,12 +51,16 @@ export interface BossZone extends Vec {
  at: number;
  duration: number;
  hit?: boolean;
+ cueStart?: number;
+ effect?: 'mirror' | 'root' | 'fault' | 'impact' | 'venom' | 'stone';
 }
 export interface BossCast {
  style: RegionalBoss;
  origin: Vec;
  elapsed: number;
+ lastStrike?:number;
  zones: BossZone[];
+ followUp?: { at:number; late:boolean; ring?:boolean };
  motion?: { kind: 'leap'|'rush'; start: number; duration: number; end: Vec };
 }
 
@@ -37,7 +68,7 @@ function bounded(x: number, y: number) {
  return { x: clamp(x, WORLD.margin, WORLD.width-WORLD.margin), y: clamp(y, WORLD.minY, WORLD.height-WORLD.margin) };
 }
 
-// Freeze all aim points at the first cue. The same geometry drives both rendering and damage.
+// Every marked zone stays fixed. A later volley samples the player only when its own cue starts.
 export function planBossCast(style: RegionalBoss, e: Enemy, player: Vec): BossCast {
  const origin = { x:e.x, y:e.y }, p = { x:player.x, y:player.y };
  const aim = distance(origin,p) > 1 ? unit(origin,p) : { x:0, y:1 };
@@ -47,8 +78,8 @@ export function planBossCast(style: RegionalBoss, e: Enemy, player: Vec): BossCa
  const power = late ? 1 : 0;
  const across = (n: number) => bounded(p.x - aim.y*n, p.y + aim.x*n);
  const ahead = (n: number) => bounded(p.x + aim.x*n, p.y + aim.y*n);
- function mark(point: Vec, radius: number, at: number, inner=0, duration=0, end?: Vec) {
-  cast.zones.push({ kind:'regionalBoss', x:point.x, y:point.y, radius, inner, at, duration, end });
+ function mark(point: Vec, radius: number, at: number, inner=0, duration=0, end?: Vec, effect?:BossZone['effect']) {
+  cast.zones.push({ kind:'regionalBoss', x:point.x, y:point.y, radius, inner, at, duration, end, effect });
  }
  function beam(from: Vec, to: Vec, width: number, at: number, duration=0) {
   mark(from,width,at,0,duration,to);
@@ -71,14 +102,19 @@ export function planBossCast(style: RegionalBoss, e: Enemy, player: Vec): BossCa
    rush(46,1.08,.45);
    break;
   case 'malak':
-   if (turn%2) {
-    beam(origin,ahead(52),20,.94);
-    mark(p,54,1.43,0,1.2);
+   if (turn%3===2) {
+    // Two flanking pools leave a corridor along the tongue axis.
+    for(const d of [-112,112]) mark({x:p.x-aim.y*d,y:p.y+aim.x*d},59,1.1,0,1.65,undefined,'venom');
+    mark(p,263,1.1,92,.24);
+    cast.followUp={at:1.1,late};
+   } else if (turn%3===1) {
+    beam(origin,ahead(85),28,.96,.42);
+    cast.followUp={at:.96,late};
    } else {
     const end = {x:clamp(p.x,34,398),y:clamp(p.y,94,734)};
     cast.motion = {kind:'leap',start:.7,duration:.55,end};
-    mark(end,65,1.25,0,1.35);
-    if (late) mark(end,135,1.98,95);
+    mark(end,70,1.25,0,1.35,undefined,'venom');
+    if (late) mark(end,195,2.12,116);
    }
    break;
   case 'scorpion':
@@ -94,7 +130,14 @@ export function planBossCast(style: RegionalBoss, e: Enemy, player: Vec): BossCa
     if (late) mark(p,118,1.93,68);
    }
    else if (turn%3 === 1) fracture(5+2*power);
-   else for (let i=0;i<3+power;i++) mark(bounded(p.x+(i%2 ? 58 : -58)*(i ? 1 : 0), p.y+(i-1)*70),47,1+i*.35);
+   else {
+    // Landslide. One of the three vertical lanes stays open through the whole cast.
+    const safe=clamp(Math.floor(p.x/144),0,2);
+    for(let i=0;i<3;i++) if(i!==safe) {
+     mark({x:72+144*i,y:0},71,1.1,0,1.12,{x:72+144*i,y:WORLD.height},'stone');
+    }
+    cast.followUp={at:1.12,late};
+   }
    break;
   case 'guardian':
    beam({x:p.x,y:10},{x:p.x,y:755},21,1.12);
@@ -105,13 +148,18 @@ export function planBossCast(style: RegionalBoss, e: Enemy, player: Vec): BossCa
    mark(p,57,2.03);
    break;
   case 'nyx': {
+   if(turn%3===2) {
+    // The second pair always lands on the seams between the first three mirrors.
+    for(const x of [72,216,360]) mark({x,y:8},36,1.06,0,.36,{x,y:760},'mirror');
+    for(const x of [144,288]) mark({x,y:8},late?51:44,2.17,0,.46,{x,y:760},'mirror');
+    break;
+   }
    // Reflect across the nearest wall. The first ray and return share a mirror.
    const edge = p.x<216 ? 18 : 414;
    const mirror = { x:edge, y: (p.y+origin.y)/2 };
    beam(origin,mirror,16,.95);
    beam(mirror,p,19,1.39);
-   if (turn%2 || late) beam(p,{x:432-edge,y:clamp(2*p.y-mirror.y,20,748)},18,1.86);
-   if (turn%2) mark(p,142,2.35,91);
+   cast.followUp={at:1.39,late,ring:turn%2===1};
    break;
   }
   case 'blossom':
@@ -123,15 +171,20 @@ export function planBossCast(style: RegionalBoss, e: Enemy, player: Vec): BossCa
    if (turn%2) mark(p,48,1.89);
    break;
   case 'heart':
-   if (turn%2) {
+   if (turn%3===2) {
+    mark(p,305,1.08,86,.34);
+    mark(p,88,2.38,0,.28,undefined,'root');
+    if(late) mark(p,305,3.45,105,.25);
+   } else if (turn%3===1) {
     for (let i=0;i<3+power;i++) {
      const a=i*Math.PI/2+Math.PI/4;
      beam(p,bounded(p.x+200*Math.cos(a),p.y+200*Math.sin(a)),16,1.26+i*.19);
     }
+    cast.followUp={at:1.83,late,ring:true};
    } else {
     mark(p,63,1.06);
     mark(p,151,2.05,81);
-    if (late) mark(p,68,2.98);
+    cast.followUp={at:2.05,late};
    }
    break;
   case 'hound':
@@ -146,15 +199,76 @@ export function planBossCast(style: RegionalBoss, e: Enemy, player: Vec): BossCa
    if (turn%3 === 0) {
     rush(95,.97,.48);
     beam(origin,cast.motion!.end,21,1.65,1.15);
+    cast.followUp={at:1.45,late};
    } else if (turn%3 === 1) {
     beam(origin,ahead(92),35,1.12);
-    mark(p,130,1.91,74);
+    cast.followUp={at:1.12,late,ring:true};
    } else {
-    for (let i=0;i<3+power;i++) mark(bounded(p.x,p.y+80*(i-1)),50,1.08+i*.26,0,.68);
+    // The two flanks ignite first. Slip out of the middle as they cool.
+    for(const d of [-143,143]) {
+     const y=p.y+d;
+     if (y>=-55 && y<=WORLD.height+55) mark({x:10,y},70,1.05,0,.4,{x:422,y},'fault');
+    }
+    cast.followUp={at:1.05,late};
    }
    break;
  }
  return cast;
+}
+
+function followUp(cast:BossCast,p:Vec,volley:NonNullable<BossCast['followUp']>) {
+ const cueStart=cast.elapsed;
+ const {late,ring}=volley;
+ const strike=(from:Vec,end:Vec|undefined,radius:number,delay:number,duration:number,effect:BossZone['effect'])=>{
+  cast.zones.push({kind:'regionalBoss',x:from.x,y:from.y,end,radius,inner:0,
+   at:cueStart+delay,duration,cueStart,effect});
+ };
+ const pulse=(radius:number,inner:number,delay:number)=>{
+  cast.zones.push({kind:'regionalBoss',x:p.x,y:p.y,radius,inner,at:cueStart+delay,duration:.28,cueStart});
+ };
+ if (cast.style==='malak') {
+  strike(p,undefined,late?73:63,1.04,1.16,'venom');
+ } else if (cast.style==='krag') {
+  strike(p,undefined,late?63:54,1.08,.24,'stone');
+ } else if (cast.style==='nyx') {
+  // Trace each diagonal through the new position between the two mirrors.
+  const wall=cast.zones[0].end!.x;
+  const slope=p.y<WORLD.height/2 ? .64 : -.64;
+  const onRay=(x:number,m:number)=>({x,y:p.y+(x-p.x)*m});
+  const opposite=WORLD.width-wall;
+  strike(onRay(wall,slope),onRay(opposite,slope),20,.94,.92,'mirror');
+  if (late) strike(onRay(opposite,-slope),onRay(wall,-slope),18,1.14,.72,'mirror');
+  if (ring) pulse(266,98,1.14);
+ } else if (cast.style==='heart') {
+  if (ring) {
+   // Remain near the eye after the diagonal sweep, then leave before the last pulse.
+   pulse(272,88,.99);
+   if (late) strike(p,undefined,57,1.69,.15,'root');
+   return;
+  }
+  // Thorns split at the new target, leaving the gaps between the arms open.
+  for (const side of [-1,1]) {
+   const end=bounded(p.x+side*178,p.y+(p.y<WORLD.height/2 ? 145 : -145));
+   strike(p,end,23,.94,.52,'root');
+  }
+  if (late) strike(p,undefined,62,1.14,.18,'root');
+ } else if (cast.style==='ignis' && ring) {
+  strike(p,undefined,60,.94,.18,'impact');
+  pulse(242,92,1.84);
+ } else if (cast.style==='ignis' && cast.motion) {
+  const landing=cast.motion.end;
+  const dir=unit(cast.origin,landing);
+  for (const side of [-1,1]) {
+   for (let i=1;i<=3;i++) {
+    const center={x:landing.x-side*dir.y*i*62,y:landing.y+side*dir.x*i*62};
+    if (center.x<0 || center.x>WORLD.width || center.y<0 || center.y>WORLD.height) break;
+    strike(center,undefined,36,.92+(i-1)*.21,.42,'fault');
+   }
+  }
+  if (late) strike(p,undefined,64,1.14,.25,'impact');
+ } else if (cast.style==='ignis') {
+  strike({x:10,y:p.y},{x:422,y:p.y},late?65:54,1.14,.45,'fault');
+ }
 }
 
 // Signed clearance from the damaged area. A positive value is safe.
@@ -172,6 +286,10 @@ export function advanceBossCast(e: Enemy, p: Vec, dt: number, impact: (z: BossZo
  const cast=e.bossCast!;
  const before=cast.elapsed;
  cast.elapsed+=dt;
+ if (cast.followUp && cast.elapsed>=cast.followUp.at) {
+  followUp(cast,p,cast.followUp);
+  delete cast.followUp;
+ }
  const m=cast.motion;
  if (m && cast.elapsed>=m.start) {
   const t=clamp((cast.elapsed-m.start)/m.duration,0,1);

@@ -13,12 +13,15 @@ it('replays an isolated crowd without changing the baseline on the next run', ()
 });
 
 it('keeps real boss attacks separate from skills which require ordinary targets', () => {
- const trial = (skill: 'none'|'gravity'|'chain') => skillTrial('mage',skill,trialRegions[2],271,'boss',true);
+ // Ignis closes into lightning range. Nyx stays beyond it with this pilot and seed.
+ const trial = (skill: 'none'|'gravity'|'chain', style='ignis') =>
+  skillTrial('mage',skill,trialRegions.find(r=>r.bossStyle===style)!,271,'boss',true);
  const base = trial('none'), lightning = trial('chain');
  expect(base.dps).toBeGreaterThan(0);
  expect(trial('gravity').dps).toBe(base.dps);
  expect(lightning.rank).toBe(4);
  expect(lightning.dps).toBeGreaterThan(base.dps);
+ expect(trial('chain','nyx').dps).toBe(trial('none','nyx').dps);
  expect(() => skillTrial('mage','bash',trialRegions[0],42,'crowd')).toThrow('Wrong hero skill');
 });
 
