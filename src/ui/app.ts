@@ -219,6 +219,27 @@ export class App {
  }
  suspendForNative() { this.diagnostics.setForeground(false, 'native'); this.suspendInBackground(); this.store.write(); }
  resumeForNative() { this.diagnostics.setForeground(true, 'native'); if (!this.store.persistent) this.store.write(); this.resumeUpgradeMusic(); }
+ handleWebBack(): boolean {
+  if (this.backupBusy) return true;
+  const detail = this.overlay.querySelector<HTMLDetailsElement>('details[open]');
+  if (detail) { detail.open = false; return true; }
+  if (this.screen === 'worldmap') {
+   this.screen = this.worldMapReturn;
+   this.render();
+   return true;
+  }
+  if (this.screen === 'shop' && this.refundConfirm) {
+   this.refundConfirm = false;
+   this.render();
+   return true;
+  }
+  if (this.screen === 'run' && this.sim?.state.status === 'upgrade') {
+   this.scene.controls.reset();
+   if (this.upgradeLoadout) this.toggleUpgradeLoadout();
+   return true;
+  }
+  return this.handleNativeBack();
+ }
  handleNativeBack(): boolean {
   if (this.backupBusy) return true;
   this.scene.controls?.reset();
