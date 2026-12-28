@@ -11,6 +11,60 @@ async function back(p:Page) {
 test.describe('touch browser back',()=>{
  test.use({hasTouch:true,isMobile:true,viewport:{width:360,height:740}});
 
+ test('offline credits expose boss attribution and license notices without leaving settings',async({page,context})=>{
+  await page.setViewportSize({width:320,height:568});
+  await page.goto('/');
+  await tap(page,'settings');
+  await context.setOffline(true);
+  const credits = page.getByRole('button',{name:'제작진·라이선스'});
+  await expect(credits).toBeInViewport();
+  await credits.tap();
+  const panel = page.locator('.credits-panel');
+  for (const term of ['Admurin','Matthew Ashworth','https://creativecommons.org/licenses/by/4.0/','DENZI','Dungeon Crawl','Kenney']) {
+   await expect(panel.getByText(term,{exact:false}).first()).toBeVisible();
+  }
+  for (const label of ['Phaser','Capacitor']) {
+   const summary = panel.locator('summary').filter({hasText:label}).first();
+   await summary.tap();
+   await expect(panel.locator('details[open]')).toContainText('Permission is hereby granted');
+   expect(await panel.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+   await back(page);
+   await expect(panel.locator('details[open]')).toHaveCount(0);
+  }
+  await back(page);
+  await expect(credits).toBeVisible();
+  await credits.tap();
+  await page.getByRole('button',{name:'뒤로',exact:true}).tap();
+  await tap(page,'settings-back');
+  await expect(page.locator('.title-version')).toBeVisible();
+ });
+
+ test('Android notices include the library versions and embedded third-party terms offline',async({page,context})=>{
+  await page.setViewportSize({width:320,height:568});
+  await page.goto('/');
+  await tap(page,'settings');
+  await context.setOffline(true);
+  await tap(page,'credits');
+  const panel=page.locator('.credits-list');
+  for (const [title,terms] of [
+   ['Android 라이브러리', ['androidx.webkit:webkit:', 'org.jetbrains.kotlin:kotlin-stdlib:', 'org.apache.cordova:framework:', 'com.google.guava:listenablefuture:']],
+   ['Apache License', ['TERMS AND CONDITIONS','Grant of Patent License','END OF TERMS AND CONDITIONS']],
+   ['Cordova · NOTICE', ['2015-2020 The Apache Software Foundation','This product includes software developed at']],
+   ['Chromium', ['2012 The Chromium Authors','2025 The Chromium Authors','Google Inc.', 'Google LLC', 'Redistributions in binary form']],
+   ['FileUtils', ['2017 Ivan Pusic', 'Permission is hereby granted']],
+   ['ionfilesystem-android', ['2025 Ionic','Permission is hereby granted']]
+  ] as const) {
+   await panel.locator('summary').filter({hasText:title}).tap();
+   const open=panel.locator('details[open]');
+   for(const text of terms) await expect(open).toContainText(text);
+   expect(await panel.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+   await back(page);
+   await expect(open).toHaveCount(0);
+  }
+  await back(page);
+  await expect(page.locator('.settings-panel')).toBeVisible();
+ });
+
  test('reuses one entry, closes menus, allows cancel and confirmed exit',async({page})=>{
   await page.route('**/previous',route=>route.fulfill({contentType:'text/html',body:'<a href="/">Play</a>'}));
   await page.goto('/previous');

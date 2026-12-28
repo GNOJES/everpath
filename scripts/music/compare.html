@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EVERPATH · 원정 음악 비교</title>
+<style>
+*{box-sizing:border-box}body{background:#eef3e4;color:#173833;font:16px/1.45 system-ui,sans-serif;margin:0;letter-spacing:-.02em}
+main{max-width:890px;margin:5vh auto;padding:18px}header{display:flex;align-items:center;justify-content:space-between;font-size:12px;letter-spacing:.13em;font-weight:850;margin-bottom:18px}header span{font-size:11px;letter-spacing:.03em;color:#526a55}
+article{display:grid;grid-template-columns:1.04fr 1fr;gap:26px;align-items:start}
+.player{background:#fffef8;border-radius:22px;box-shadow:0 5px 20px #1c38310e;overflow:hidden}
+.scene{display:flex;justify-content:center;align-items:center;gap:4%;height:175px;background:#7eba54 url('__ART_terrain__') center 28%/100% auto;image-rendering:pixelated}
+.scene img{height:48px;filter:drop-shadow(0 4px 0 #274f2738)}.scene img:nth-child(2){margin-top:52px}
+.controls{padding:24px}h1{font-size:28px;margin:3px 0 18px;line-height:1.3}small,#area{font-size:13px;color:#547263;font-weight:650}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;font-weight:700;touch-action:manipulation}
+.switch{display:flex;background:#edf0e7;padding:4px;border-radius:15px;gap:4px}
+.switch button{padding:12px 0;flex:1;border-radius:11px}
+.switch [aria-pressed=true]{background:#155846;color:white}
+#seek{margin:20px 0 0;accent-color:#146451;width:100%;cursor:pointer}.times{display:flex;justify-content:space-between;font-size:12px;font-variant-numeric:tabular-nums}
+.transport{display:flex;align-items:center;justify-content:center;gap:20px}
+.transport button{width:54px;height:54px;border-radius:50%;font-size:15px}
+#play{background:#fada72;color:#173833;width:66px;height:66px;font-size:22px}
+button:hover{filter:brightness(.93)}button:focus-visible{outline:3px solid #207bb6}
+p{font-size:13px;color:#456556;margin:18px 0 0;text-align:center;word-break:keep-all}
+nav button{display:grid;width:100%;align-items:center;text-align:left;grid-template-columns:34px 1fr auto;gap:5px;padding:14px 12px;border-bottom:1px solid #d0dfcf;min-height:52px;font-size:15px}
+nav button span{font-size:12px;color:#567763;font-variant-numeric:tabular-nums}nav button[aria-current=true]{background:#d5e7c6;border-radius:10px;border-color:transparent}nav button[aria-current=true] span{color:#176849}
+@media(max-width:720px){main{max-width:480px;margin:0 auto;padding:14px}header{margin:0 3px 12px}article{display:block}.controls{padding:16px}.scene{height:112px}.scene img{height:38px}.scene img:nth-child(2){margin-top:30px}h1{margin-bottom:12px;font-size:24px}nav{margin-top:12px}nav button{padding:10px 8px;font-size:14px}nav small{font-size:12px}.transport{margin-top:0}#play{width:56px;height:56px}p{margin-top:10px}#seek{margin-top:10px}}
+</style>
+<main>
+<header>EVERPATH <span>원정 음악 비교　/　<span id="track-count"></span>곡</span></header>
+<article>
+<div class="player">
+<div class="scene" aria-hidden="true"><img alt="" src="__ART_archer__"><img alt="" src="__ART_warrior__"><img alt="" src="__ART_mage__"></div>
+<div class="controls">
+<div id="area"></div><h1></h1>
+<div class="switch"><button id="old" aria-pressed="false">A　기존</button><button id="fresh" aria-pressed="true">B　새 음원</button></div>
+<input id="seek" aria-label="곡 위치" type="range" min="0" max="1" step=".01" value="0" disabled>
+<div class="times"><span id="time">0:00</span><span id="length">–:––</span></div>
+<div class="transport"><button id="prev" aria-label="이전 곡">◀◀</button><button id="play" aria-label="재생">▶</button><button id="next" aria-label="다음 곡">▶▶</button></div>
+<p id="hint" role="status">재생 중 A와 B를 누르면 같은 구간에서 바뀝니다.</p>
+</div></div>
+<nav aria-label="원정 음악"></nav>
+</article>
+</main>
+<script>
+const tracks=__TRACKS__;
+document.getElementById('track-count').textContent=String(tracks.length);
+const $=s=>document.querySelector(s);
+let ctx, buffers, voices=[], offset=0, start=0, index=0, active=1, generation=0, pending=false;
+const fmt=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
+const position=()=>voices.length?(offset+Math.max(0,ctx.currentTime-start))%buffers[0].duration:offset;
+function update(){
+ const playing=voices.length>0;
+ $('#play').textContent=pending?'…':playing?'Ⅱ':'▶';
+ $('#play').setAttribute('aria-label',playing?'일시정지':'재생');
+ $('#play').disabled=pending;
+ $('#seek').disabled=!buffers;
+ $('#seek').max=buffers?.[0].duration||1;
+ $('#length').textContent=buffers?fmt(buffers[0].duration):'–:––';
+ $('#seek').value=position();$('#time').textContent=fmt(position());
+}
+function pause(){
+ generation++;pending=false;offset=position();
+ voices.forEach(v=>{v.source.stop();v.gain.disconnect()});voices=[];update();
+}
+function toggle(n){
+ active=n;
+ for(const [i,button] of [$('#old'),$('#fresh')].entries()){
+  button.setAttribute('aria-pressed',String(n===i));
+  if(voices[i]) voices[i].gain.gain.setTargetAtTime(n===i?1:0,ctx.currentTime,.008);
+ }
+}
+async function play(){
+ const id=++generation;pending=true;update();
+ try{
+  ctx??=new AudioContext();
+  await ctx.resume();
+  if(id!==generation)return;
+  if(!buffers){
+   const pair=await Promise.all(tracks[index].audio.map(b=>ctx.decodeAudioData(Uint8Array.from(atob(b),c=>c.charCodeAt(0)).buffer)));
+   if(id!==generation)return;
+   buffers=pair;
+  }
+  start=ctx.currentTime+.04;
+  voices=buffers.map((buffer,i)=>{
+   const source=ctx.createBufferSource(), gain=ctx.createGain();
+   gain.gain.value=active===i?1:0;
+   source.buffer=buffer;source.loop=true;source.connect(gain).connect(ctx.destination);
+   source.start(start,offset);return {source,gain};
+  });
+  $('#hint').textContent='재생 중 A와 B를 누르면 같은 구간에서 바뀝니다.';
+ }catch(e){if(id===generation)$('#hint').textContent='음원을 열지 못했습니다. Chrome에서 다시 열어 주세요.'}
+ finally{if(id===generation){pending=false;update()}}
+}
+function select(i,autoplay){
+ pause();index=(i+tracks.length)%tracks.length;offset=0;buffers=null;
+ $('#area').textContent=tracks[index].area;$('h1').textContent=tracks[index].title;
+ document.querySelectorAll('nav button').forEach((b,n)=>b.setAttribute('aria-current',String(n===index)));
+ update();if(autoplay)play();
+}
+tracks.forEach(({area,title},i)=>{
+ const button=document.createElement('button');
+ button.innerHTML='<span>'+String(i+1).padStart(2,'0')+'</span>'+title+'<small>'+area+'</small>';
+ button.onclick=()=>{select(i,true);if(innerWidth<=720)scrollTo(0,0)};$('nav').append(button);
+});
+$('#play').onclick=()=>voices.length?pause():play();
+$('#old').onclick=()=>toggle(0);$('#fresh').onclick=()=>toggle(1);
+$('#next').onclick=()=>select(index+1,true);$('#prev').onclick=()=>select(index-1,true);
+$('#seek').oninput=e=>{
+ const t=Number(e.target.value), resume=voices.length||pending;
+ pause();offset=Math.min(t,buffers[0].duration-.01);update();if(resume)play();
+};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
+setInterval(()=>{if(voices.length){$('#seek').value=position();$('#time').textContent=fmt(position())}},100);
+select(0,false);
+</script>
+</html>

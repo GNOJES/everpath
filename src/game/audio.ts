@@ -1,10 +1,9 @@
-import type { BiomeTheme, BattleMusic, CombatSound, DamageCause, HeroId, RunState, StrikeFeedback } from './types';
+import type { BiomeTheme, CombatSound, DamageCause, HeroId, RunState, StrikeFeedback } from './types';
 import { DEFAULT_SFX_VOLUME } from './config';
 import { COMBAT_SOUNDS, MINI_WORLD_CUES, STORYBOOK_CUES } from './combat-sounds';
 
 const volume=(v:number)=>Number.isFinite(v)?Math.max(0,Math.min(1,v)):0;
-const battleTracks = { 1: 'battle', 2: 'ridge', 3: 'original' } as const;
-type BattleTrack = typeof battleTracks[BattleMusic];
+type BattleTrack = 'battle' | 'original';
 export const regionSongs = {
  swamp: '물안개 속 등불', canyon: '붉은 바람길', ruins: '달의 회랑',
  citadel: '심연의 맥박', caldera: '재를 가르는 나팔',
@@ -46,19 +45,8 @@ export class GameAudio {
  }
  get music(){return this.musicVolume;}set music(v:number){this.musicVolume=volume(v);if(this.musicBus)this.musicBus.gain.setTargetAtTime(this.musicVolume,this.context!.currentTime,.015);}
  get sfx(){return this.sfxVolume;}set sfx(v:number){this.sfxVolume=volume(v);if(this.sfxBus)this.sfxBus.gain.setTargetAtTime(this.sfxVolume * 1.6,this.context!.currentTime,.015);}
- get bgm(): BattleMusic { return this.battleTrack === 'original' ? 3 : this.battleTrack === 'ridge' ? 2 : 1; }
- set bgm(value: BattleMusic) {
-  const track = this.miniWorld ? battleTracks[value] : 'battle';
-  if (track === this.battleTrack) return;
-  const playingBattle = this.track === this.battleTrack;
-  this.battleTrack = track;
-  if (playingBattle) {
-   this.stopMusic();
-   this.track = track;
-   this.musicOffset = 0;
-  }
-  this.loadSoundtrack(track);
-  this.startMusic();
+ drawBattleTrack() {
+  this.battleTrack = this.miniWorld && Math.random() >= .5 ? 'original' : 'battle';
  }
  preloadBattle() {
   const track = this.battleTrack;

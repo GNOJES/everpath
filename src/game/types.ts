@@ -1,3 +1,4 @@
+// Retained only to round-trip older saves and backup files.
 export type BattleMusic = 1 | 2 | 3;
 export type HeroId = 'warrior' | 'archer' | 'mage';
 export type EnemyKind = 'slime' | 'goblin' | 'bat' | 'skeleton' | 'brute' | 'shaman' | 'boss' | 'briar' | 'warden';

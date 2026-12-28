@@ -12,6 +12,7 @@ import { MIDDLE_BOSS_WAVES } from '../game/encounters';
 import { isPreviewPack, portrait } from '../game/art';
 import { formatTime } from '../game/math';
 import { escapeHtml } from './html';
+import { renderCredits } from './credits';
 import { icon } from './icons';
 import { skillIcon } from './skill-icons';
 import { renderPauseSkills, upgradeNumbers, weaponEvolutionHint } from './pause-skills';
@@ -22,9 +23,8 @@ import type { HeroId, PermanentId, RelicId, RunState, RunResult, WorldNodeId } f
 
 const stagePracticeEnabled = import.meta.env.VITE_STAGE_PRACTICE === true;
 
-type Screen = 'title' | 'select' | 'worldmap' | 'run' | 'result' | 'shop' | 'settings' | 'diagnostics' | 'history';
+type Screen = 'title' | 'select' | 'worldmap' | 'run' | 'result' | 'shop' | 'settings' | 'credits' | 'diagnostics' | 'history';
 const relicIcons: Record<string, string> = { ember: 'flame', flask: 'leaf', watch: 'watch', pack: 'compass', fang: 'sword', crest: 'leaf', slayer: 'trophy', stone: 'shield', compass: 'coin' };
-const battleMusicOptions = [[1, '미니 월드'], [2, '초록빛 질주'], [3, '예전 원곡']] as const;
 const bossHints: Record<number, string> = {
  120: '바닥 화살표가 가리키는 돌진 경로에서 옆으로 벗어나세요.',
  240: '두 늑대의 돌진 경로를 살피고 옆으로 피하세요.',
@@ -41,7 +41,6 @@ export class App {
  private historyPage = 0;
  private historyReturn: Screen = 'settings';
  private rank = 0; private refundConfirm = false;
- private readonly previewRidge = import.meta.env.DEV && new URLSearchParams(location.search).get('music') === 'ridge';
  private readonly developerTools = import.meta.env.DEV && new URLSearchParams(location.search).has('devtools');
  private diagnostics = new DiagnosticsMonitor(this.developerTools); private diagnosticReturn: Screen = 'settings'; private diagnosticExporting = false; private diagnosticMessage = '';
  private scene: ForestScene; private game: Phaser.Game;
@@ -62,7 +61,6 @@ export class App {
   this.scene = new ForestScene(storybook, art === 'storybook-cc0', pack,
    pack === 'mini' && (this.miniPolish || preview?.get('enemies') === 'mini'), this.miniPolish,
    this.miniPolish, this.combatPolish);
-  this.scene.audio.bgm = this.previewRidge ? 2 : this.store.data.settings.bgm ?? 1;
   element.classList.toggle('storybook-preview', storybook);
   element.classList.toggle('mini-world', pack === 'mini');
   element.classList.toggle('mini-polish', this.miniPolish);
@@ -170,16 +168,8 @@ export class App {
    }
   }
   else if (action === 'settings') { this.settingsReturn = this.screen; this.pendingBackup = undefined; this.backupMessage = ''; this.screen = 'settings'; this.render(); }
-  else if (action === 'bgm' && this.miniPolish) {
-   const choice = Number(button.dataset.bgm);
-   if (choice !== 1 && choice !== 2 && choice !== 3) return;
-   this.scene.audio.bgm = choice;
-   this.store.data.settings.bgm = choice;
-   this.store.write();
-   for (const option of this.overlay.querySelectorAll<HTMLButtonElement>('[data-bgm]')) {
-    option.setAttribute('aria-pressed', String(option === button));
-   }
-  }
+  else if (action === 'credits') { this.screen = 'credits'; this.render(); }
+  else if (action === 'credits-back') { this.screen = 'settings'; this.render(); }
   else if (action === 'backup-export') void this.backupAction(async () => exportBackupFile(encodeBackup(this.store.data)));
   else if (action === 'backup-select') this.overlay.querySelector<HTMLInputElement>('#backup-file')?.click();
   else if (action === 'backup-cancel') { this.pendingBackup = undefined; this.backupMessage = '복원을 취소했습니다.'; this.render(); }
@@ -198,7 +188,7 @@ export class App {
  private get practicing() { return stagePracticeEnabled && this.sim instanceof StagePractice; }
  private get preparingPractice() { return stagePracticeEnabled && this.sim instanceof StagePractice && this.sim.preparing; }
  private startRun(practice?: StagePractice) {
-  this.scene.audio.bgm = this.previewRidge ? 2 : battleMusicOptions[Math.floor(Math.random() * battleMusicOptions.length)][0];
+  this.scene.audio.drawBattleTrack();
   this.sim = practice ?? new GameSimulation(this.hero, this.store.data, Math.random, this.rank);
   if (!practice) {
    this.store.clearCheckpoint();
@@ -210,7 +200,7 @@ export class App {
  private resumeCheckpoint() {
   const cp = this.store.data.checkpoint;
   if (!cp) return;
-  this.scene.audio.bgm = this.previewRidge ? 2 : battleMusicOptions[Math.floor(Math.random() * battleMusicOptions.length)][0];
+  this.scene.audio.drawBattleTrack();
   this.hero = cp.hero;
   this.rank = cp.rank;
   this.sim = new GameSimulation(cp.hero, this.store.data, Math.random, cp.rank, { checkpoint: cp });
@@ -250,6 +240,7 @@ export class App {
    return true;
   }
   if (this.screen === 'history') this.screen = this.historyReturn;
+  else if (this.screen === 'credits') this.screen = 'settings';
   else if (this.screen === 'diagnostics') this.screen = this.diagnosticReturn;
   else if (this.screen === 'settings') this.screen = this.settingsReturn;
   else if (this.screen === 'shop') this.screen = this.shopReturn;
@@ -322,7 +313,9 @@ export class App {
   this.scene.audio.syncMusic(this.sim?.state.status, this.sim?.state.finalSpawned, worldNodeById(this.sim?.state.actNode).theme);
   this.syncDiagnosticContext();
   this.hud.classList.toggle('hidden', this.screen !== 'run'); this.overlay.className = `overlay screen-${this.screen}`;
-  if (this.screen === 'title') this.renderTitle(); else if (this.screen === 'select') this.renderSelect(); else if (this.screen === 'worldmap') this.renderWorldMap(); else if (this.screen === 'shop') this.renderShop(); else if (this.screen === 'settings') this.renderSettings(); else if (this.screen === 'diagnostics') this.renderDiagnostics(); else if (this.screen === 'history') this.renderHistory(); else if (this.screen === 'result') this.renderResult(); else this.renderRun(upgradeEntrance);
+  if (this.screen === 'credits') {
+   this.overlay.innerHTML = `<div class="menu-panel credits-panel">${this.topbar('라이선스', 'credits-back')}${renderCredits()}</div>`;
+  } else if (this.screen === 'title') this.renderTitle(); else if (this.screen === 'select') this.renderSelect(); else if (this.screen === 'worldmap') this.renderWorldMap(); else if (this.screen === 'shop') this.renderShop(); else if (this.screen === 'settings') this.renderSettings(); else if (this.screen === 'diagnostics') this.renderDiagnostics(); else if (this.screen === 'history') this.renderHistory(); else if (this.screen === 'result') this.renderResult(); else this.renderRun(upgradeEntrance);
   this.updateTimeStop(this.sim?.state);
   this.updateDiagnostics();
  }
@@ -421,7 +414,6 @@ export class App {
    this.rank = Math.min(this.rank, save.challengeUnlocked);
    this.scene.audio.music = save.settings.music;
    this.scene.audio.sfx = save.settings.sfx;
-   this.scene.audio.bgm = save.settings.bgm ?? 1;
    this.syncSound();
    this.syncRecords();
    return '백업에서 저장 데이터를 복원했습니다.';
@@ -446,13 +438,12 @@ export class App {
     <input aria-label="${name} 음량" type="range" min="0" max="100" value="${pct}" data-volume="${key}"></label>`;
   }).join('')}</div>`;
   const utilities = `${this.developerTools ? '<button class="button secondary" data-action="diagnostics">실기기 진단 · 로그</button>' : ''}
-   <button class="button secondary" data-action="history">최근 원정 기록</button>`;
+   <button class="button secondary" data-action="history">최근 원정 기록</button>
+   <button class="button secondary" data-action="credits">제작진·라이선스</button>`;
   this.overlay.innerHTML = `<div class="menu-panel settings-panel">${this.topbar('설정', 'settings-back')}
    <div class="menu-heading"><h2>${this.miniPolish ? '사운드' : '설정'}</h2></div>
    ${sliders}
-   ${region && region.theme !== 'forest' ? `<p>${region.shortName} · ${this.sim?.state.finalSpawned ? '보스전' : regionSongs[region.theme]}</p>` : this.miniPolish ? `<div class="bgm-picker" role="group" aria-label="탐험곡 선택">
-    ${battleMusicOptions.map(([id, name]) => `<button type="button" data-action="bgm" data-bgm="${id}" aria-pressed="${this.scene.audio.bgm === id}"><b>BGM ${id}</b><span>${name}</span></button>`).join('')}
-   </div>` : ''}
+   ${region && region.theme !== 'forest' ? `<p>${region.shortName} · ${this.sim?.state.finalSpawned ? '보스전' : regionSongs[region.theme]}</p>` : ''}
    <details class="settings-controls"><summary>${this.miniPolish ? '조작 방법' : '이동 방법'}</summary>
     <p>PC · WASD, 방향키, 마우스 드래그</p><p>모바일 · 화면을 끌어서 이동</p>
     <p>${this.miniPolish ? '자동 공격 · 일시정지는 상단 버튼 또는 ESC' : '일시정지 · ESC 또는 상단 버튼'}</p>

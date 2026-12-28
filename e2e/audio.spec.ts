@@ -199,7 +199,7 @@ test('each combat cue renders a different audible waveform', async ({ page }) =>
  expect(new Set(values.map(value => value.signature)).size).toBe(values.length);
 });
 
-test('draws a fresh exploration track at start and allows manual changes while paused', async ({ browser }) => {
+test('draws only two Act 1 tracks, ignores old BGM 2 saves and hides the picker', async ({ browser }) => {
  const context = await browser.newContext({viewport:{width:320,height:568},isMobile:true,hasTouch:true});
  try {
   const page = await context.newPage();
@@ -229,44 +229,33 @@ test('draws a fresh exploration track at start and allows manual changes while p
     } finally { Math.random = random; }
    }, draw);
   };
-  await page.goto('/');
-  await start(.1);
+  const requests:string[] = [];
+  page.on('request', request => { if (request.url().includes('/audio/')) requests.push(request.url()); });
+  await page.addInitScript(() => {
+   if (!localStorage.getItem('everpath.save.v1')) localStorage.setItem('everpath.save.v1',JSON.stringify({
+    version:1, progressionEconomy:2, gold:1234, settings:{ music:.8, sfx:.5, bgm:2 }
+   }));
+  });
+  await page.goto('/?music=ridge');
+  const settings = page.getByRole('button',{name:'설정',exact:true});
+  const done = page.getByRole('button',{name:'설정 완료'});
+  await settings.tap();
+  await expect(page.locator('[data-bgm], .bgm-picker')).toHaveCount(0);
+  await expect(page.locator('[data-volume="music"]')).toHaveValue('80');
+  await done.tap();
+  await start(.499);
   await expect.poll(duration).toBeCloseTo(66.67,1);
   await page.getByRole('button',{name:'일시정지',exact:true}).tap();
-  await page.getByRole('button',{name:'설정',exact:true}).tap();
-  const bgm2 = page.getByRole('button',{name:/BGM 2/});
-  await bgm2.tap();
-  await expect(bgm2).toHaveAttribute('aria-pressed','true');
+  await settings.tap();
+  await expect(page.getByRole('button',{name:/BGM/})).toHaveCount(0);
   expect(await page.locator('.settings-panel').evaluate(el=>el.scrollHeight-el.clientHeight)).toBeLessThanOrEqual(1);
-  expect(await duration()).toBeCloseTo(66.67,1);
-
-  await page.getByRole('button',{name:'설정 완료'}).tap();
-  await page.getByRole('button',{name:'모험 계속하기'}).tap();
-  await expect.poll(duration).toBeCloseTo(64,1);
-  await page.getByRole('button',{name:'일시정지',exact:true}).tap();
-  await page.getByRole('button',{name:'설정',exact:true}).tap();
-  const bgm3 = page.getByRole('button',{name:/BGM 3/});
-  const original = page.waitForResponse(response => response.url().endsWith('/audio/everpath-battle.m4a') && response.ok());
-  await bgm3.tap();
-  await original;
-  await expect(bgm3).toHaveAttribute('aria-pressed','true');
-  await page.getByRole('button',{name:'설정 완료'}).tap();
-  await page.getByRole('button',{name:'모험 계속하기'}).tap();
-  await expect.poll(duration).toBeCloseTo(74.8,1);
-  await page.reload();
-  await page.getByRole('button',{name:'설정',exact:true}).tap();
-  await expect(bgm3).toHaveAttribute('aria-pressed','true');
-  await page.getByRole('button',{name:'설정 완료'}).tap();
-  await start(.5);
-  await expect.poll(duration).toBeCloseTo(64,1);
-  await page.getByRole('button',{name:'일시정지',exact:true}).tap();
-  await page.getByRole('button',{name:'설정',exact:true}).tap();
-  await page.getByRole('button',{name:/BGM 1/}).tap();
-  await page.getByRole('button',{name:'설정 완료'}).tap();
+  await done.tap();
   await page.getByRole('button',{name:'모험 계속하기'}).tap();
   await expect.poll(duration).toBeCloseTo(66.67,1);
+  expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('everpath.save.v1')!).gold)).toBe(1234);
   await page.reload();
-  await start(.95);
+  await start(.5);
   await expect.poll(duration).toBeCloseTo(74.8,1);
+  expect(requests.some(url=>url.includes('mini-ridge'))).toBe(false);
  } finally { await context.close(); }
 });

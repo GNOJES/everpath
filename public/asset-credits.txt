@@ -1,20 +1,24 @@
-EVERPATH — Boss sprites
+EVERPATH — Art and audio credits
 
+## 잿빛 늑대 · CC BY 4.0
 Ash Wolf: Canine Brown, from Enemy Galore I by Admurin.
 https://opengameart.org/content/enemy-galore-i
 CC BY 4.0. Frames selected, cropped, resized and mirrored for EVERPATH.
+https://creativecommons.org/licenses/by/4.0/
 
+## 꽃덩굴 정령 · CC BY 4.0
 Flower Ent: Plant Ent by Matthew Ashworth, published by macmanmatty.
 https://opengameart.org/content/ents
 CC BY 4.0. Frames selected, cropped, resized and aligned for EVERPATH.
+https://creativecommons.org/licenses/by/4.0/
 
+## 늪지 히드라 · CC0
 Swamp Hydra: monsters_hydra_swamp_15 by DENZI.
 https://opengameart.org/content/denzis-public-domain-art
 CC0 1.0. Resized and varied by pose for EVERPATH.
-
-https://creativecommons.org/licenses/by/4.0/
 https://creativecommons.org/publicdomain/zero/1.0/
 
+## 2·3막 지역 보스 · CC0
 Act II and III regional bosses — CC0 1.0
 Dungeon Crawl Stone Soup artists and developers, including the RLTiles contributors.
 https://opengameart.org/content/dungeon-crawl-32x32-tiles
@@ -25,4 +29,27 @@ Archive "Dungeon Crawl Stone Soup Full_0.zip", original PNGs under monster/
   nonliving/crystal_guardian, undead/silent_spectre, death_knight
   fungi_plants/thorn_hunter, fungi_plants/treant, undead/flayed_ghost_old
   animals/hell_hound_new, nonliving/flesh_golem, vault/vault_warden
+https://creativecommons.org/publicdomain/zero/1.0/
+
+## 영웅·몬스터·숲
+Mini World Sprites — Kurt Gabriel Sotelo & octoshrimpy
+https://merchant-shade.itch.io/16x16-mini-world-sprites
+Puny Characters & Puny World — Kurt Gabriel Sotelo · CC0
+https://merchant-shade.itch.io/16x16-puny-characters
+https://merchant-shade.itch.io/16x16-puny-world
+Ninja Adventure — Pixel-Boy & AAA · CC0
+https://pixel-boy.itch.io/ninja-adventure-asset-pack
+원본의 프레임과 색상을 편집하고 무기와 배경을 조합했습니다.
+
+## 숲 소품·버튼음 · CC0
+Tiny Town & Interface Sounds — Kenney Vleugels
+https://kenney.nl/assets/tiny-town
+https://kenney.nl/assets/interface-sounds
+https://creativecommons.org/publicdomain/zero/1.0/
+
+## 탐험곡·보스곡 악기 · CC0
+Versilian Studios Chamber Orchestra 2 — Community Edition
+Sam Gossner & Simon Dalzell · 샘플 편집 Elan Hickler / Soundemote
+https://versilian-studios.com/vsco-community/
+https://github.com/sgossner/VSCO-2-CE/tree/440300901dfe9275fd84e0b7763af1f8443ae62e
 https://creativecommons.org/publicdomain/zero/1.0/

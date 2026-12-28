@@ -1,0 +1,26 @@
+import groovy.json.JsonSlurper
+import org.gradle.api.artifacts.component.ProjectComponentIdentifier
+
+// Opt-in release inventory check. Resolve external artifacts without building the app.
+gradle.projectsEvaluated {
+    def app = gradle.rootProject.project(':app')
+    app.tasks.register('checkAndroidNotices') {
+        doLast {
+            def artifacts = app.configurations.releaseRuntimeClasspath.incoming.artifactView {
+                componentFilter { id -> !(id instanceof ProjectComponentIdentifier) }
+            }.artifacts.artifacts
+            def actual = artifacts.collect { it.id.componentIdentifier.displayName }.toSet()
+            def file = new File(app.rootDir, '../src/ui/notices/android.json')
+            def inventory = new JsonSlurper().parse(file)
+            def listed = inventory.apache + inventory.mit
+            def missing = actual - listed.toSet()
+            def stale = listed.toSet() - actual
+            def duplicates = listed.countBy { it }.findAll { key, count -> count > 1 }.keySet()
+            if (missing || stale || duplicates) {
+                throw new GradleException("Review Android notices in ${file.name}. " +
+                    "Missing ${missing.sort()}, stale ${stale.sort()}, duplicate ${duplicates.sort()}")
+            }
+            println "Android notices match ${actual.size()} external release artifacts by name and version."
+        }
+    }
+}
