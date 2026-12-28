@@ -2,17 +2,21 @@
 
 2026-12-23 · `main 69058df` · 한국에서 Google Play로 무료 배포하고 선택형 보상 광고를 넣는 경우를 가정했다. 아래는 저장소와 공개 정책을 대조한 출시 전 점검표다. 상표 사용 가능성이나 개별 사업자의 의무를 확정한 법률 의견은 아니다.
 
-### 후속 작업 · 로컬
+### 후속 작업
 
 아래 자산 표는 12월 23일 검토 당시 기록이다. 현재 진행 상태는 이 표를 기준으로 확인한다.
 
-| 항목 | 2026-12-24 상태 | 남은 확인 |
+| 항목 | 2026-12-28 상태 | 남은 확인 |
 | --- | --- | --- |
-| 그래픽·라이선스 | 로컬 완료. [설정 화면](../src/ui/credits.ts)에서 보스 출처·변경 내역, 직접 의존성 8개와 Android 외부 라이브러리 51개의 고지 제공 | 출시 후보 AAB의 실제 포함 파일 및 설치 후 오프라인 열람 확인. 광고 SDK 도입 시 재점검 |
-| 배경음악 악기 | 로컬 완료. [VSCO 2 CE](https://versilian-studios.com/vsco-community/)의 CC0 악기로 교체 후 구 BGM 2 녹음 삭제. 게임·내부 비교 모두 9곡. [출처 목록](../scripts/music/sample-sources.json)과 [과거 10곡 검증 기록](../scripts/music/music-checks.json) 보존 | 실제 폰 청취와 최종 패키지의 음원·고지 대조 |
+| 그래픽·라이선스 | 웹 반영. [설정 화면](../src/ui/credits.ts)에서 보스 출처·변경 내역, 직접 의존성 8개와 Android 외부 라이브러리 51개의 고지 제공 | 출시 후보 AAB의 실제 포함 파일 및 설치 후 오프라인 열람 확인. 광고 SDK 도입 시 재점검 |
+| 배경음악 악기 | 웹 반영. [VSCO 2 CE](https://versilian-studios.com/vsco-community/)의 CC0 악기로 교체 후 구 BGM 2 녹음 삭제. 게임·내부 비교 모두 9곡. [출처 목록](../scripts/music/sample-sources.json)과 [과거 10곡 검증 기록](../scripts/music/music-checks.json) 보존 | 실제 폰 청취와 최종 패키지의 음원·고지 대조 |
 | 기존 멜로디 | [10곡 제작 이력과 권리 근거](music-rights.md) 정리 완료. 기존 멜로디 유지 권고 | 제작 계정·출시 주체의 권한 및 외부 입력 유무 확인. 외부 곡 유사성 감정 미실시. 독점권 보증 보류 |
 | 앱 이름 | 사용자 결정 대기 | 출시국 상표 및 패키지명 확정 |
-| Android 출시 빌드·저장 이전 | 미완료 | 새 서명·이관 경로·오프라인·기기 검증 |
+| 저장 손상 복구 | [자동 복구 구현 및 로컬 검증](#저장-손상-자동-복구) | 출시용 앱의 강제 종료·업데이트·실기기 복구 확인 |
+| Google Play 클라우드 저장 | 정식 출시 전 연동 확정 · 미구현 | [계정별 저장·오프라인 동기화·충돌 복구 검증](#google-play-클라우드-저장) |
+| 저사양 성능과 장시간 원정 | [Chrome 부하·연속 6판 측정](playtests/performance-20261228.md) 완료 | 출시 후보를 저사양 Android에서 연속 플레이하며 발열·프레임 지연·메모리·중단 복귀 확인 |
+| 테스트 저장 분리 | 웹은 주소별로 운영. Android 테스트는 향후 별도 디버그 앱으로만 설치 | 앱 빌드 시 분리 설치 확인. 저장 출처 차단은 이번 범위에서 제외 |
+| Android 출시 빌드·저장 이전 | 구버전 APK 업데이트·로컬 복원·기기 이전 모의시험 완료 | Play 서명 업데이트, 실제 계정 백업·두 기기 이전, 오프라인 검증 |
 | 국내 등급·연령 | [설문·테스트 기준 검토](#한국-출시와-테스트) 완료. 공식 등급 미정 | 웹 제공 범위 확인, 실제 타깃 확정, 등급 설문과 표시 점검 |
 | 제작·배급 및 사업자 | [등록 절차와 문의안](#개인-개발자의-국내-등록) 정리 | 사업장 관할 지자체·세무서 회신, 필요 등록 및 증빙 확보 |
 | 개인 개발자 계정 | [Play 등록 요건](#google-play-계정과-보상형-광고) 정리 | 실제 계정 유형·생성일·인증 및 테스트 요건 확인 |
@@ -20,7 +24,62 @@
 | 광고 개인정보 | [항목별 수집·공유 검토 및 검증 절차](rewarded-ads-privacy.md) 작성. SDK 미도입 | 실제 버전·권한, 아동 보호, 동의·철회, 국외이전 근거, 광고 ID·데이터 보안·광고 포함 신고 재검토 |
 | 보상 광고·스토어 | 미구현 | 보상안 결정, 테스트 광고·동의·중복 지급 검증, Play 테스트 |
 
-구 음악은 현재 로컬 빌드에서 제외했다. 이전에 배포한 웹과 기존 APK에는 소급 적용되지 않는다. CC0는 선택한 악기 샘플의 사용 근거이며 모든 곡의 법적 독점권이나 유사성 판단을 보장하지 않는다. 향후 보스를 교체하더라도 비교용 파일이 앱에 계속 포함되면 기존 고지를 유지한다.
+기존 BGM 2의 녹음은 두 웹 고정 주소에서 제외했다. 과거 배포본과 기존 APK에는 소급 적용되지 않는다. CC0는 선택한 악기 샘플의 사용 근거이며 모든 곡의 법적 독점권이나 유사성 판단을 보장하지 않는다. 향후 보스를 교체하더라도 비교용 파일이 앱에 계속 포함되면 기존 고지를 유지한다.
+
+## 저장 분리와 Android 이전
+
+2026-12-28 · 가상 저장만 사용했다. 웹 고정 주소와 기존 APK 점검은 `49d522b` 당시 결과이며 아래 자동 복구는 이후 로컬 변경이다. 출시 후보 AAB는 아직 만들지 않았다.
+
+### 저장 손상 자동 복구
+
+- [x] 기존 키 `everpath.save.v1`과 v1 JSON을 유지한다. 정상 저장을 처음 읽으면 원본을 바꾸지 않고 복구본을 만든다. 이후 검증된 데이터로 저장하고 원본을 다시 읽어 일치할 때 복구본을 갱신한다. 웹은 [같은 출처의 별도 키](../src/game/save.ts) `everpath.save.v1.recovery`, Android는 [앱 내부 파일](../src/platform/native-recovery.ts) `Directory.Data/everpath.save.v1.recovery.json`을 사용한다.
+- [x] [검사 순서](../src/game/save-recovery.ts)는 원본 → 복구본이다. 원본이 사라지거나 JSON이 깨지거나 필드 값이 유효하지 않을 때 정상 복구본을 원래 위치에 쓴다. [Android](../src/platform/native-save.ts) 구 WebView 이전은 두 항목이 모두 없을 때만 진행한다. 새로 저장한 값과 구 WebView 사본을 합산하지 않는다.
+- [x] 손상된 기록만 남거나 더 높은 버전의 원본을 만나면 게임 시작과 자동 저장 전에 멈춰 재시도를 안내한다. 정상 원본이 있고 복구본만 실패하면 게임을 계속하면서 다시 저장할 수 있다. 마지막으로 복제된 시점 이후의 진행, 형식상 정상인 숫자 변경, 두 사본의 동시 삭제는 복구를 보장하지 않는다.
+- [x] [회귀 검사](../tests/save-recovery.test.ts)에서 구형 강화 이관, 결제액·환불, 중복 정산 방지, 2막 체크포인트, JSON 가져오기와 접근·쓰기 장애를 확인했다. [모바일 Chrome](../e2e/save-recovery.spec.ts)에서 286G → 체력 구매 후 266G → 원본 손상 → 복구·재시작과 두 사본 손상 시 원본 보호를 확인했다.
+- [x] Android 16 전용 AVD에서 보관된 v0.4.3 디버그 앱의 WebView에 새 저장 모듈을 로드했다. 실제 Preferences와 Filesystem으로 구형 가상 기록을 이전했다. 현 가격 20G로 체력 1단계 구매 후 원본을 깨뜨리고 강제 종료했다. 재실행 시 266G·공격 2·체력 1·원정 1건 포함 전체 저장이 일치했다. 정상 재시작과 원본 키 삭제 후 복구도 확인했다. 아래의 구 APK 자체 시험은 당시 가격 24G를 적용한 별도 결과다.
+
+### 테스트 데이터가 넘어오는 경로
+
+| 경로 | 확인 결과 |
+| --- | --- |
+| 같은 Chrome 프로필에서 두 웹 주소 사용 | 운영 `20261228-67` 0G, 테스트 `TEST-75aa0a3b` 100,000G. 테스트에서 공격 1단계 구매 후 양쪽을 다시 열어도 운영 0G·미강화, 테스트 99,980G·공격 1단계였다. 키가 같아도 [localStorage는 출처별로 분리](https://developer.mozilla.org/en-US/docs/Web/API/Window/localStorage)된다. |
+| 웹 → Android | 당시 앱은 [앱 자체 WebView와 Preferences](../src/platform/native-save.ts)를 읽었다. [Capacitor 설정](../capacitor.config.ts)은 빌드한 dist를 사용한다. 휴대폰의 일반 브라우저 저장을 가져오는 경로는 없다. |
+| 수동 복사 또는 백업 가져오기 | 새 브라우저 프로필에서 테스트 저장 원문을 운영 주소에 강제로 넣으니 99,980G·공격 1단계가 표시됐다. [JSON 검사](../src/game/backup.ts) 및 모의 Preferences·구 WebView 복원도 같은 값을 수용했다. 두 공개판 모두 `?devtools`로 열어도 가져오기 UI가 없다. |
+| 같은 Android 앱 ID·호환 서명으로 테스트 → 정식 업데이트 | 기존 저장이 그대로 읽힐 수 있다. Play 테스트 트랙을 바꾸는 것만으로 앱 데이터가 분리되지는 않는다. 같은 웹 출처에 테스트용 빌드를 올리는 경우에도 기존 키를 공유한다. |
+
+[10만G 지급](../src/main.ts)은 막 테스트 빌드, `TEST-` 버전, 지정 테스트 호스트를 모두 확인한다. [playtestGoldGranted](../src/game/save.ts)는 중복 지급 방지용이다. 표시가 없는 저장도 출처를 입증하지 못한다. [막 바로 시작](../src/ui/app.ts)은 체크포인트와 결과 정산을 건너뛴다. 일반 원정과 상점 구매는 그 주소에 남는다. 지급한 골드가 이미 강화·환불에 쓰일 수 있어 잔액에서 10만G를 일괄 차감하지 않는다.
+
+### Android에서 이어지는 범위
+
+[앱 설정](../android/app/build.gradle)은 `com.everpath.game`, [manifest](../android/app/src/main/AndroidManifest.xml)는 `allowBackup=true`이며 별도 `fullBackupContent`·`dataExtractionRules`가 없다. [Preferences](https://capacitorjs.com/docs/apis/preferences)는 기본 그룹 `CapacitorStorage`의 SharedPreferences에 `everpath.save.v1`을 쓴다. 앱별 저장은 [삭제 시 제거](https://developer.android.com/training/data-storage/app-specific)되고, SharedPreferences는 기본 [자동 백업](https://developer.android.com/identity/data/autobackup) 대상이다. 백업 설정·마지막 성공 시각·네트워크·기기 상태에 따라 최신 진행분이 없을 수 있다.
+
+| 상황 | Android 16(API 36) 전용 에뮬레이터에서 확인한 결과 |
+| --- | --- |
+| 앱을 유지하고 업데이트 | 같은 서명의 v0.4.1 → v0.4.3 덮어 설치. 286G·공격 2·이동 1·원정 1건 등 기존 JSON 전체와 이전된 값이 일치했다. 체력 구매 후 강제 종료·재실행해도 262G·체력 1을 유지했다. [업데이트 조건](https://developer.android.com/google/play/app-updates)은 같은 앱 ID, 호환 서명, 낮아지지 않는 버전 코드다. Play 배포에서는 코드를 올린다. |
+| 삭제 후 재설치, 자동 복원 끔 | v0.4.3에서 Preferences와 구 WebView 저장이 모두 없었고 0G로 시작했다. |
+| 삭제 후 재설치, 로컬 백업 복원 | Android LocalTransport에서 패키지 정보와 앱 데이터를 함께 백업했다. 재설치 후 첫 실행 전에 Preferences 전체가 일치했고 상점은 262G였다. Google 계정 클라우드 백업은 미검증이다. |
+| 기기 변경 | [Android 단일 기기 D2D 테스트](https://developer.android.com/identity/data/testingbackup)에서 이전된 Preferences 전체와 상점 262G를 확인했다. 실제 두 대의 전송이나 새 기기에서의 계정 복원은 미검증이다. 전송·복원이 없다면 새 설치와 같이 시작한다. |
+
+재현 시 전용 빈 AVD에서만 진행한다. 첫 시험은 앱만 백업해 성공 표시가 나왔으나 `restoreSet=0`이었고 수동 복원도 패키지 정보 누락으로 실패했다. 또 실행 중 파일만 바꾸면 앱이 백그라운드에서 메모리 값으로 다시 저장했다. 재시험은 앱을 다시 열고 홈으로 이동한 뒤 262G를 확인하고 로컬 백업에서 `@pm@` → `com.everpath.game` 순으로 백업했다. 복원은 명령 성공 여부, 첫 실행 전 파일, 실행 후 화면을 각각 대조했다.
+
+`49d522b`에서는 저장 관련 Vitest 47건과 개발용 JSON Playwright 1건을 통과했다. 별도 모의 저장으로 구버전 값 및 2막 체크포인트 전체 복원을 확인했다. [이어하기](../src/game/simulation.ts)는 다음 막 유물 선택 직후를 기준으로 한다. 전투 중 매 순간을 복구하지 않는다.
+
+### Google Play 클라우드 저장
+
+정식 출시 전 [Google Play Games Services Saved Games](https://developer.android.com/games/pgs/savedgames?hl=ko)를 연동한다. 현재 로컬 자동 저장과 손상 복구는 유지한다.
+
+- [ ] 출시 패키지와 서명에 맞게 Play Console을 설정하고 테스트 계정으로 저장·불러오기를 확인한다.
+- [ ] 오프라인 플레이를 유지하고 원정 정산·강화·막 전환 후 동기화한다. 연결 복귀, 최초 연동, 계정 변경 시 계정 간 기록 혼합을 막는다.
+- [ ] 로컬과 클라우드 기록이 다르면 양쪽 저장 시각과 진행도를 보여 주고 선택하게 한다. 빈 저장이나 오래된 기록으로 자동 덮어쓰지 않는다.
+- [ ] 재설치와 두 기기에서 골드·강화 결제액·정산 이력·지도·막 이어하기를 검증한다. 실패 및 재시도 시 보상이 중복되지 않는지 확인한다.
+- [ ] 실제 연동 후 개인정보처리방침과 Play 데이터 보안 신고에 반영할 항목을 다시 확인한다.
+
+### 출시 전 확인할 항목
+
+- [ ] Android 테스트는 별도 디버그 버전으로만 설치한다. 빌드할 때 정식 앱과 독립 설치되는지 확인한다. 기존 저장을 초기화하거나 테스트 지급액을 차감하지 않는다. 추후 운영판의 가져오기를 열 때 [이관 가능 범위](#한국-출시와-테스트)를 확인한다.
+- [ ] 새 저장 모듈을 동봉한 출시 후보로 첫 복구본 생성, 저장 도중 강제 종료, 저장 공간 부족·재시도, 손상 후 복구를 실기기에서 다시 확인한다.
+- [ ] API 24~30과 31 이상에 맞춰 클라우드·기기 이전에 포함할 파일을 확정한다. 구 WebView에서 이전이 끝나지 않은 사용자도 고려한다. 일부 Android 12 이상 기기에서는 `allowBackup=false`만으로 기기 이전이 차단되지 않는다. 최종 병합 manifest와 [개인정보처리방침](privacy-policy.ko.md)을 함께 대조한다.
+- [ ] Play 서명 후보로 업데이트, 백업 비활성 재설치, 실제 Google 계정 복원, 두 기기 이전을 각각 검증한다. 골드·강화 결제 및 환불액·원정·지도·막 이어하기·정산 중복·설정을 비교하고, 백업 후 추가로 진행한 분량이 사라질 때의 안내도 확인한다.
 
 ## 한국 출시와 테스트
 
@@ -117,7 +176,7 @@
 
 - **계정과 패키지**. 개발자 계정의 본인·조직 인증, 개발자 연락처 및 [영구 패키지명](https://support.google.com/googleplay/android-developer/answer/9859152?hl=en)을 확정한다. 현 설정은 `com.everpath.game`, Android 0.4.3(7), 최소 API 24, 대상·컴파일 API 36이다. [현재 휴대폰 신규 제출 기준](https://support.google.com/googleplay/android-developer/answer/11926878?hl=en)에 맞으며 제출일에 다시 확인한다.
 - **새 릴리스 빌드**. [현재 스크립트](../scripts/android.mjs)는 assembleDebug를 실행한다. 운영 수치로 웹 빌드·Capacitor 동기화 후 versionCode를 올려 [서명](https://developer.android.com/studio/publish/app-signing)한 [Android App Bundle](https://developer.android.com/guide/app-bundle)을 만든다. Play App Signing을 설정하고 업로드 키를 별도 백업한다. 앱 버전과 웹 누적 번호는 독립적이다. 최종 manifest의 권한·SDK, [16 KB 페이지 호환성](https://developer.android.com/guide/practices/page-sizes), 10만G·막 선택·개발자 도구 미노출을 확인한다.
-- **저장 이전**. 디버그 APK와 Play 설치본의 서명이 다르면 같은 패키지라도 덮어쓰기를 기대할 수 없다. 삭제 전에 기존 설치본에서 내보낼 경로부터 확보한다. [앱 초기화](../src/main.ts)는 앱 WebView의 기존 저장만 [Preferences](../src/platform/native-save.ts)로 이전한다. Vercel 브라우저 저장은 자동으로 넘어오지 않는다. [백업 UI](../src/ui/app.ts)는 개발용으로 제한돼 있다. 테스터 저장은 [시험용 게임물의 이관 제한](#한국-출시와-테스트) 적용 여부부터 확인한 뒤 허용 범위에서만 이관 절차를 검증한다. [manifest](../android/app/src/main/AndroidManifest.xml)의 allowBackup이 켜져 있으므로 [OS 백업](https://developer.android.com/identity/data/autobackup) 범위와 복원 동작도 확인한다.
+- **저장 이전**. [저장 분리와 Android 이전](#저장-분리와-android-이전)에 따라 허용된 데이터만 이전한다. 기존 앱을 삭제하기 전에 서명 호환성과 실제 복구 수단을 확인한다.
 - **정책·스토어**. 공개 개인정보처리방침 URL과 앱 안의 접근 경로를 제공한다. [사용자 데이터 정책](https://support.google.com/googleplay/android-developer/answer/10144311?hl=en&rd=1)과 [데이터 보안 양식](https://support.google.com/googleplay/android-developer/answer/10787469?hl=en)은 광고가 없어도 확인한다. 지원 연락처, 아이콘·스크린샷·소개, 등급, [광고 포함 여부](https://support.google.com/googleplay/android-developer/answer/9859455?hl=en)를 실제 출시본과 일치시킨다.
 - **검증**. 내부 테스트에서 신규 설치 → 플레이·강화·막 저장 → 다음 서명 빌드 업데이트 → 골드·강화·기록·이어하기를 비교한다. 저사양 폰의 3막 장시간 전투, 오프라인 시작, 홈·잠금·뒤로가기, 노치·태블릿, 발열·무응답도 확인한다. [2023년 11월 13일 이후 생성한 개인 계정](https://support.google.com/googleplay/android-developer/answer/14151465?hl=en)은 최소 12명이 연속 14일간 참여 상태를 유지하는 비공개 테스트 후 프로덕션 액세스를 신청한다. 기존 웹 테스트와 별개다.
 

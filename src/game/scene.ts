@@ -32,6 +32,11 @@ import briarDragonAtlas from './assets/preview-packs/mini/briar-dragon.png?no-in
 import miniEnemyAtlas from './assets/preview-packs/mini/enemy-motion.png?no-inline';
 
 const heroScale = 2;
+// Match Phaser's 32-point ellipse without allocating a new point array per actor and frame.
+const shadowOutline = Array.from({ length: 32 }, (_, i) => {
+ const angle = i * Math.PI / 16;
+ return { x: Math.cos(angle), y: Math.sin(angle) };
+});
 const bossFoot = 50 / 56;
 const bossStyleSheets: Record<Exclude<BossStyle,RegionalBoss>, { key: string; url: string; foot: number; head: number; flipAim?: boolean }> = {
  wolf: { key: 'mini-grorm-wolf', url: grormWolfAtlas, foot: bossFoot, head: 44, flipAim: true },
@@ -339,7 +344,14 @@ export class ForestScene extends Phaser.Scene {
   const direction = image.scaleX < 0 ? -1 : 1;
   this.shadow(image.x + direction * fall * 12, groundY + 1 + fall * 4, 10 + fall * 12, 4 + fall * 2);
  }
- private shadow(x: number, y: number, w: number, h: number) { this.shadows.fillStyle(0x34475d, .26); this.shadows.fillEllipse(x, y, w * 2, h * 2); }
+ private shadow(x: number, y: number, w: number, h: number) {
+  const g = this.shadows.fillStyle(0x34475d, .26).beginPath().moveTo(x + w, y);
+  for (let i = 1; i < shadowOutline.length; i++) {
+   const point = shadowOutline[i];
+   g.lineTo(x + point.x * w, y + point.y * h);
+  }
+  g.lineTo(x + w, y).fillPath();
+ }
  protected miniActorPose(e: Enemy, s: RunState, useBossSheet = true) {
   const frozen = !isBoss(e.kind) && (e.chilledUntil ?? 0) > s.elapsed;
   const pose = miniEnemyPose(e, s.player, frozen ? 0 : this.enemyClock, frozen ? undefined : this.enemyAttacks.get(e));
@@ -442,7 +454,8 @@ export class ForestScene extends Phaser.Scene {
    const texture = pose?.texture ?? (this.storybook && !e.bossStyle && e.middleWave === MIDDLE_BOSS_WAVES[0].at ? 'storybook-grorm' : e.kind);
    const image = this.actors.at(i, texture);
    if (pose) {
-    image.setFrame(pose.frame).setOrigin(.5, pose.originY).setPosition(x, y + 8 + pose.lift - lift)
+    if (Number(image.frame.name) !== pose.frame) image.setFrame(pose.frame);
+    image.setOrigin(.5, pose.originY).setPosition(x, y + 8 + pose.lift - lift)
      .setScale(pose.scale * (1 + compress * .25), pose.scale * (1 - compress)).setFlipX(pose.flip);
    } else {
     const bob = s.timeStopRemaining > 0 || (!isBoss(e.kind) && (e.chilledUntil ?? 0) > s.elapsed) ? 0 : Math.sin(this.clock * (e.kind === 'bat' ? 15 : 7) + e.seed) * (e.kind === 'bat' ? 4 : 1);
@@ -920,7 +933,9 @@ export class ForestScene extends Phaser.Scene {
     const evolveText = Boolean(e.text?.startsWith('★ '));
     const critical = e.color === 0xffcc29;
     const color = critical ? '#ffd348' : e.text === '회피' ? '#ff595e' : chestGold || evolveText ? '#ffea94' : '#fff0cd';
-    label.setColor(color).setFontSize(critical ? 25 : chestGold ? 21 : evolveText ? 19 : 17)
+    // Phaser redraws and uploads the text texture even when setColor receives the same value.
+    if (label.style.color !== color) label.setColor(color);
+    label.setFontSize(critical ? 25 : chestGold ? 21 : evolveText ? 19 : 17)
      .setText(text).setPosition(e.x, e.y - progress * 27).setAlpha(Math.min(1, f * 2)).setVisible(true);
     continue;
    }

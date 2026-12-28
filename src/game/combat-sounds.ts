@@ -87,7 +87,7 @@ export const STORYBOOK_CUES: Partial<Record<CombatSound, SoundProfile>> = {
 
 export const MINI_WORLD_CUES: Partial<Record<CombatSound, SoundProfile>> = {
  twinCut: { tones: [[760, 420, .086, .034, 'triangle', .07]], noise: [1100, .095, .16, 0, 3200], tail: [2600, .12, .16, .075, 680] },
- forkShot: { tones:[[392,784,.16,.055,'triangle'],[988,988,.32,.05,'sine',.05],[1479,1479,.38,.03,'sine',.11]], noise:[3600,.12,.03] },
+ forkShot: { tones:[[392,784,.16,.055,'triangle'],[988,988,.32,.05,'sine',.05],[1479,1479,.26,.03,'sine',.11]], noise:[3600,.12,.03] },
  duskSeal: { tones: [[762, 380, .21, .075, 'sine'], [1143, 574, .18, .045, 'sine', .038]], tail: [1750, .15, .065, .045, 690] },
  // Swept air for blades, short resonances for metal, staggered debris for the ground.
  whirl: { tones: [[815,595,.093,.032,'sine',.031]], noise: [670,.13,.19,0,3800,.022], tail:[3200,.07,.08,.05,1780] },

@@ -60,7 +60,7 @@ export class GameAudio {
  }
  beginRun(finalBoss = false, theme?: BiomeTheme) {
   this.stopMusic();
-  this.track = this.themeTrack(finalBoss, theme);
+  this.selectTrack(this.themeTrack(finalBoss, theme));
   this.musicOffset = 0;
   this.musicLevel = 1;
   if (this.context && this.musicGate) {
@@ -78,7 +78,7 @@ export class GameAudio {
    this.sfxBus=c.createGain();this.sfxBus.gain.value=this.sfxVolume * 1.6;this.sfxBus.connect(master);
    this.musicGate=c.createGain();this.musicGate.gain.value=this.musicLevel;this.musicGate.connect(this.musicBus);
  }void this.context.resume().then(()=>this.startMusic()).catch(()=>{});
-  this.loadSoundtrack(this.battleTrack);
+  this.loadSoundtrack(this.track);
   this.loadSoundtrack('warden');
  }catch{/* Sound remains optional if audio is unavailable. */}}
  suspend(){
@@ -260,6 +260,11 @@ export class GameAudio {
   const response = await fetch(`${import.meta.env.BASE_URL}audio/everpath-${file}.m4a`);
   return response.ok ? response.arrayBuffer() : undefined;
  }
+ private selectTrack(next: MusicTrack) {
+  // Retain the boss intro for immediate playback. A fading source owns its own buffer.
+  if (this.track !== next && this.track !== 'warden') delete this.soundtracks[this.track];
+  this.track = next;
+ }
  private loadSoundtrack(track: MusicTrack) {
   const context = this.context;
   if (!context?.decodeAudioData || this.soundtrackLoading.has(track) || this.soundtracks[track]) return;
@@ -269,10 +274,10 @@ export class GameAudio {
    if (download) this.battleDownload = undefined;
    let data = await download?.data;
    data ??= await this.fetchSoundtrack(track);
-   if (!data) return;
-   // Decoded stereo buffers are large. Keep only the active regional score on mobile.
+   if (!data || (track !== 'warden' && track !== this.track)) return;
+   // A second switch can happen while the decoder is running.
    const buffer = await context.decodeAudioData(data);
-   if (track in regionSongs && track !== this.track) return;
+   if (track !== 'warden' && track !== this.track) return;
    this.soundtracks[track] = buffer;
    this.startMusic();
   })().catch(() => { /* Failed music downloads leave sound effects available. */ })
@@ -322,15 +327,14 @@ export class GameAudio {
   const level = status === 'running' ? 1 : (status === 'upgrade' || status === 'relic' || status === 'crossroad') ? .3 : 0;
   const desiredTrack = this.themeTrack(finalBoss, theme);
   if (this.track !== desiredTrack) {
-   if (this.track in regionSongs) delete this.soundtracks[this.track];
-   this.loadSoundtrack(desiredTrack);
+   this.selectTrack(desiredTrack);
+   if (status) this.loadSoundtrack(desiredTrack);
    const context = this.context;
    if (desiredTrack === 'warden' && context && this.musicSource && this.trackGain && level > 0) {
     this.clearFade();
     const source = this.musicSource, gain = this.trackGain;
     this.musicSource = undefined;
     this.trackGain = undefined;
-    this.track = desiredTrack;
     this.musicOffset = 0;
     const fadeSeconds = .85, now = context.currentTime;
     gain.gain.cancelScheduledValues(now);
@@ -347,7 +351,6 @@ export class GameAudio {
     this.fadeTimer = entry.timer;
    } else {
     this.stopMusic();
-    this.track = desiredTrack;
     this.musicOffset = 0;
    }
   }

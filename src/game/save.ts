@@ -2,7 +2,8 @@ import { DEFAULT_SFX_VOLUME, BALANCE, HEROES, PERMANENT, REROLL_PRICES, TIME_STO
 import { clamp } from './math';
 import { edgeKey, routeKey, WORLD_NODES } from './world-map';
 import type { SaveData, PermanentId, RunResult, RunCheckpoint, WorldNodeId, RelicId, BlessingId } from './types';
-export const SAVE_KEY = 'everpath.save.v1';
+import { RECOVERY_KEY, SAVE_KEY, SaveReadError, selectSave, serializeSave } from './save-recovery';
+export { SAVE_KEY, RECOVERY_KEY } from './save-recovery';
 const validNodeIds = new Set<string>(WORLD_NODES.map(n => n.id));
 const isWorldNodeId = (v: unknown): v is WorldNodeId => typeof v === 'string' && validNodeIds.has(v);
 const permanentKeys = Object.keys(PERMANENT) as PermanentId[];
@@ -147,23 +148,63 @@ function assignLegacyPayments(data: SaveData): UpgradePayments {
 
 export class SaveStore {
  data: SaveData; persistent = true;
+ recovered = false;
+ recoveryReady = true;
  onPersistenceChange?: () => void;
  constructor(private storage?: StorageLike, loadedData?: SaveData) {
   if (loadedData) { this.data = loadedData; return; }
-  try { this.storage ??= window.localStorage; this.data = parseSave(this.storage.getItem(SAVE_KEY)); }
-  catch { this.data = parseSave(null); this.persistent = false; }
+  let primary: string | null;
+  try {
+   this.storage ??= window.localStorage;
+   primary = this.storage.getItem(SAVE_KEY);
+  } catch {
+   // A failed read must never lead to pagehide replacing an unseen save.
+   this.storage = undefined;
+   this.data = parseSave(null);
+   this.persistent = false;
+   return;
+  }
+  let recovery: string | null = null;
+  try { recovery = this.storage.getItem(RECOVERY_KEY); }
+  catch {
+   if (primary === null) throw new SaveReadError('unavailable');
+   this.recoveryReady = false;
+  }
+  const selected = selectSave(primary, recovery, parseSave);
+  this.data = selected.data;
+  this.recovered = selected.recovered;
+  if (selected.raw === null) return;
+  if (selected.recovered) this.writePrimary(selected.raw);
+  else if (this.recoveryReady && selected.raw !== recovery) this.mirror(selected.raw);
  }
- protected setPersistent(value: boolean) {
-  if (this.persistent === value) return;
+ protected setPersistent(value: boolean, recoveryReady = this.recoveryReady) {
+  if (this.persistent === value && this.recoveryReady === recoveryReady) return;
   this.persistent = value;
+  this.recoveryReady = recoveryReady;
   this.onPersistenceChange?.();
  }
- write() { try { if (!this.storage) throw new Error('Storage unavailable'); this.storage.setItem(SAVE_KEY, JSON.stringify(this.data)); this.setPersistent(true); } catch { this.setPersistent(false); } }
+ private mirror(raw: string) {
+  try {
+   this.storage!.setItem(RECOVERY_KEY, raw);
+   this.setPersistent(true, this.storage!.getItem(RECOVERY_KEY) === raw);
+  } catch { this.setPersistent(true, false); }
+ }
+ private writePrimary(raw: string) {
+  if (!this.storage) throw new SaveReadError('unavailable');
+  this.storage.setItem(SAVE_KEY, raw);
+  if (this.storage.getItem(SAVE_KEY) !== raw) throw new SaveReadError('unavailable');
+ }
+ private persist(raw: string) {
+  this.writePrimary(raw);
+  this.mirror(raw);
+ }
+ write() {
+  try { this.persist(serializeSave(this.data, parseSave)); }
+  catch { this.setPersistent(false); }
+ }
  async restore(data: SaveData) {
-  if (!this.storage) throw new Error('Storage unavailable');
-  this.storage.setItem(SAVE_KEY, JSON.stringify(data));
+  this.persist(serializeSave(data, parseSave));
   this.data = data;
-  this.setPersistent(true);
  }
  private payments() { return this.data.upgradePayments ?? assignLegacyPayments(this.data); }
  upgradeRefund(key: PermanentId): number {

@@ -96,6 +96,10 @@ npm run preview -- --port 4173 --strictPort
 
 ## 저장 데이터 백업과 복원
 
+게임은 기존 저장을 유지하고 마지막으로 정상 저장한 기록을 기기 안에 한 벌 더 보관합니다. 다음 실행 때 원본이 손상되거나 누락되면 복구본으로 자동 복원하고 안내를 표시합니다. 두 사본을 모두 읽지 못하면 기존 기록을 보호하기 위해 게임 시작을 멈춥니다. 저장 공간을 확인한 뒤 **다시 시도**를 눌러 주세요. 앱 데이터와 사이트 데이터를 지우면 복구본도 함께 사라질 수 있습니다.
+
+### 이전 버전의 수동 백업
+
 기존 버전 검증 절차입니다. 로컬 개발 서버에서는 `/?devtools`로 백업과 진단을 점검할 수 있습니다.
 
 1. 앱을 삭제하거나 기기를 바꾸기 전에 타이틀의 **설정 → JSON 백업 내보내기**를 누릅니다. Android 파일 선택기에서 다운로드 폴더 또는 연결된 클라우드 저장소를 선택합니다. 웹에서는 JSON 파일이 다운로드됩니다.
@@ -106,7 +110,9 @@ Android 16 에뮬레이터에서 다운로드 폴더에 내보낸 JSON이 앱 �
 
 ## Android 저장 이전
 
-같은 서명으로 만든 APK를 기존 앱 위에 설치한 뒤 한 번 실행하세요. Android 앱은 기존 WebView 저장에서 골드·영구 성장·원정 기록·설정을 자동으로 읽어 [Capacitor Preferences](https://capacitorjs.com/docs/apis/preferences)에 복사합니다. 다음 실행부터 Preferences의 최신 데이터로 이어집니다. 앱을 삭제하거나 앱 데이터를 지우면 내부 저장도 삭제됩니다. 일반 브라우저 저장은 기존 주소의 `localStorage`에 남습니다.
+기존 앱을 삭제하지 않고 같은 패키지와 호환 서명으로 업데이트하세요. [Capacitor Preferences](https://capacitorjs.com/docs/apis/preferences)의 저장값과 앱 내부 복구 파일이 모두 없을 때만 앱 자체 WebView의 기존 기록을 복사합니다. 운영 웹과 테스트 웹은 주소별로 저장되며 Android 앱으로 자동 이전되지 않습니다.
+
+앱을 삭제하면 기기 안의 앱 데이터도 지워집니다. 재설치나 기기 변경 시 Android가 백업 또는 기기 이전으로 저장을 복원할 수 있지만, 복원 여부와 시점은 기기 설정과 백업 상태에 따라 달라집니다. 현재 공개판에는 수동 JSON 복원 메뉴가 없습니다. [저장 분리와 Android 이전 점검 결과](docs/android-release-review.md#저장-분리와-android-이전)를 참고하세요.
 
 [업데이트 설치 검증](docs/preferences-upgrade-verification.md)에서 Android 16 에뮬레이터의 v0.4.1 → v0.4.2 덮어 설치 결과를 확인할 수 있습니다.
 
@@ -319,6 +325,13 @@ npm run test:e2e              # 실제 브라우저 흐름 검사
 
 ```bash
 PLAYWRIGHT_CHANNEL=chrome npm run test:e2e
+```
+
+[저사양 부하와 장시간 안정성 검사](docs/playtests/performance-20261228.md)는 설치된 Chrome의 임시 프로필과 로컬 Vite 서버를 사용합니다. 측정값은 터미널에 JSON으로 출력합니다. 다른 브라우저 작업과 겹치지 않게 순서대로 실행하세요.
+
+```bash
+node scripts/performance.mjs         # CPU 4배 제한, 3막 밀집 전투 직업별 180프레임
+node scripts/performance.mjs --soak  # 같은 탭에서 1~3막 6회 가속 진행과 정산 확인
 ```
 
 긴 플레이 재현: `PLAYTEST_RUN=내실험 PLAYTEST_BUILD=weapon PLAYWRIGHT_CHANNEL=chrome npm run test:playtest`. 캐릭터별 기록이 먼저 저장되므로 실패 후 워커가 교체되어도 앞선 결과가 사라지지 않습니다.

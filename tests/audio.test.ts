@@ -74,3 +74,46 @@ it('fades out the battle soundtrack before starting the 10-minute warden track',
   vi.useRealTimers();
  }
 });
+it('retains only the current theme and boss music even if a previous decode finishes late', async () => {
+ vi.useFakeTimers();
+ try {
+  let finishSwamp!: (buffer: {duration: number}) => void;
+  class MusicContext extends Context {
+   createBufferSource() { return new Osc(); }
+   decodeAudioData(bytes: ArrayBuffer) {
+    if (new Uint8Array(bytes)[0] === 1) {
+     return new Promise<{duration: number}>(resolve => { finishSwamp = resolve; });
+    }
+    return Promise.resolve({duration: 60});
+   }
+  }
+  vi.stubGlobal('AudioContext', MusicContext);
+  vi.stubGlobal('fetch', async (url: string) => ({
+   ok: true, arrayBuffer: async () => Uint8Array.of(url.includes('swamp') ? 1 : 0).buffer,
+  }));
+  const audio = new GameAudio(undefined, true);
+  const cached = () => Object.keys((audio as unknown as {soundtracks: object}).soundtracks).sort();
+  audio.unlock();
+  audio.beginRun();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(cached()).toEqual(['battle', 'warden']);
+  audio.syncMusic('running', false, 'swamp');
+  await vi.advanceTimersByTimeAsync(1);
+  audio.syncMusic('running', false, 'ruins');
+  finishSwamp({duration: 60});
+  audio.unlock();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(cached()).toEqual(['ruins', 'warden']);
+  audio.syncMusic('running', true);
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(cached()).toEqual(['warden']);
+  audio.beginRun(false, 'canyon');
+  await vi.advanceTimersByTimeAsync(1);
+  expect(cached()).toEqual(['canyon', 'warden']);
+  audio.beginRun();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(cached()).toEqual(['battle', 'warden']);
+ } finally {
+  vi.useRealTimers();
+ }
+});

@@ -1,6 +1,12 @@
-import { expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { SAVE_KEY } from '../src/game/save';
 import { openNativeSave } from '../src/platform/native-save';
+
+let recovery: string | null;
+beforeEach(() => { recovery = null; });
+vi.mock('../src/platform/native-recovery', () => ({
+ nativeRecovery: { read: async () => recovery, write: async (raw: string) => { recovery = raw; } },
+}));
 
 const legacy = JSON.stringify({ version: 1, progressionEconomy: 2, gold: 137, invested: 24, upgrades: { attack: 1 }, history: [{ runId: 'previous', hero: 'mage', time: 105, level: 4, kills: 20, bosses: 0, gold: 42 }] });
 

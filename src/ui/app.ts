@@ -68,7 +68,7 @@ export class App {
   this.root = element;
   element.innerHTML = `<div class="shell"><header class="site-header"><a class="brand" href="/" aria-label="EVERPATH 타이틀">EVERPATH</a><button class="icon-button" data-action="sound" aria-label="효과음 켜기 / 끄기">${icon('sound')}</button></header>
   <main class="expedition-layout"><aside class="journal left-journal"><section class="records"><div class="section-label">${icon('trophy')} 원정 기록</div><div class="record-row"><span>최고 생존</span><strong id="best-time">00:00</strong></div><div class="record-row"><span>최고 처치</span><strong id="best-kills">0 <small>마리</small></strong></div><div class="record-row"><span>완료한 원정</span><strong id="total-runs">0 <small>회</small></strong></div></section></aside>
-  <section class="game-column" aria-label="EVERPATH 게임"><div id="hud" class="hud hidden"></div><div id="diagnostics-hud" class="diagnostics-hud hidden"></div><div class="game-frame"><div id="game-canvas"></div><div id="time-stop-fx" class="time-stop-fx" hidden><span>시간 정지</span></div><button type="button" class="time-stop-button" data-action="time-stop" aria-label="시간의 회중시계 · 0회 남음" hidden>${icon('watch')}<b>0</b></button><div id="overlay" class="overlay"></div><p id="save-warning" role="alert" hidden>저장하지 못했습니다. <button type="button" data-action="save-retry">다시 저장</button></p></div></section>
+  <section class="game-column" aria-label="EVERPATH 게임"><div id="hud" class="hud hidden"></div><div id="diagnostics-hud" class="diagnostics-hud hidden"></div><div class="game-frame"><div id="game-canvas"></div><div id="time-stop-fx" class="time-stop-fx" hidden><span>시간 정지</span></div><button type="button" class="time-stop-button" data-action="time-stop" aria-label="시간의 회중시계 · 0회 남음" hidden>${icon('watch')}<b>0</b></button><div id="overlay" class="overlay"></div><p id="save-warning" role="alert" hidden><span></span> <button type="button" data-action="save-retry">다시 저장</button></p></div></section>
   <aside class="journal right-journal"><div class="section-label">${icon('compass')} 조작</div><p>이동 · WASD / 방향키 / 드래그</p><p>일시정지 · ESC</p><p>공격은 자동으로 진행됩니다.</p></aside></main>
   <footer class="site-footer"><span id="save-status">이 기기에 자동 저장</span></footer></div>`;
   store.onPersistenceChange = () => this.syncSaveStatus();
@@ -306,7 +306,8 @@ export class App {
   const available = this.store.persistent;
   this.root.querySelector('#save-status')!.textContent = available ? '이 기기에 자동 저장' : '변경 사항을 저장하지 못했습니다';
   const warning = this.root.querySelector<HTMLElement>('#save-warning')!;
-  warning.hidden = available;
+  warning.hidden = available && this.store.recoveryReady;
+  warning.querySelector('span')!.textContent = available ? '저장했지만 복구본을 만들지 못했습니다.' : '저장하지 못했습니다.';
  }
  private topbar(title: string, action: string) { return `<div class="modal-topbar"><button class="icon-button" data-action="${action}" aria-label="뒤로">${icon('back')}</button><span>${title}</span><span class="purse">${icon('coin')} ${this.store.data.gold.toLocaleString()}</span></div>`; }
  private render(upgradeEntrance = false) {
