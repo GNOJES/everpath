@@ -13,6 +13,14 @@ export function weaponHaste(haste: number, rank: number, evolved: boolean, rules
  return haste + (rank - 1) * rules.weaponHasteStep + (evolved ? rules.weaponEvolutionHaste : 0);
 }
 
+// Redistribute only complete burn ticks. A moving target still takes the full impact.
+export function blastParts(base: number, duration: number, effect: { interval: number; tickScale: number; impactShare: number }) {
+ const ticks = Math.floor(duration / effect.interval + 1e-9);
+ const burn = base * effect.tickScale;
+ const upfront = burn * effect.impactShare;
+ return { impact: base + upfront * ticks, tick: burn - upfront, ticks };
+}
+
 type Attack = { damageByRank?:number[]; cooldownByRank?:number[]; damage: number; cooldown: number; damagePerLevel?: number; hastePerLevel?: number };
 export function attackTiming(skill: Attack, rank: number, power: number, haste: number, rules: Growth, basePower = 1) {
  const level = Math.min(rank, regularSkillRanks);

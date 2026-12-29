@@ -183,13 +183,13 @@ describe('weapon and skill balance regressions', () => {
   frames(sim, .25);
   expect(center.hp).toBeCloseTo(881.6);
  });
- it.each([1,2,3,4])('keeps rank %i lightning at 75px and does not refund on kill', rank => {
+ it.each([1,2,3,4])('keeps rank %i lightning at 88px and does not refund on kill', rank => {
   const sim = new GameSimulation('mage',parseSave(null));
   Object.assign(sim,{spawnTimer:999,attackTimer:999});
   const s=sim.state,p=s.player;
   s.skills.chain=rank;
   s.timeStopRemaining=5;
-  const enemy=sim.spawnEnemy('brute',p.x,p.y-76)!;
+  const enemy=sim.spawnEnemy('brute',p.x,p.y-89)!;
   enemy.hp=1000;
   sim.update(.05);
   expect(enemy.hp).toBe(1000);
@@ -204,6 +204,7 @@ describe('weapon and skill balance regressions', () => {
   const next=again.spawnEnemy('brute',p.x,p.y-55)!;
   next.hp=1000;
   const cooldown=attackSkillStats('chain',rank,again.power,again.haste).cooldown;
+  expect(cooldown).toBeCloseTo([3.2,2.8,2.4,2][rank-1]);
   frames(again,cooldown*.8);
   expect(next.hp).toBe(1000);
   frames(again,cooldown*.3);
@@ -470,7 +471,25 @@ it.each([
  expect(sim.state.effects.some(entry => entry.kind === effect)).toBe(true);
 });
 
-it('ignites the impact area with much lower initial damage and six burn ticks without slowing', () => {
+it.each([1,2,3,4])('moves half of the full burn to blast impact without changing rank %i total damage', rank => {
+ const sim = new GameSimulation('archer', parseSave(null), () => .5);
+ Object.assign(sim,{spawnTimer:999,attackTimer:999});
+ const {player,skills}=sim.state;
+ skills.blastArrow=rank;
+ sim.state.timeStopRemaining=6;
+ const target=sim.spawnEnemy('brute',player.x,player.y-35)!;
+ target.hp=target.maxHp=1000;
+ const base=attackSkillStats('blastArrow',rank,sim.power,sim.haste).damage;
+ const ticks=[6,7,8,10][rank-1];
+ sim.update(.05);
+ expect(1000-target.hp).toBeCloseTo(base*(1+.15*ticks));
+ expect(sim.state.groundFields[0].damage).toBeCloseTo(base*.15);
+ delete skills.blastArrow;
+ frames(sim,ticks*.5);
+ expect(1000-target.hp).toBeCloseTo(base*(1+.30*ticks));
+});
+
+it('ignites the impact area with front-loaded damage and six smaller burn ticks without slowing', () => {
  const sim = new GameSimulation('archer', parseSave(null), () => .5);
  const { player } = sim.state;
  const target = sim.spawnEnemy('brute', player.x, player.y - 35)!;
@@ -480,17 +499,17 @@ it('ignites the impact area with much lower initial damage and six burn ticks wi
  sim.state.skills.blastArrow = 1;
  sim.state.timeStopRemaining = 4;
  sim.update(.05);
- expect(target.maxHp - target.hp).toBeCloseTo(9.6);
+ expect(target.maxHp - target.hp).toBeCloseTo(18.24);
  expect(nearby.hp).toBeCloseTo(target.hp);
  const impactHp = nearby.hp;
  frames(sim, .5);
  distant.x = player.x + 44;
  frames(sim, .5);
- expect(distant.maxHp - distant.hp).toBeCloseTo(2.88);
+ expect(distant.maxHp - distant.hp).toBeCloseTo(1.44);
  distant.x = player.x + 106;
  frames(sim, 2);
- expect(impactHp - nearby.hp).toBeCloseTo(2.88 * 6);
- expect(distant.maxHp - distant.hp).toBeCloseTo(2.88);
+ expect(impactHp - nearby.hp).toBeCloseTo(1.44 * 6);
+ expect(distant.maxHp - distant.hp).toBeCloseTo(1.44);
  expect(sim.state.groundFields).toHaveLength(0);
  expect(nearby.slowedUntil).toBeUndefined();
  expect(distant.slowedUntil).toBeUndefined();
@@ -783,7 +802,7 @@ it('keeps single-target and area spells distinct with the same damage rules', ()
   const {player} = sim.state;
   let max = player.maxHp = 200;
   player.hp = 100;
-  for (const [rank, bonus] of [30,40,50,60,70].entries()) {
+  for (const [rank, bonus] of [10,15,20,25,30].entries()) {
    const hp = player.hp;
    sim.gainXp(sim.state.xpNext);
    const choice = availableUpgrades(sim.state).find(option => option.id === 'passive:vitality')!;
@@ -795,7 +814,7 @@ it('keeps single-target and area spells distinct with the same damage rules', ()
    sim.pause();
    sim.update(.05);
    sim.resume();
-   const steps = (5 - rank) * 20;
+   const steps = (5 - rank) * 40;
    for (let i = 1; i < steps; i++) sim.update(.05);
    expect(player.hp).toBe(hp + bonus);
    sim.update(.05);

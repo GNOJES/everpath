@@ -53,7 +53,7 @@ const archer = object({
   rain: attack({...reach,effect:object({interval:positive,waves:z.int().positive()})}, ['interval','waves','duration']),
   windWard: object({...labels,effect:object({radius:ranks(positive),slow:ranks(ratio)})}),
   ricochet: attack({...reach,count,effect:object({bounceRange:positive,damageRetention:ratio})}, ['retained']),
-  blastArrow: attack({...reach,effect:object({...projectile,aimRange:positive,duration,interval:positive,tickScale:nonNegative})}, ['interval']),
+  blastArrow: attack({...reach,effect:object({...projectile,aimRange:positive,duration,interval:positive,tickScale:nonNegative,impactShare:ratio})}, ['interval']),
   deadeye: attack(reach), forkShot: object({...ranked,description:description(['duration','interval']),effect:object({interval:positive,ticks:count.max(40),halfWidth:positive})}),
  }),
 });
@@ -69,7 +69,9 @@ const mage = object({
  }),
 });
 const passive = token => object({unlockLevel,name:text,subtitle:text,icon:text,description:description(token ? [token] : [])});
+const permanentSteps = z.array(positive).length(4);
 const growth = object({
+ permanentAttack:permanentSteps, permanentHp:permanentSteps, permanentSpeed:permanentSteps, extraMasteryChance:ratio,
  passives:object({power:passive('bonus'),haste:passive('bonus'),speed:object({unlockLevel,name:text,subtitle:text,icon:text,description:description(['bonus','evasion'])}),vitality:passive(undefined)}),
  weaponUnlockLevels:z.array(count).length(5),evolutionUnlockLevel:count,
  weaponDamageStep:nonNegative,weaponLateDamageBonus:z.array(nonNegative).length(5),weaponHasteStep:nonNegative,weaponRangeStep:nonNegative,weaponEvolutionDamage:positive,

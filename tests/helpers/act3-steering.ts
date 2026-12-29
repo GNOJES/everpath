@@ -64,8 +64,8 @@ function shotCost(shot: Projectile, p: Vec, vx: number, vy: number, ward: number
 }
 
 // Only visible, already announced moves and live projectiles. No lookahead simulation or RNG.
-export function act3Threats(s: RunState, mode: Act3Steering) {
- if (s.act === 1 || mode === 'legacy') return;
+export function act3Threats(s: RunState, mode: Act3Steering, predictForest = false) {
+ if ((s.act === 1 && !predictForest) || mode === 'legacy') return;
  const p = s.player, freeze = s.timeStopRemaining;
  const tells = mode === 'previous2' ? [] : s.enemies.filter(e => {
   if (e.hp <= 0 || !e.regionalMove) return false;

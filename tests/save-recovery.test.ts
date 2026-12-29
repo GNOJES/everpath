@@ -58,7 +58,7 @@ it('keeps the latest paid prices, checkpoint, refund and settlement through repe
  const restored = new SaveStore(storage);
  expect(restored.data).toEqual(store.data);
  expect(restored.downgrade('hp')).toBe(true);
- expect(restored.data.gold).toBe(416);
+ expect(restored.data.gold).toBe(336);
  const result = { ...sim.result(), gold: 76 };
  expect(restored.settle(result)).toBe(true);
  storage.values.set(SAVE_KEY,'[]');
@@ -66,7 +66,7 @@ it('keeps the latest paid prices, checkpoint, refund and settlement through repe
  expect(reopened.data).toEqual(restored.data);
  expect(reopened.data.checkpoint).toBeUndefined();
  expect(reopened.settle(result)).toBe(false);
- expect(reopened.data.gold).toBe(492);
+ expect(reopened.data.gold).toBe(412);
  expect(decodeBackup(encodeBackup(reopened.data))).toEqual(reopened.data);
 });
 

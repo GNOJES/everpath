@@ -1,4 +1,4 @@
-import { attackTiming, weaponDamage, weaponHaste, regularSkillRanks, weaponRanks, meteorAfterglow } from '../../src/game/combat-scaling.ts';
+import { attackTiming, blastParts, weaponDamage, weaponHaste, regularSkillRanks, weaponRanks, meteorAfterglow } from '../../src/game/combat-scaling.ts';
 
 const number = n => Number(n.toFixed(3)).toString();
 function chainHits(count, retention) {
@@ -86,13 +86,13 @@ function skillRow(id, skill, rules, rank, power, haste, scenario, book) {
    detail = `낙하당 ${number(hit/ef.waves)} × ${ef.waves}회 · ${targets}명 · 이전 낙하 종료 후 재발동`;
    break;
   case 'blastArrow': {
-   const duration = ef.duration[rank-1], ticks = Math.floor(duration / ef.interval + 1e-9);
-   const tick = hit * ef.tickScale;
-   damage = (hit + tick*ticks)*targets;
+   const duration = ef.duration[rank-1];
+   const { impact, tick, ticks } = blastParts(hit, duration, ef);
+   damage = (impact + tick*ticks)*targets;
    // Overlapping patches share one burn timer per enemy.
    const burnPerSecond = duration >= cooldown ? tick / ef.interval : tick*ticks/cooldown;
-   return {label, damage, cooldown, dps:(hit/cooldown + burnPerSecond)*targets,
-    detail:`폭발 ${number(hit)} + 장판 ${number(tick)} × ${ticks}회 · ${targets}명 체류 · 중첩 장판 1개분 DPS`};
+   return {label, damage, cooldown, dps:(impact/cooldown + burnPerSecond)*targets,
+    detail:`폭발 ${number(impact)} + 장판 ${number(tick)} × ${ticks}회 · ${targets}명 체류 · 중첩 장판 1개분 DPS`};
   }
   case 'chain':
    detail = `반경 ${skill.radius}px 안의 한 대상`;

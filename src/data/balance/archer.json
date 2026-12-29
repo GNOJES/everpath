@@ -124,7 +124,7 @@
     "blastArrow": {
       "name": "폭발 화살",
       "subtitle": "BLAST ARROW",
-      "description": "화살이 맞으면 폭발하고 불 장판이 남습니다. 장판 안에서 {interval}초마다 피해를 받으며 겹친 곳에서는 가장 강한 피해만 적용됩니다.",
+      "description": "명중 시 강하게 폭발하고 불 장판이 {interval}초마다 추가 피해를 줍니다. 겹치면 가장 강한 장판만 적용됩니다.",
       "icon": "blastArrow",
       "color": "#ffa970",
       "cooldown": 6,
@@ -142,7 +142,8 @@
           5
         ],
         "interval": 0.5,
-        "tickScale": 0.3
+        "tickScale": 0.3,
+        "impactShare": 0.5
       }
     },
     "deadeye": {

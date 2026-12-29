@@ -98,3 +98,21 @@ it.each([[1, 2], [2, 2], [3, 10], [4, 15]])('gates weapon rank %i upgrade at exp
  run.level = unlock;
  expect(availableUpgrades(run).map(option => option.id)).toContain('weapon');
 });
+
+it('keeps the first mastery, then rolls for additional attack masteries even with blessings available', () => {
+ const s = createRun('warrior', parseSave(null));
+ s.skills = { whirl: 3 };
+ const hand = (roll: number) => rollUpgrades(s, () => roll).map(c => c.id);
+ expect(hand(.99)).toContain('skill:whirl');
+ s.skills = { whirl: 4, quake: 3, blade: 3, lunge: 3, shield: 3 };
+ expect(hand(.099)).toContain('skill:lunge');
+ expect(hand(.1).some(id => id.startsWith('skill:'))).toBe(false);
+ s.act = 3;
+ s.weaponLevel = 5;
+ s.evolved = true;
+ s.passives = { power: 5, speed: 3, haste: 5, vitality: 5 };
+ const late = hand(.1);
+ expect(new Set(late).size).toBe(3);
+ expect(late.every(id => id.startsWith('blessing:'))).toBe(true);
+ expect(hand(.099)).toContain('skill:lunge');
+});

@@ -1,4 +1,5 @@
-import { DEFAULT_SFX_VOLUME, BALANCE, HEROES, PERMANENT, REROLL_PRICES, TIME_STOP, permanentLimit } from './config';
+import type { CombatReport, HitCause } from './combat-report';
+import { ENEMIES, DEFAULT_SFX_VOLUME, BALANCE, HEROES, PERMANENT, REROLL_PRICES, TIME_STOP, permanentLimit } from './config';
 import { clamp } from './math';
 import { edgeKey, routeKey, WORLD_NODES } from './world-map';
 import type { SaveData, PermanentId, RunResult, RunCheckpoint, WorldNodeId, RelicId, BlessingId } from './types';
@@ -11,11 +12,48 @@ const emptyUpgrades = (): SaveData['upgrades'] => ({ attack: 0, hp: 0, speed: 0,
 type UpgradePayments = NonNullable<SaveData['upgradePayments']>;
 type StorageLike = Pick<Storage, 'getItem' | 'setItem'>;
 const number = (value: unknown, max = 1e9, decimal = false) => typeof value === 'number' && Number.isFinite(value) ? (decimal ? clamp(value, 0, max) : Math.floor(clamp(value, 0, max))) : 0;
+const causes: HitCause[] = ['contact', 'charge', 'ground', 'slam', 'projectile', 'unknown'];
+const validAmount = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= Number.MAX_SAFE_INTEGER;
+function cleanReport(raw: unknown, hero: RunResult['hero']): CombatReport | undefined {
+ if (!raw || typeof raw !== 'object') return;
+ const { seconds, partial, attacks, taken, recent } = raw as CombatReport;
+ if (!validAmount(seconds) || typeof partial !== 'boolean' || !attacks?.weapon || !taken || typeof taken !== 'object' || Array.isArray(taken)) return;
+ const out: CombatReport = { seconds, partial, attacks: {}, taken: {}, recent: [] };
+ for (const id of ['weapon', ...HEROES[hero].skills] as const) {
+  const row = attacks[id];
+  if (!row) continue;
+  const { damage, kills, learnedAt } = row;
+  if (!validAmount(damage) || !validAmount(kills) || !Number.isInteger(kills) || !validAmount(learnedAt) || learnedAt > seconds) return;
+  out.attacks[id] = { damage, kills, learnedAt };
+ }
+ for (const cause of causes) {
+  const row = taken[cause];
+  if (!row) continue;
+  const { damage, hits } = row;
+  if (!validAmount(damage) || !validAmount(hits) || !Number.isInteger(hits)) return;
+  out.taken[cause] = { damage, hits };
+ }
+ if (!Array.isArray(recent) || recent.length > 3) return;
+ for (const hit of recent) {
+  if (!hit || !isWorldNodeId(hit.node) || !validAmount(hit.at) || !validAmount(hit.damage) || !causes.includes(hit.cause)) return;
+  const { node, at, damage, cause, attacker } = hit;
+  const item: CombatReport['recent'][number] = { node, at, damage, cause };
+  if (attacker) {
+   if (typeof attacker.kind !== 'string' || !Object.hasOwn(ENEMIES, attacker.kind)) return;
+   item.attacker = { kind: attacker.kind };
+   if (typeof attacker.bossTitle === 'string' && attacker.bossTitle.length < 60) item.attacker.bossTitle = attacker.bossTitle;
+  }
+  out.recent.push(item);
+ }
+ return out;
+}
 function cleanResult(value: unknown): RunResult | undefined {
  if (!value || typeof value !== 'object') return;
  const r = value as Record<string, unknown>;
  if (typeof r.runId !== 'string' || !r.runId.length || r.runId.length >= 160 || typeof r.hero !== 'string' || !Object.hasOwn(HEROES, r.hero) || typeof r.time !== 'number' || !Number.isFinite(r.time) || r.time < 0) return;
  const result: RunResult = { runId: r.runId, hero: r.hero as RunResult['hero'], time: number(r.time, 1e8, true), level: number(r.level, 10000), kills: number(r.kills), bosses: number(r.bosses), gold: number(r.gold), cleared: r.cleared === true, outcome: r.outcome === 'victory' || r.outcome === 'defeat' || r.outcome === 'abandoned' ? r.outcome : undefined, rank: number(r.rank, 3) };
+ const report = cleanReport(r.report, result.hero);
+ if (report) result.report = report;
  if (r.act === 1 || r.act === 2 || r.act === 3) result.act = r.act;
  if (isWorldNodeId(r.nodeId)) result.nodeId = r.nodeId;
  if (Array.isArray(r.route) && r.route.every(isWorldNodeId)) result.route = [...r.route];
@@ -88,6 +126,8 @@ function cleanCheckpoint(value: unknown): RunCheckpoint | undefined {
   gold: number(cp.gold),
   goldRaw: number(cp.goldRaw, 1e9, true),
  };
+ const report = cleanReport(cp.report, out.hero);
+ if (report) out.report = report;
  if (typeof cp.finalBossName === 'string' && cp.finalBossName.length && cp.finalBossName.length < 60) out.finalBossName = cp.finalBossName;
  return out;
 }
@@ -128,13 +168,14 @@ export function parseSave(raw: string | null): SaveData {
  } catch { /* A corrupt save must never prevent boot. */ }
  return defaults;
 }
-const unroundedUpgradeCost = (level: number) => Math.floor(BALANCE.baseCost + 12 * level + 3 * level * level);
+// Used only to apportion old investments that predate per-rank payment records.
+const legacyUpgradeWeight = (level: number) => Math.floor(BALANCE.baseCost + 12 * level + 3 * level * level);
 export const upgradeCost = (level: number, key?: PermanentId) =>
- key === 'reroll' ? REROLL_PRICES[level] ?? 0 : key === 'timeStop' ? TIME_STOP.prices[level] ?? 0 : Math.round(unroundedUpgradeCost(level) / 10) * 10;
+ key === 'reroll' ? REROLL_PRICES[level] ?? 0 : key === 'timeStop' ? TIME_STOP.prices[level] ?? 0 : 100 * (level + 1);
 function assignLegacyPayments(data: SaveData): UpgradePayments {
  // Older saves retain a total investment, but lack prices per rank. Allocate
  // that exact total using the original, unrounded rank prices.
- const weights = permanentKeys.map(key => Array.from({ length: data.upgrades[key] }, (_, level) => (key === 'timeStop' || key === 'reroll') ? upgradeCost(level, key) : unroundedUpgradeCost(level)));
+ const weights = permanentKeys.map(key => Array.from({ length: data.upgrades[key] }, (_, level) => (key === 'timeStop' || key === 'reroll') ? upgradeCost(level, key) : legacyUpgradeWeight(level)));
  const basis = weights.flat().reduce((sum, price) => sum + price, 0);
  let running = 0, assigned = 0;
  return Object.fromEntries(permanentKeys.map((key, index) => [key, weights[index].map(price => {

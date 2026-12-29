@@ -7,11 +7,12 @@ import { ForestScene } from '../game/scene';
 import { SaveStore, upgradeCost } from '../game/save';
 import { GameSimulation } from '../game/simulation';
 import { PRACTICE_LEVEL, StagePractice } from '../game/stage-practice';
-import { DEFAULT_SFX_VOLUME, HEROES, SKILLS, PERMANENT, PASSIVES, BALANCE, WORLD, permanentLimit, EVOLUTIONS } from '../game/config';
+import { DEFAULT_SFX_VOLUME, HEROES, SKILLS, PERMANENT, PASSIVES, BALANCE, WORLD, permanentBonus, permanentLimit, EVOLUTIONS } from '../game/config';
 import { MIDDLE_BOSS_WAVES } from '../game/encounters';
 import { isPreviewPack, portrait } from '../game/art';
 import { formatTime } from '../game/math';
 import { escapeHtml } from './html';
+import { renderCombatReport, reportButton } from './combat-report';
 import { renderCredits } from './credits';
 import { icon } from './icons';
 import { skillIcon } from './skill-icons';
@@ -44,6 +45,7 @@ export class App {
  private readonly developerTools = import.meta.env.DEV && new URLSearchParams(location.search).has('devtools');
  private diagnostics = new DiagnosticsMonitor(this.developerTools); private diagnosticReturn: Screen = 'settings'; private diagnosticExporting = false; private diagnosticMessage = '';
  private scene: ForestScene; private game: Phaser.Game;
+ private reportResult?: RunResult;
  private screen: Screen = 'title'; private hero: HeroId; private sim?: GameSimulation;
  private root: HTMLElement; private overlay: HTMLElement; private hud: HTMLElement; private previousStatus = ''; private lastHud = 0;
  private readonly miniPolish: boolean;
@@ -106,7 +108,13 @@ export class App {
   this.scene.audio.unlock();
   this.scene.audio.click(action.endsWith('-back') ? 'back'
    : action === 'start' || action === 'upgrade' || action === 'relic' || action === 'resume-checkpoint' || action === 'buy' || action === 'retry' ? 'confirm' : 'touch');
-  if (action === 'embark') { this.screen = 'select'; this.render(); }
+  if (action === 'report') {
+   const record = button.dataset.index === undefined ? this.lastResult : this.store.data.history[Number(button.dataset.index)];
+   if (record?.report) { this.reportResult = record; this.showReport(false); }
+  }
+  else if (action === 'report-back') this.closeReport();
+  else if (action === 'report-attack' || action === 'report-defense') this.showReport(action === 'report-defense');
+  else if (action === 'embark') { this.screen = 'select'; this.render(); }
   else if (action === 'hero') { const id = button.dataset.hero as HeroId; if (!Object.hasOwn(HEROES, id)) return; this.hero = id; this.store.data.lastHero = id; this.store.write(); this.render(); }
   else if (action === 'start') this.startRun();
   else if (action === 'practice' && stagePracticeEnabled && this.screen === 'worldmap' && this.worldMapReturn === 'select') {
@@ -210,6 +218,7 @@ export class App {
  suspendForNative() { this.diagnostics.setForeground(false, 'native'); this.suspendInBackground(); this.store.write(); }
  resumeForNative() { this.diagnostics.setForeground(true, 'native'); if (!this.store.persistent) this.store.write(); this.resumeUpgradeMusic(); }
  handleWebBack(): boolean {
+  if (this.reportResult) { this.closeReport(); return true; }
   if (this.backupBusy) return true;
   const detail = this.overlay.querySelector<HTMLDetailsElement>('details[open]');
   if (detail) { detail.open = false; return true; }
@@ -231,6 +240,7 @@ export class App {
   return this.handleNativeBack();
  }
  handleNativeBack(): boolean {
+  if (this.reportResult) { this.closeReport(); return true; }
   if (this.backupBusy) return true;
   this.scene.controls?.reset();
   if (this.screen === 'title') return false;
@@ -368,7 +378,7 @@ export class App {
    <div class="gold-wallet"><div class="shop-hero">${portrait(this.hero)}<h2>보유 골드</h2></div><strong aria-label="보유 골드">${icon('coin')} ${gold.toLocaleString()}</strong></div>
    <div class="shop-list">${(Object.keys(PERMANENT) as PermanentId[]).map(id => {
     const item = PERMANENT[id], level = upgrades[id], max = permanentLimit(id), maxed = level >= max, cost = upgradeCost(level, id);
-    const refund = this.store.upgradeRefund(id), bonus = Number((level * item.step * 100).toFixed(1));
+    const refund = this.store.upgradeRefund(id), bonus = Number((permanentBonus(id, level) * 100).toFixed(1));
     return `<div class="shop-item" data-permanent="${id}">
      <button class="buy-button step-button" aria-label="${item.description} 한 단계 낮추기 · ${refund.toLocaleString()} 골드 환불" data-action="downgrade" data-id="${id}" ${level ? '' : 'disabled'}><b>−</b><small>${level ? refund.toLocaleString() : '—'}</small></button>
      <div class="shop-item-copy">
@@ -731,12 +741,29 @@ export class App {
   const c = r.combat; if (!c) return '<p class="combat-explanation">이전 버전 원정의 상세 전투 집계는 기록되지 않았습니다.</p>';
   return `<section class="combat-summary" aria-label="몬스터 기록"><div><span>전체 등장</span><strong data-record-spawned>${c.spawned}마리</strong></div><div><span>처치한 몬스터</span><strong data-record-killed>${c.killed}마리 · ${c.killRate.toFixed(1)}%</strong></div><div><span>${this.miniPolish ? '미처치' : '놓친 몬스터 · 미처치'}</span><strong data-record-missed>${c.missed}마리 · ${c.missRate.toFixed(1)}%</strong></div><div><span>전투 플레이 시간</span><strong>${formatTime(r.time)}</strong></div></section><p class="combat-explanation">일반 적·보스를 모두 포함합니다. 놓친 비율 = 미처치 ÷ 전체 등장 × 100.<br>화면 밖 이탈 ${c.escaped} · 보스전 전환/상한 정리 ${c.withdrawn} · 종료 시 생존 ${c.remaining}.<br>일시정지·강화 선택 시간은 플레이 시간에서 제외합니다.</p>`;
  }
+ private showReport(defense: boolean) {
+  if (!this.reportResult) return;
+  const menu = this.overlay.querySelector<HTMLElement>('.result-panel, .history-panel')!;
+  menu.inert = true;
+  this.overlay.querySelector('.combat-report')?.remove();
+  this.overlay.insertAdjacentHTML('beforeend', renderCombatReport(this.reportResult, defense));
+  this.overlay.querySelector<HTMLElement>('.report-toggle [aria-pressed="true"]')?.focus({ preventScroll: true });
+ }
+ private closeReport() {
+  this.reportResult = undefined;
+  this.overlay.querySelector('.combat-report')?.remove();
+  const menu = this.overlay.querySelector<HTMLElement>('[inert]');
+  if (menu) {
+   menu.inert = false;
+   menu.querySelector<HTMLElement>('details[open] .report-open, .result-panel .report-open')?.focus({ preventScroll: true });
+  }
+ }
  private renderHistory() {
   const records = [...this.store.data.history].reverse();
   const index = this.historyPage * 3;
   const page = records.slice(index, index + 3);
   this.overlay.innerHTML = `<div class="menu-panel history-panel">${this.topbar('원정 기록', 'history-back')}<div class="menu-heading"><h2>최근 원정 기록</h2></div>
-   <div class="history-list">${page.length ? page.map(r => `<details class="history-record"><summary>${escapeHtml(HEROES[r.hero].name)} · ${r.cleared ? '클리어' : r.outcome === 'abandoned' ? '중도 종료' : '미완료'} · ${formatTime(r.time)}<br><small>처치 ${r.kills} · ${r.combat ? `놓침 ${r.combat.missed} (${r.combat.missRate.toFixed(1)}%)` : '상세 집계 미기록'} · 골드 ${r.gold}</small></summary><p>레벨 ${r.level} · 보스 ${r.bosses} · 숲 재도전 ${r.rank ?? 0}</p>${this.combatSummary(r)}</details>`).join('') : '<p>저장된 원정이 없습니다.</p>'}</div>
+   <div class="history-list">${page.length ? page.map((r,i) => `<details class="history-record"><summary>${escapeHtml(HEROES[r.hero].name)} · ${r.cleared ? '클리어' : r.outcome === 'abandoned' ? '중도 종료' : '미완료'} · ${formatTime(r.time)}<br><small>처치 ${r.kills} · ${r.combat ? `놓침 ${r.combat.missed} (${r.combat.missRate.toFixed(1)}%)` : '상세 집계 미기록'} · 골드 ${r.gold}</small></summary><p>레벨 ${r.level} · 보스 ${r.bosses} · 숲 재도전 ${r.rank ?? 0}</p>${this.combatSummary(r)}${r.report ? reportButton(records.length - 1 - index - i) : ''}</details>`).join('') : '<p>저장된 원정이 없습니다.</p>'}</div>
    <div class="menu-bottom">${records.length > 3 ? `<nav class="history-pages" aria-label="기록 페이지"><button class="icon-button" data-action="history-page" data-direction="-1" aria-label="최근 기록" ${index === 0 ? 'disabled' : ''}>${icon('back')}</button><span>${this.historyPage + 1} / ${Math.ceil(records.length / 3)}</span><button class="icon-button" data-action="history-page" data-direction="1" aria-label="이전 기록" ${index + 3 >= records.length ? 'disabled' : ''}>${icon('right')}</button></nav>` : ''}<button class="button secondary" data-action="history-back">이전 화면으로</button></div></div>`;
  }
  private renderResult() {
@@ -749,7 +776,7 @@ export class App {
   this.overlay.innerHTML = `<div class="menu-panel result-panel">
    <div class="result-heading">${portrait(r.hero)}<h2>${title}</h2></div>
    ${routeBadge}
-   <div class="result-time" aria-label="전투 플레이 시간">${formatTime(r.time)}${this.newRecord ? '<span>최고 생존 기록</span>' : ''}</div>
+   <div class="result-clock"><div class="result-time" aria-label="전투 플레이 시간">${formatTime(r.time)}${this.newRecord ? '<span>최고 생존 기록</span>' : ''}</div>${r.report ? reportButton() : ''}</div>
    <div class="result-grid"><div><strong>${r.level}</strong><span>도달 레벨</span></div><div><strong>${r.kills}</strong><span>처치한 적</span></div><div><strong>${r.bosses}</strong><span>처치한 보스</span></div></div>
    ${this.combatSummary(r)}<div class="result-reward"><span>${this.practicing ? '테스트 · 저장 안 됨' : this.miniPolish ? '획득 골드' : '이번 원정의 보상'}</span><strong>${icon('coin')} +${r.gold}</strong></div>
    ${this.sim ? `<section class="result-skills" aria-labelledby="result-skills-title">

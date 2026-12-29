@@ -9,7 +9,7 @@ export const trialRegions = WORLD_NODES.filter(node => node.act > 1);
 export const trialSeeds = [42,271,2026,91,777,4096,13,57,310,6841,8089,16381];
 export type TrialSkill = SkillId | 'none';
 export type Scene = 'crowd' | 'boss';
-export function skillTrial(hero: HeroId, skill: TrialSkill, region: WorldNode, seed: number, scene: Scene, evolved=false, companions: SkillId[] = []) {
+export function skillTrial(hero: HeroId, skill: TrialSkill, region: WorldNode, seed: number, scene: Scene, evolved=false, companions: SkillId[] = [], basicRank: 1 | 3 = 3) {
  if (skill !== 'none' && !HEROES[hero].skills.includes(skill)) throw Error('Wrong hero skill');
  const save=parseSave(null);
  Object.assign(save.upgrades,{hp:20,attack:20,speed:20,gold:20});
@@ -21,7 +21,7 @@ export function skillTrial(hero: HeroId, skill: TrialSkill, region: WorldNode, s
  const solo=scene==='boss';
  const rank=skill==='none' ? 0 : skillRankLimit(SKILLS[skill]);
  Object.assign(s,{act:region.act,actNode:region.id,actDuration:region.duration,finalSpawned:solo,
-  actElapsed:solo ? 360 : 190,elapsed:solo ? 360 : 190,nextBoss:Infinity,level:26,weaponLevel:evolved ? 5 : 3,evolved});
+  actElapsed:solo ? 360 : 190,elapsed:solo ? 360 : 190,nextBoss:Infinity,level:26,weaponLevel:evolved ? 5 : basicRank,evolved});
  Object.assign(s.passives,{power:3,haste:3,vitality:3});
  // Fixed-length damage exposure, no upgrades, extra spawns or early deaths.
  Object.assign(sim,{spawnTimer:Infinity});
@@ -105,6 +105,10 @@ export function skillTrial(hero: HeroId, skill: TrialSkill, region: WorldNode, s
   aliveFrames+=s.enemies.length;
  }
  if(s.status!=='running'||s.spawned!==(solo ? 1 : 90)) throw Error('Incomplete trial');
- return {hero,skill,rank,companions,push,instantDamage,instantKills,aliveSeconds:aliveFrames/30,region:region.id,seed,scene,evolved,casts,damage,dps:damage/seconds,received,
+ const rows = sim['report'].attacks;
+ const actual = Object.values(rows).reduce((sum,r)=>sum+r.damage,0);
+ if (Math.abs(actual-damage)>1e-5) throw Error('Damage attribution mismatch');
+ const own = rows[skill==='none' ? 'weapon' : skill];
+ return {weapon:s.weaponLevel,ownDps:(own?.damage ?? 0)/seconds,ownKills:own?.kills ?? 0,hero,skill,rank,companions,push,instantDamage,instantKills,aliveSeconds:aliveFrames/30,region:region.id,seed,scene,evolved,casts,damage,dps:damage/seconds,received,
   kills:s.kills,escaped:s.escaped,contact,shots,blocked,near:near/(seconds*10)};
 }

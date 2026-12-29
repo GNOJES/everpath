@@ -109,7 +109,10 @@ function field(grid, path, spec, required, displayName) {
  if (spec.type === 'array') {
   const wrap=el('div',undefined,'array'), ranks=el('div',undefined,'ranks');
   wrap.append(el('strong',keyLabel(key)),ranks);grid.append(wrap);
-  value.forEach((_,i) => field(ranks,[...path,String(i)],spec.items,true, key==='bars' ? '표시 '+(i+1) : (i+1)+'단계'));
+  value.forEach((_,i) => {
+   const title=key.startsWith('permanent') ? `${i*5+1}~${(i+1)*5}단계` : key==='bars' ? '표시 '+(i+1) : (i+1)+'단계';
+   field(ranks,[...path,String(i)],spec.items,true,title);
+  });
   return;
  }
  const numeric = ['integer','number'].includes(spec.type);

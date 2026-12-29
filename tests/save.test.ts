@@ -17,13 +17,13 @@ describe('persistent progression', () => {
  });
  it('charges purchases once and persists levels, rejects unaffordable and capped upgrades', () => {
   const store = new SaveStore(new MemoryStorage()); store.data.gold = 100;
-  expect(store.purchase('attack')).toBe(true); expect(store.data.gold).toBe(80); expect(store.data.upgrades.attack).toBe(1);
+  expect(store.purchase('attack')).toBe(true); expect(store.data.gold).toBe(0); expect(store.data.upgrades.attack).toBe(1);
   store.data.gold = 0; expect(store.purchase('hp')).toBe(false);
   store.data.gold = 9999; store.data.upgrades.attack = 20; expect(store.purchase('attack')).toBe(false);
  });
  it('continues in memory when storage is denied', () => {
   const store = new SaveStore({ getItem() { throw new Error('denied'); }, setItem() { throw new Error('quota'); } });
-  store.data.gold = 30; expect(store.purchase('hp')).toBe(true); expect(store.data.upgrades.hp).toBe(1); expect(store.persistent).toBe(false);
+  store.data.gold = 100; expect(store.purchase('hp')).toBe(true); expect(store.data.upgrades.hp).toBe(1); expect(store.persistent).toBe(false);
  });
 });
 
@@ -42,7 +42,7 @@ it('reallocates one rank at a time without creating gold across saves', () => {
  expect(store.data.upgrades).toEqual({ attack: 3, hp: 2, speed: 0, gold: 0, timeStop: 0, reroll: 0 });
  expect(store.purchase('speed')).toBe(true);
  store = new SaveStore(disk);
- expect(store.upgradeRefund('speed')).toBe(20);
+ expect(store.upgradeRefund('speed')).toBe(100);
  expect(store.downgrade('speed')).toBe(true);
  expect(store.downgrade('speed')).toBe(false);
  while (store.downgrade('attack')) {}
@@ -57,4 +57,22 @@ it('defaults music to 100% and effects to 70% while reading saved volume choices
  expect(parseSave(null).settings).toEqual({music:1,sfx:.7});
  const saved = JSON.stringify({version:1,settings:{music:0,sfx:.25}});
  expect(parseSave(saved).settings).toEqual({music:0,sfx:.25});
+});
+
+it('refunds each old and new purchase at its own price across a reload', () => {
+ const disk = new MemoryStorage();
+ disk.setItem('everpath.save.v1', JSON.stringify({
+  version: 1, progressionEconomy: 2, gold: 300, invested: 60, upgrades: {attack: 2},
+  upgradePayments: {attack: [20, 40], hp: [], speed: [], gold: [], timeStop: [], reroll: []},
+ }));
+ let store = new SaveStore(disk);
+ expect(store.purchase('attack')).toBe(true);
+ expect(store.data.gold).toBe(0);
+ store = new SaveStore(disk);
+ for (const paid of [300, 40, 20]) {
+  expect(store.upgradeRefund('attack')).toBe(paid);
+  expect(store.downgrade('attack')).toBe(true);
+ }
+ expect(store.data.gold).toBe(360);
+ expect(store.data.invested).toBe(0);
 });

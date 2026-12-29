@@ -12,11 +12,17 @@ export const WIND_WARD = effects.windWard;
 export const METEOR_SHOWER = { ...effects.meteor, afterglow: meteorAfterglow };
 export const GRAVITY_WELL = effects.gravity;
 export const ENEMIES = enemyBalance.units;
-export const PERMANENT: Record<PermanentId, { name: string; subtitle: string; icon: string; step: number; description: string }> = {
- attack: { name: '힘의 맹세', subtitle: 'MIGHT', icon: 'sword', step: .06, description: '공격력' }, hp: { name: '참나무 심장', subtitle: 'VITALITY', icon: 'heart', step: .06, description: '최대 체력' }, speed: { name: '바람의 걸음', subtitle: 'SWIFTNESS', icon: 'wind', step: .01, description: '이동속도' }, gold: { name: '황금의 축복', subtitle: 'FORTUNE', icon: 'coin', step: .025, description: '골드 획득량' },
+export const PERMANENT: Record<PermanentId, { name: string; subtitle: string; icon: string; step: number; steps?: number[]; description: string }> = {
+ attack: { name: '힘의 맹세', subtitle: 'MIGHT', icon: 'sword', step: growth.permanentAttack[0], steps: growth.permanentAttack, description: '공격력' }, hp: { name: '참나무 심장', subtitle: 'VITALITY', icon: 'heart', step: growth.permanentHp[0], steps: growth.permanentHp, description: '최대 체력' }, speed: { name: '바람의 걸음', subtitle: 'SWIFTNESS', icon: 'wind', step: growth.permanentSpeed[0], steps: growth.permanentSpeed, description: '이동속도' }, gold: { name: '황금의 축복', subtitle: 'FORTUNE', icon: 'coin', step: .025, description: '골드 획득량' },
  reroll: { name: '강화 다시 뽑기', subtitle: 'REROLL', icon: 'book', step: 0, description: '강화 다시 뽑기' },
  timeStop: { name: '시간의 회중시계', subtitle: 'TIME STOP', icon: 'watch', step: 0, description: '시간의 회중시계' },
 };
+// Each band contributes only the ranks bought within that band.
+export function permanentBonus(id: PermanentId, level: number) {
+ const { step, steps } = PERMANENT[id];
+ if (!steps) return level * step;
+ return steps.reduce((sum, rate, i) => sum + Math.max(0, Math.min(5, level - 5 * i)) * rate, 0);
+}
 export const BOSS_PATTERN = { windup: 1.15, dashSpeed: 660, dashDuration: .25, recover: 1.6, chase: 3.2, slamRadius: 75, slamDelay: 1.35, slamDamage: 1.4 };
 export const PAIRED_GRORM = { recover: 2.15, slamRadius: 60 };
 export const FIRST_GRORM = { volleyRange: 150, volleySpeed: 205, volleyDamage: .72 };
@@ -36,7 +42,7 @@ export const permanentLimit = (id: PermanentId) => id === 'timeStop' ? TIME_STOP
 export const WARRIOR_PARRY = weaponRules.warrior;
 export const BLAST_ARROW_AIM_RANGE = effects.blastArrow.aimRange;
 export const ARCHER_FIELDS = {
- burnInterval: effects.blastArrow.interval, burnDamageScale: effects.blastArrow.tickScale,
+ burnInterval: effects.blastArrow.interval,
 };
 export const ATTACK_SKILL_UPGRADE = {
  rank: BALANCE.skillMax + 1, damage: growth.finalSkillDamage, haste: growth.finalSkillHaste,

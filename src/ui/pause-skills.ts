@@ -1,4 +1,5 @@
-import { ARCHER_FIELDS, BALANCE, BLAST_ARROW_AIM_RANGE, EVOLUTIONS, FROST_AURA, WIND_WARD, GRAVITY_WELL, HEROES, METEOR_SHOWER, PASSIVES, SHIELD_RECHARGE, SKILLS, warriorSweepAngle, skillRankLimit } from '../game/config';
+import { blastParts } from '../game/combat-scaling';
+import { BALANCE, BLAST_ARROW_AIM_RANGE, EVOLUTIONS, FROST_AURA, WIND_WARD, GRAVITY_WELL, HEROES, METEOR_SHOWER, PASSIVES, SHIELD_RECHARGE, SKILLS, warriorSweepAngle, skillRankLimit } from '../game/config';
 import { effects } from '../game/hero-balance';
 import { archerHitLimit, attackSkillStats, warriorBlockLimit } from '../game/skill-stats';
 import type { GameSimulation } from '../game/simulation';
@@ -27,7 +28,10 @@ function primaryStats(sim: GameSimulation, id: SkillId, rank: number): Stat[] {
  if (id === 'pierce') return [{label:'냉기 피해',value:'+'+number(damage)},{label:'빙결',value:seconds(effects.pierce.freeze[rank-1])}];
  if (id === 'forkShot') return [{label:'접촉 피해',value:number(damage)},{label:'최대 '+effects.forkShot.ticks+'회',value:number(damage*effects.forkShot.ticks)}];
  if (id === 'duskSeal') return [{label:'첫 피해',value:number(damage)},{label:'최대',value:effects.duskSeal.targets[rank-1]+'명'}];
- if (id === 'blastArrow') return [{ label: '폭발 피해', value: number(damage) }, { label: '장판 1회 피해', value: number(damage * ARCHER_FIELDS.burnDamageScale) }];
+ if (id === 'blastArrow') {
+  const { impact, tick } = blastParts(damage, effects.blastArrow.duration[rank-1], effects.blastArrow);
+  return [{ label: '폭발 피해', value: number(impact) }, { label: '장판 1회 피해', value: number(tick) }];
+ }
  if (id === 'rain' || id === 'meteor') {
   const { waves } = id === 'rain' ? effects.rain : METEOR_SHOWER;
   return [{ label: '낙하당 피해', value: number(damage / waves) }, { label: `${waves}회 합계`, value: number(damage) }];

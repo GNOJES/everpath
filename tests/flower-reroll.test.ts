@@ -22,7 +22,7 @@ it('preserves old balances and payments, buys permanent charges and refunds actu
  expect(store.purchase('reroll')).toBe(false);
  expect(decodeBackup(encodeBackup(store.data))).toEqual(store.data);
  expect(store.downgrade('reroll')).toBe(true);
- expect(store.data.gold).toBe(5480);
+ expect(store.data.gold).toBe(5400);
 });
 
 it('rerolls three candidates without granting a level, and refills only on a new run', () => {

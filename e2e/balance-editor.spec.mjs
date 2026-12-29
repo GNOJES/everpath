@@ -159,6 +159,8 @@ test('accounts for defensive effects, overlapping burns, waves and chained targe
  await page.locator('#preview-targets').fill('1');
  await page.getByRole('button',{name:'폭발 화살',exact:true}).click();
  await page.locator('[id="skills.blastArrow.cooldown"]').fill('1');
+ await expect(page.locator('#preview-output tbody tr').first().locator('td')).toHaveText(['26.88','6 → 1','4.48 → 21.12']);
+ await page.locator('[id="skills.blastArrow.effect.impactShare"]').fill('0');
  await expect(page.locator('#preview-output tbody tr').first().locator('td')).toHaveText(['26.88','6 → 1','4.48 → 15.36']);
 });
 
@@ -305,6 +307,14 @@ test('shows the real monster sprites and saves monster stats in the test snapsho
 test('edits and validates the three shared evasion probabilities', async ({page}) => {
  await page.goto(url);
  await page.getByRole('button',{name:'공통 성장',exact:true}).click();
+ await expect(page.locator('[id="permanentAttack.0"]')).toHaveValue('0.06');
+ await expect(page.locator('[id="permanentAttack.1"]')).toHaveValue('0.07');
+ await expect(page.locator('[id="permanentAttack.3"]')).toHaveValue('0.09');
+ const mastery = page.locator('#extraMasteryChance');
+ await expect(mastery).toHaveValue('0.1');
+ await mastery.fill('1.1');
+ await expect(mastery).toHaveAttribute('aria-invalid','true');
+ await mastery.fill('0.12');
  const third = page.locator('[id="speedEvasion.2"]');
  await expect(third).toHaveValue('0.15');
  await third.fill('1.1');
@@ -433,7 +443,7 @@ test('previews frost per basic shot, moonstring contact and the new mage tables'
  await expect(row).toHaveText(['1,104 → 552','9','122.667 → 61.333']);
  await pick('마법사');
  await pick('집중 낙뢰');
- await expect(row).toHaveText(['360','2.5','144']);
+ await expect(row).toHaveText(['360','2','180']);
  await pick('화염 낙인');
  await expect(row.first()).toHaveText('360');
  await pick('황혼 인장');

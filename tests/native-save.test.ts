@@ -30,7 +30,7 @@ it('copies the old payload once and prefers the native copy on all later launche
  await first.flush();
  const restarted = await openNativeSave(prefs, readLegacy);
  expect(restarted.data).toEqual(first.data);
- expect(restarted.data.gold).toBe(117);
+ expect(restarted.data.gold).toBe(37);
  expect(readLegacy).toHaveBeenCalledTimes(1);
 });
 
@@ -57,9 +57,10 @@ it('serializes rapid writes, retains the newest snapshot and recovers after a re
  let finish!: () => void;
  prefs.set.mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve; }));
  const save = await openNativeSave(prefs, () => null);
- save.purchase('hp');
- save.purchase('speed');
- save.purchase('gold');
+ save.data.gold = 300;
+ expect(save.purchase('hp')).toBe(true);
+ expect(save.purchase('speed')).toBe(true);
+ expect(save.purchase('gold')).toBe(true);
  expect(prefs.set).toHaveBeenCalledTimes(1);
  finish();
  await save.flush();

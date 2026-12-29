@@ -4,7 +4,7 @@ import { BLESSINGS } from './relics';
 import { archerHitLimit, warriorBlockLimit } from './skill-stats';
 import type { RunState, Upgrade, PassiveId } from './types';
 const attackSkillLimit = 4;
-const utilitySkills = new Set(['shield', 'windWard', 'frost']);
+export const utilitySkills = new Set(['shield', 'windWard', 'frost']);
 function learnedAttackCount(run: RunState): number {
  return HEROES[run.hero].skills.filter(id => !utilitySkills.has(id) && run.skills[id] > 0).length;
 }
@@ -13,6 +13,8 @@ const reserveChoices: Upgrade[] = [
  { id: 'reserve:hp', name: '최대 체력', subtitle: '', description: '이번 원정의 최대 체력 +4', icon: 'heart', level: 0, max: 0, color: '#ae4b56' },
  { id: 'reserve:speed', name: '이동 속도', subtitle: '', description: '이번 원정의 이동 속도 +3', icon: 'wind', level: 0, max: 0, color: '#53689d' },
 ];
+const isFinalSkillRank = (option: Upgrade) => option.id.startsWith('skill:') && option.level === BALANCE.skillMax;
+
 export function availableUpgrades(run: RunState): Upgrade[] {
  const hero = HEROES[run.hero], options: Upgrade[] = [];
  const evolution = EVOLUTIONS[run.hero];
@@ -49,7 +51,7 @@ export function availableUpgrades(run: RunState): Upgrade[] {
   const passive = PASSIVES[id], level = run.passives[id];
   if (level < max && (level > 0 || run.level >= (passive.unlockLevel ?? 1))) options.push({ id: `passive:${id}`, ...passive, level, max, color: '#c7c2a0' });
  }
- if (run.act > 1 && options.length < 3) {
+ if (run.act > 1 && options.filter(o => !isFinalSkillRank(o)).length < 3) {
   for (const blessing of BLESSINGS) {
    const level = run.blessings?.[blessing.id] ?? 0;
    options.push({ ...blessing, level, max: 99 });
@@ -63,13 +65,15 @@ export function rollUpgrades(run: RunState, random: () => number, previous: Upgr
  const previousIds = new Set(previous.map(option => option.id));
  const repeats = pool.filter(option => previousIds.has(option.id));
  const fresh = pool.filter(option => !previousIds.has(option.id));
- const isFinalSkillRank = (option: Upgrade) => option.id.startsWith('skill:') && option.level === BALANCE.skillMax;
  const regular = fresh.filter(option => !isFinalSkillRank(option) && !option.id.startsWith('blessing:'));
  const blessings = fresh.filter(option => option.id.startsWith('blessing:'));
  const finalRanks = fresh.filter(isFinalSkillRank);
- const featured = finalRanks.length ? finalRanks[run.level % finalRanks.length] : undefined;
+ // A first mastery stays reliable. Later ones compete with normal growth and blessings.
+ const hasMaster = Object.keys(run.skills).some(id => !utilitySkills.has(id) && run.skills[id] === ATTACK_SKILL_UPGRADE.rank);
+ const priority = finalRanks.length && (!hasMaster || random() < BALANCE.extraMasteryChance);
+ const featured = priority ? finalRanks[run.level % finalRanks.length] : finalRanks.find(o => utilitySkills.has(o.id.slice(6)));
  if (featured) result.push(featured);
- for (const candidates of [regular, finalRanks.filter(option => option !== featured), blessings, repeats]) {
+ for (const candidates of [regular, blessings, finalRanks.filter(option => option !== featured), repeats]) {
   while (result.length < 3 && candidates.length) result.push(...candidates.splice(Math.min(candidates.length - 1, Math.floor(random() * candidates.length)), 1));
  }
  return [...result, ...reserveChoices].slice(0, 3);
