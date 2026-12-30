@@ -93,7 +93,7 @@ it('limits each enemy to six ticks, even during time stop, with no overlapping s
  expect(s.projectiles).toHaveLength(0);
 });
 
-it('waits for the mastered string cooldown at maximum 15% passive haste', () => {
+it('waits for the mastered string cooldown at maximum 30% passive haste', () => {
  const {s,target,ticks}=setup('archer');
  s.skills.forkShot=4; s.passives.haste=5; s.timeStopRemaining=10;
  const e=target(210);
@@ -102,7 +102,7 @@ it('waits for the mastered string cooldown at maximum 15% passive haste', () => 
  ticks(180);
  expect(s.moonString).toBeUndefined();
  const hp=e.hp;
- ticks(Math.floor(9 * 60 / 1.15) - 181);
+ ticks(Math.floor(9 * 60 / 1.30) - 181);
  expect(s.moonString).toBeUndefined();
  expect(e.hp).toBe(hp);
  ticks(2);

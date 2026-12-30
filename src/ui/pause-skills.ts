@@ -1,4 +1,4 @@
-import { blastParts } from '../game/combat-scaling';
+import { blastParts, frostSlow } from '../game/combat-scaling';
 import { BALANCE, BLAST_ARROW_AIM_RANGE, EVOLUTIONS, FROST_AURA, WIND_WARD, GRAVITY_WELL, HEROES, METEOR_SHOWER, PASSIVES, SHIELD_RECHARGE, SKILLS, warriorSweepAngle, skillRankLimit } from '../game/config';
 import { effects } from '../game/hero-balance';
 import { archerHitLimit, attackSkillStats, warriorBlockLimit } from '../game/skill-stats';
@@ -18,10 +18,10 @@ function weaponStat(sim: GameSimulation, level: number, evolved: boolean): Stat 
 }
 
 function primaryStats(sim: GameSimulation, id: SkillId, rank: number): Stat[] {
- if (id === 'shield') return [{ label: '재충전', value: seconds(SHIELD_RECHARGE[rank - 1] / sim.haste) }];
+ if (id === 'shield') return [{ label: '재충전', value: seconds(SHIELD_RECHARGE[rank - 1]) }];
  if (id === 'windWard') return [{ label: '적 탄환 감속', value: percent(WIND_WARD.slow[rank - 1]) }, { label: '반경', value: number(WIND_WARD.radius[rank - 1]) }];
  if (id === 'frost') {
-  const slow = FROST_AURA.slow[rank - 1];
+  const slow = frostSlow(FROST_AURA, rank, sim.state.act);
   return [{ label: '일반 적 감속', value: percent(slow) }, { label: '중간보스 감속', value: percent(slow * FROST_AURA.bossScale) }];
  }
  const { damage } = attackSkillStats(id, rank, sim.power, sim.haste);

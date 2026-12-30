@@ -141,7 +141,7 @@ describe('endless run endurance', () => {
   const sim = new GameSimulation('mage', parseSave(null), () => .37); sim.state.player.hp = sim.state.player.maxHp = 1e7;
   sim.state.skills = Object.fromEntries(HEROES.mage.skills.map(id => [id, skillRankLimit(SKILLS[id])])); sim.state.weaponLevel = 5; sim.state.evolved = true; sim.state.passives = { power: 5, haste: 5, vitality: 5, speed: 5 };
   for (let i = 0; i < 12000; i++) { sim.update(.05, { x: Math.sin(i / 60), y: Math.cos(i / 80) });
-   if (sim.state.status === 'upgrade') sim.chooseUpgrade('reserve:gold');
+   while (sim.state.status === 'upgrade') expect(sim.chooseUpgrade('reserve:gold')).toBe(true);
    if (sim.state.enemies.length > 100 || sim.state.projectiles.length > 180 || sim.state.effects.length > 60 || sim.state.hazards.length > 12) throw new Error('entity limit exceeded');
   }
   expect(sim.state.elapsed).toBeCloseTo(600); expect(sim.state.status).toBe('running'); expect(sim.state.kills).toBeGreaterThan(500); expect(sim.state.bosses).toBeGreaterThan(0);

@@ -1,6 +1,6 @@
 import { advanceBossCast, finaleMovement, finaleStrike, planBossCast, regionalBoss, type RegionalBoss } from './regional-bosses';
 import { advanceRegionalMove, planRegionalMove, MOON_FAN, ROOT_RING } from './regional-enemies';
-import { blastParts, weaponDamage, weaponHaste } from './combat-scaling';
+import { blastParts, frostSlow, weaponDamage, weaponHaste } from './combat-scaling';
 import { BALANCE as B, WORLD as W, HEROES, EVOLUTIONS, ENEMIES, SKILLS, PERMANENT, permanentBonus, BOSS_PATTERN, PAIRED_GRORM, FIRST_GRORM, CAMPAIGN, ACT3_RESERVES, PICKUPS, TIME_STOP, FLOWER_VINES, WARDEN_ATTACKS, WARDEN_FAN, nextWardenAttack, wardenRingCount, WARRIOR_PARRY, BLAST_ARROW_AIM_RANGE, ARCHER_FIELDS, SHIELD_RECHARGE, FROST_AURA, WIND_WARD, METEOR_SHOWER, GRAVITY_WELL, warriorSweepAngle, isBoss, bossDefeats, bossDefeatMinute, enemyDefeatDuration } from './config';
 import { effects, weaponRules } from './hero-balance';
 import { clamp, distance, normalize, unit } from './math';
@@ -54,6 +54,7 @@ export class GameSimulation {
  onBasicAttack?: (angle: number) => void;
  onEnemyAttack?: (enemy: Enemy) => void;
  onFeedback?: (event: CombatFeedback) => void;
+ onMiddleBossDefeat?: () => void;
  onCheckpoint?: (checkpoint: RunCheckpoint) => void;
  private regularSpawns = 0; private sideSpawns = 0;
  private healDrops = 0;
@@ -91,7 +92,7 @@ export class GameSimulation {
   return weaponDamage(HEROES[hero].weaponDamage, this.attackMultiplier, weaponLevel, evolved, B);
  }
  get haste() { return 1 + this.state.passives.haste * B.hasteStep + this.state.relicStats.hasteBonus; }
- get weaponHaste() { return weaponHaste(this.haste, this.state.weaponLevel, this.state.evolved, B); }
+ get weaponHaste() { return weaponHaste(this.haste, this.state.evolved, B); }
  get range() {
   const { hero, weaponLevel, evolved } = this.state;
   return HEROES[hero].range * (1 + (weaponLevel - 1) * B.weaponRangeStep) * (evolved ? B.weaponEvolutionRange : 1);
@@ -102,7 +103,7 @@ export class GameSimulation {
   const s = this.state;
   if (s.status !== 'running' || s.timeStopRemaining > 0 || s.timeStopCharges <= 0) return false;
   s.timeStopCharges--;
-  s.timeStopRemaining = TIME_STOP.duration;
+  s.timeStopRemaining = TIME_STOP.duration + (s.relics.includes('chronos_sand') ? TIME_STOP.sandBonus : 0);
   this.onSound?.('timeStop');
   return true;
  }
@@ -400,6 +401,7 @@ export class GameSimulation {
  private moveEnemies(dt: number) {
   const s = this.state, p = s.player;
   const frostRank = (s.skills.frost ?? 0) - 1;
+  const auraSlow = frostSlow(FROST_AURA, frostRank + 1, s.act);
   for (const e of s.enemies) {
    if (e.hp <= 0) continue; e.hitFlash = Math.max(0, e.hitFlash - dt);
    if (e.gravityPull) {
@@ -429,7 +431,7 @@ export class GameSimulation {
     if ((e.slowedUntil ?? 0) > s.elapsed) speed *= 1 - effects.quake.slow;
    }
    const frost = frostRank >= 0 && e.kind !== 'warden' && distance(e, p) < FROST_AURA.radius[frostRank] + e.radius
-    ? FROST_AURA.slow[frostRank] * (isBoss(e.kind) ? FROST_AURA.bossScale : 1) : 0;
+    ? auraSlow * (isBoss(e.kind) ? FROST_AURA.bossScale : 1) : 0;
    if (e.entryTarget) {
     const step = (bossEntering ? 140 : speed * (1 - frost) * 1.75) * dt;
     const remaining = distance(e, e.entryTarget);
@@ -1443,7 +1445,10 @@ export class GameSimulation {
   this.effect('text', { x: enemy.x + this.random() * 12 - 6, y: enemy.y - 15 }, critical ? 0xffcc29 : 0xffecc9, 0, .65, 0, `${Math.round(amount)}${critical ? '!' : ''}`);
   if (knockback && !isBoss(enemy.kind) && this.state.timeStopRemaining <= 0) { const away = unit(this.state.player, enemy); enemy.x += away.x * knockback; enemy.y += away.y * knockback; }
   if (enemy.hp > 0) return;
-  const s = this.state; s.kills++; if (isBoss(enemy.kind)) s.bosses++;
+  const s = this.state; s.kills++; if (isBoss(enemy.kind)) {
+   s.bosses++;
+   if (enemy.kind !== 'warden') this.onMiddleBossDefeat?.();
+  }
   if (s.act === 1 && s.elapsed < 120 && !s.enemies.some(other => other.hp > 0)) {
    this.spawnTimer = Math.min(this.spawnTimer, .35);
   }
@@ -1518,7 +1523,7 @@ export class GameSimulation {
    const actTime = s.act === 1 ? s.elapsed : s.actElapsed;
    if (actTime < PICKUPS.from || s.finalSpawned) return;
    const roll = enemy.seed / (Math.PI * 2);
-   if (s.act === 1 && roll < PICKUPS.healChance && this.healDrops < PICKUPS.maxHeals) {
+   if (roll < PICKUPS.healChance && this.healDrops < PICKUPS.maxHeals[s.act - 1]) {
     kind = 'heal';
     this.healDrops++;
    } else if (roll >= PICKUPS.healChance && roll < PICKUPS.healChance + PICKUPS.coinChance) {
@@ -1581,8 +1586,8 @@ export class GameSimulation {
   p.invincible = W.invincibility;
   if (cause && s.relicStats.damageReduction > 0) amount *= Math.max(0.45, 1 - s.relicStats.damageReduction);
   if (p.shield > 0) {
-   p.shield = 0;
-   this.skillTimers.shield = SHIELD_RECHARGE[(s.skills.shield || 1) - 1] / this.haste;
+   p.shield--;
+   if (!p.shield && s.skills.shield) this.skillTimers.shield = SHIELD_RECHARGE[s.skills.shield - 1];
    this.effect('shieldBreak', p, SHIELD_FX_COLOR, 44, .55);
    this.onSound?.('shieldBlock');
    return;
@@ -1614,9 +1619,10 @@ export class GameSimulation {
   const s = this.state; if (this.pendingChoices <= 0) { s.choices = []; s.status = 'running'; return; }
   s.choices = rollUpgrades(s, this.random); s.status = 'upgrade';
  }
- get canReroll() {
+ get canReroll() { return this.state.rerolls > 0 && this.hasRerollOptions; }
+ get hasRerollOptions() {
   const s = this.state;
-  return s.status === 'upgrade' && s.rerolls > 0 && availableUpgrades(s).some(option => !s.choices.some(old => old.id === option.id));
+  return s.status === 'upgrade' && availableUpgrades(s).some(option => !s.choices.some(old => old.id === option.id));
  }
  rerollChoices(): boolean {
   if (!this.canReroll) return false;
@@ -1645,7 +1651,7 @@ export class GameSimulation {
    if (key === 'frost' || key === 'windWard') this.onSound?.(key);
    else {
     const remaining = this.skillTimers[key] ?? 0;
-    this.skillTimers[key] = key === 'shield' ? Math.min(remaining, SHIELD_RECHARGE[s.skills[key] - 1] / this.haste) : 0;
+    this.skillTimers[key] = key === 'shield' ? Math.min(remaining, SHIELD_RECHARGE[s.skills[key] - 1]) : 0;
    }
   }
   else if (id.startsWith('blessing:')) {
@@ -1680,6 +1686,7 @@ export class GameSimulation {
   this.relay = undefined;
   delete s.moonString;
   s.act = next.act;
+  this.healDrops = 0;
   s.actNode = next.id;
   s.actElapsed = 0;
   s.actDuration = next.duration;

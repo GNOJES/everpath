@@ -7,6 +7,7 @@ import blossoms from './assets/kenney/blossoms.png?no-inline';
 import shrub from './assets/kenney/shrub.png?no-inline';
 import sprout from './assets/kenney/sprout.png?no-inline';
 import clickSample from './assets/kenney/click-001.mp3?no-inline';
+import { frostSlow } from './combat-scaling';
 import { effects } from './hero-balance';
 import { createArt, preloadPack, type PreviewPack } from './art';
 import { MIDDLE_BOSS_WAVES } from './encounters';
@@ -383,6 +384,8 @@ export class ForestScene extends Phaser.Scene {
   this.falls.set(enemy, this.clock);
  }
  private renderEnemies(s: RunState) {
+  const frostRank = (s.skills.frost ?? 0) - 1;
+  const auraSlow = frostSlow(FROST_AURA, frostRank + 1, s.act);
   const actors = s.enemies.filter(enemy => enemy.hp > 0);
   const slideSeconds = .32;
   for (const [enemy, shove] of this.shoves) {
@@ -532,8 +535,7 @@ export class ForestScene extends Phaser.Scene {
    } else if ((e.slowedUntil ?? 0)>s.elapsed) {
     this.fx.lineStyle(2,0xffb346,.9).strokeEllipse(x,y+5-lift,18,5);
    }
-   const frostRank = (s.skills.frost ?? 0) - 1;
-   if (frostRank >= 0 && e.kind !== 'warden' && FROST_AURA.slow[frostRank] > 0 &&
+   if (auraSlow > 0 && e.kind !== 'warden' &&
        (e.x - s.player.x) ** 2 + (e.y - s.player.y) ** 2 < (FROST_AURA.radius[frostRank] + e.radius) ** 2) {
     const feet = y + 6 + (pose?.lift ?? 0) - lift;
     this.fx.lineStyle(1.3, 0x247991, .73).strokeEllipse(x, feet, 13, 4);

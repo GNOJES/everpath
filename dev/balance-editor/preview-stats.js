@@ -1,4 +1,4 @@
-import { attackTiming, blastParts, weaponDamage, weaponHaste, regularSkillRanks, weaponRanks, meteorAfterglow } from '../../src/game/combat-scaling.ts';
+import { attackTiming, blastParts, frostSlow, weaponDamage, weaponHaste, regularSkillRanks, weaponRanks, meteorAfterglow } from '../../src/game/combat-scaling.ts';
 
 const number = n => Number(n.toFixed(3)).toString();
 function chainHits(count, retention) {
@@ -14,7 +14,7 @@ function weaponRow(book, rules, rank, evolved, scenario) {
  const power = 1 + passiveRank('power') * rules.powerStep;
  const haste = 1 + passiveRank('haste') * rules.hasteStep;
  const first = weaponDamage(hero.weaponDamage, power, rank, evolved, rules);
- const cooldown = hero.cooldown / weaponHaste(haste, rank, evolved, rules);
+ const cooldown = hero.cooldown / weaponHaste(haste, evolved, rules);
  let hits = 1, weight = 1;
  if (weapon.hitLimit) {
   hits = Math.min(scenario.targets, evolved ? Infinity : weapon.hitLimit[rank - 1]);
@@ -28,9 +28,15 @@ function weaponRow(book, rules, rank, evolved, scenario) {
 
 function skillRow(id, skill, rules, rank, power, haste, scenario, book) {
  const label = rank+'단계', ef = skill.effect;
- if (id === 'shield') return {label, damage:0, cooldown:ef.recharge[rank-1]/haste, dps:0, detail:'방패 파괴 후 재충전'};
+ if (id === 'shield') return {label, damage:0, cooldown:ef.recharge[rank-1], dps:0, detail:'방패 파괴 후 재충전'};
  if (id === 'windWard') return {label, damage:0, cooldown:null, dps:0, detail:`적 탄환 감속 ${number(ef.slow[rank-1]*100)}% · 반경 ${ef.radius[rank-1]}`};
- if (id === 'frost') return {label, damage:0, cooldown:null, dps:0, detail:`일반 적 감속 ${number(ef.slow[rank-1]*100)}% · 중간보스 ${number(ef.slow[rank-1]*ef.bossScale*100)}%`};
+ if (id === 'frost') {
+  const rates = [1,2,3].map(act => {
+   const slow = frostSlow(ef,rank,act)*100;
+   return `${act}막 ${number(slow)}%/${number(slow*ef.bossScale)}%`;
+  });
+  return {label, damage:0, cooldown:null, dps:0, detail:'일반 적/중간보스 감속 · '+rates.join(' · ')};
+ }
  const {level, finalRank, damage:hit, cooldown} = attackTiming({...skill,damage:skill.damageMultiplier}, rank,power,haste,rules,book.hero.skillPower);
  let damage = hit, period = cooldown, detail = '단일 명중';
  const targets = scenario.targets;

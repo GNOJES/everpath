@@ -50,7 +50,7 @@ for (const hero of ['warrior', 'archer', 'mage'] as const) {
   expect(s.relics).toHaveLength(node.act - 1);
   if (hero === 'mage') {
    sim.gainXp(100);
-   expect(s.xp).toBeCloseTo(115);
+   expect(s.xp).toBeCloseTo(s.relics.includes('expedition_pack') ? 122 : 112);
   }
   sim.gainXp(s.xpNext);
   expect(sim.chooseUpgrade(s.choices[0].id)).toBe(true);

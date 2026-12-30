@@ -124,7 +124,7 @@ function field(grid, path, spec, required, displayName) {
  else { input=el('input'); input.type=numeric?'number':'text'; if(numeric) input.step=spec.type==='integer'?'1':'any'; }
  input.id=id; input.value=value ?? '';
  if (!required) {
-  const defaults = {damagePerLevel:'skillDamageStep',hastePerLevel:'skillHasteStep',radiusPerLevel:'skillRadiusStep'};
+  const defaults = {damagePerLevel:'skillDamageStep',radiusPerLevel:'skillRadiusStep'};
   const fallback = documents.growth?.base[defaults[key]] ?? 1;
   input.placeholder = '기본값 '+fallback; caption.append(el('small',' · 선택'));
  }

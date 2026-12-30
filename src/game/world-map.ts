@@ -56,8 +56,8 @@ export const WORLD_NODES: WorldNode[] = [
   summary: '독방울과 도약 · 06:00 말라크',
   bossName: '역병 군주 말라크',
   bossStyle: 'malak',
-  finalHpScale: 1.55,
-  finalDamageScale: 1.38,
+  finalHpScale: 2.3,
+  finalDamageScale: 1.8,
   accent: '#7fd6b8',
   tierOffset: 0,
   branches: ['ruins_3', 'citadel_3'],
@@ -74,8 +74,8 @@ export const WORLD_NODES: WorldNode[] = [
   summary: '돌진과 포위 · 06:00 크라그',
   bossName: '바위 비룡 크라그',
   bossStyle: 'krag',
-  finalHpScale: 1.62,
-  finalDamageScale: 1.42,
+  finalHpScale: 2.4,
+  finalDamageScale: 1.85,
   accent: '#ee9b5c',
   tierOffset: 0.04,
   branches: ['citadel_3', 'caldera_3'],
@@ -92,10 +92,10 @@ export const WORLD_NODES: WorldNode[] = [
   summary: '부채꼴 사격 · 06:00 니크스',
   bossName: '월식 군주 니크스',
   bossStyle: 'nyx',
-  finalHpScale: 2.35,
-  finalDamageScale: 1.78,
+  finalHpScale: 3.75,
+  finalDamageScale: 2.5,
   accent: '#90a6ff',
-  tierOffset: 0,
+  tierOffset: 0.12,
   branches: [],
   x: 0.2,
   y: 0.14,
@@ -110,8 +110,8 @@ export const WORLD_NODES: WorldNode[] = [
   summary: '뿌리와 포자 · 06:00 태초 모르바',
   bossName: '태초의 심장 모르바',
   bossStyle: 'heart',
-  finalHpScale: 2.45,
-  finalDamageScale: 1.82,
+  finalHpScale: 3.9,
+  finalDamageScale: 2.45,
   accent: '#d088f2',
   tierOffset: 0.04,
   branches: [],
@@ -128,10 +128,10 @@ export const WORLD_NODES: WorldNode[] = [
   summary: '돌진과 연쇄 폭발 · 06:00 이그니스',
   bossName: '잿빛 군주 이그니스',
   bossStyle: 'ignis',
-  finalHpScale: 2.55,
-  finalDamageScale: 1.88,
+  finalHpScale: 4.1,
+  finalDamageScale: 2.55,
   accent: '#ff7b5f',
-  tierOffset: 0.07,
+  tierOffset: 0.03,
   branches: [],
   x: 0.8,
   y: 0.14,
@@ -171,7 +171,7 @@ export interface ActScale {
 /**
  * Computes enemy combat scaling relative to unit base config (`enemies.json`).
  * Act 1 uses the untouched simulation formula (`spawnEnemy`), returning neutral 1.0 factors here.
- * Act 2 (0-2m) seamlessly bridges Act 1 500s-600s pacing (hp ~3.2->3.65, dmg ~1.83->2.0),
+ * Act 2 keeps the early HP bridge (3.2 to 3.65) while damage builds sooner,
  * then ramps sharply from 2:00 to 6:00. Act 3 continues from late Act 2 through 6:00.
  */
 export function actEnemyScale(act: 1 | 2 | 3, actElapsed: number, nodeId?: WorldNodeId): ActScale {
@@ -182,8 +182,8 @@ export function actEnemyScale(act: 1 | 2 | 3, actElapsed: number, nodeId?: World
  const ramp = Math.min(1, Math.max(0, t - 120) / (laterActDuration - 120));
  if (act === 2) {
   return {
-   hp: 3.2 + bridge * 0.45 + ramp * (2.15 + offset * 4),
-   damage: 1.83 + bridge * 0.17 + ramp * (0.75 + offset * 2),
+   hp: 3.2 + bridge * 0.45 + ramp * (3.4 + offset * 4),
+   damage: 2.1 + bridge * 0.9 + ramp * (1.8 + offset * 2),
    speed: 1.4 + bridge * 0.08 + ramp * 0.16,
    // Keep Act 3 entry near the previous level with fewer high-XP brutes.
    xp: (1.65 + ramp * 0.45) * 1.38,
@@ -191,8 +191,8 @@ export function actEnemyScale(act: 1 | 2 | 3, actElapsed: number, nodeId?: World
   };
  }
  return {
-  hp: 5.45 + bridge * 0.65 + ramp * (2.6 + offset * 5),
-  damage: 2.65 + bridge * 0.2 + ramp * (0.85 + offset * 2.5),
+  hp: 6.55 + bridge * 0.25 + ramp * (2.2 + offset * 5),
+  damage: 4.6 + bridge * 0.9 + ramp * (1.6 + offset * 2.5),
   speed: 1.6 + bridge * 0.06 + ramp * 0.14,
   xp: (2.15 + ramp * 0.65) * 1.38,
   spawnInterval: Math.max(0.23, 0.33 - bridge * 0.03 - ramp * 0.07),
@@ -238,24 +238,24 @@ export function actMiddleBossSchedule(nodeId: WorldNodeId): MiddleBossWaveSpec[]
  if (nodeId === 'forest_1') return [];
  if (nodeId === 'swamp_2') {
   return [
-   { at: 120, enemies: [{ kind: 'boss', style: 'spider', title: '독안개 거미', hp: 2950, damage: 42, gold: 180 }] },
+   { at: 120, enemies: [{ kind: 'boss', style: 'spider', title: '독안개 거미', hp: 4100, damage: 55, gold: 180 }] },
    {
     at: 240,
     enemies: [
-     { kind: 'briar', style: 'gator', title: '늪지 악어', hp: 5100, damage: 46, gold: 210 },
-     { kind: 'boss', style: 'spider', title: '독안개 거미', hp: 3100, damage: 44, gold: 180 },
+     { kind: 'briar', style: 'gator', title: '늪지 악어', hp: 7100, damage: 60, gold: 210 },
+     { kind: 'boss', style: 'spider', title: '독안개 거미', hp: 4350, damage: 57, gold: 180 },
     ],
    },
   ];
  }
  if (nodeId === 'canyon_2') {
   return [
-   { at: 120, enemies: [{ kind: 'boss', style: 'scorpion', title: '협곡 전갈', hp: 3150, damage: 45, gold: 190, speedScale: 1.06 }] },
+   { at: 120, enemies: [{ kind: 'boss', style: 'scorpion', title: '협곡 전갈', hp: 4400, damage: 58, gold: 190, speedScale: 1.06 }] },
    {
     at: 240,
     enemies: [
-     { kind: 'boss', style: 'scorpion', title: '협곡 전갈', hp: 3250, damage: 46, gold: 190, speedScale: 1.08 },
-     { kind: 'briar', style: 'golem', title: '절벽 골렘', hp: 5300, damage: 48, gold: 220 },
+     { kind: 'boss', style: 'scorpion', title: '협곡 전갈', hp: 4550, damage: 60, gold: 190, speedScale: 1.08 },
+     { kind: 'briar', style: 'golem', title: '절벽 골렘', hp: 7400, damage: 62, gold: 220 },
     ],
    },
   ];
@@ -269,15 +269,15 @@ export function actMiddleBossSchedule(nodeId: WorldNodeId): MiddleBossWaveSpec[]
   {
    at: 120,
    enemies: [
-    { kind: 'boss', ...front, hp: 4650, damage: 56, gold: 230, speedScale: 1.08 },
-    { kind: 'briar', ...support, hp: 6400, damage: 56, gold: 240 },
+    { kind: 'boss', ...front, hp: 4650, damage: 72, gold: 230, speedScale: 1.08 },
+    { kind: 'briar', ...support, hp: 6400, damage: 72, gold: 240 },
    ],
   },
   {
    at: 240,
    enemies: [
-    { kind: 'briar', ...support, hp: 7400, damage: 60, gold: 260 },
-    { kind: 'boss', ...front, hp: 5200, damage: 58, gold: 240, speedScale: 1.1 },
+    { kind: 'briar', ...support, hp: 7400, damage: 76, gold: 260 },
+    { kind: 'boss', ...front, hp: 5200, damage: 74, gold: 240, speedScale: 1.1 },
    ],
   },
  ];

@@ -126,6 +126,11 @@ function cleanCheckpoint(value: unknown): RunCheckpoint | undefined {
   gold: number(cp.gold),
   goldRaw: number(cp.goldRaw, 1e9, true),
  };
+ if (cp.previewRewards && typeof cp.previewRewards === 'object') {
+  for (const key of ['unlocked', 'revive', 'heal', 'reroll'] as const) {
+   if ((cp.previewRewards as Record<string, unknown>)[key] === true) (out.previewRewards ??= {})[key] = true;
+  }
+ }
  const report = cleanReport(cp.report, out.hero);
  if (report) out.report = report;
  if (typeof cp.finalBossName === 'string' && cp.finalBossName.length && cp.finalBossName.length < 60) out.finalBossName = cp.finalBossName;

@@ -114,10 +114,10 @@ test('compares live damage, cooldown and DPS across ranks and unsaved files', as
  await multiplier.fill('2');
  await page.locator('[id="skills.bash.damagePerLevel"]').fill('');
  await expect(rows.first().locator('td').nth(0)).toHaveText('7.8 → 10.4');
- await expect(rows.first().locator('td').nth(2)).toHaveText('1.238 → 1.651');
+ await expect(rows.first().locator('td').nth(2)).toHaveText('1.535 → 2.047');
  await page.locator('[id="skills.bash.cooldown"]').fill('4');
- await expect(rows.first().locator('td').nth(1)).toHaveText('6.3 → 4');
- await expect(rows.first().locator('td').nth(2)).toHaveText('1.238 → 2.6');
+ await expect(rows.first().locator('td').nth(1)).toHaveText('5.081 → 4');
+ await expect(rows.first().locator('td').nth(2)).toHaveText('1.535 → 2.6');
  await page.getByRole('button',{name:'공통 성장',exact:true}).click();
  await page.locator('[id="skillDamageStep"]').fill('0.5');
  await expect(rows.nth(1).locator('td').nth(0)).toHaveText('11.7 → 15.6');
@@ -144,11 +144,20 @@ test('accounts for defensive effects, overlapping burns, waves and chained targe
  const row=page.locator('#preview-output tbody tr').last();
  await page.getByRole('button',{name:'수호의 방패',exact:true}).click();
  await expect(row.locator('td')).toHaveText(['0','20','0']);
+ await page.locator('#scenario summary').click();
+ await page.locator('#preview-haste').selectOption({index:5});
+ await expect(row.locator('td')).toHaveText(['0','20','0']);
+ await page.locator('#preview-haste').selectOption({index:0});
+ await page.locator('#scenario summary').click();
  await page.getByRole('button',{name:'마법사',exact:true}).click();
  await page.getByRole('button',{name:'냉기 오라',exact:true}).click();
  await expect(row.locator('td')).toHaveText(['0','상시','0']);
+ const details = page.locator('#preview-detail li').last();
+ await expect(details).toContainText('1막 70%/35% · 2막 49%/24.5% · 3막 28%/14%');
+ await page.locator('[id="skills.frost.effect.act3Scale"]').fill('0.5');
+ await expect(details).toContainText('3막 35%/17.5%');
  await page.getByRole('button',{name:'별똥별',exact:true}).click();
- await expect(page.locator('#preview-output tbody tr').first().locator('td')).toHaveText(['22.2','15','1.48']);
+ await expect(page.locator('#preview-output tbody tr').first().locator('td')).toHaveText(['22.2','10.714','2.072']);
  await page.locator('#preview-detail summary').click();
  await expect(page.locator('#preview-detail li').first()).toContainText('7.4 × 3회');
  await page.getByRole('button',{name:'궁수',exact:true}).click();
@@ -159,9 +168,9 @@ test('accounts for defensive effects, overlapping burns, waves and chained targe
  await page.locator('#preview-targets').fill('1');
  await page.getByRole('button',{name:'폭발 화살',exact:true}).click();
  await page.locator('[id="skills.blastArrow.cooldown"]').fill('1');
- await expect(page.locator('#preview-output tbody tr').first().locator('td')).toHaveText(['26.88','6 → 1','4.48 → 21.12']);
+ await expect(page.locator('#preview-output tbody tr').first().locator('td')).toHaveText(['26.88','4.615 → 1','5.824 → 21.12']);
  await page.locator('[id="skills.blastArrow.effect.impactShare"]').fill('0');
- await expect(page.locator('#preview-output tbody tr').first().locator('td')).toHaveText(['26.88','6 → 1','4.48 → 15.36']);
+ await expect(page.locator('#preview-output tbody tr').first().locator('td')).toHaveText(['26.88','4.615 → 1','5.824 → 15.36']);
 });
 
 test('class overview shows the weapon and eight skills at the selected rank and tracks unsaved hero and growth edits', async ({page})=>{

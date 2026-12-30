@@ -5,6 +5,7 @@ import type { SaveData } from '../game/types';
 import Phaser from 'phaser';
 import { ForestScene } from '../game/scene';
 import { SaveStore, upgradeCost } from '../game/save';
+import { RewardPreview, type Offer } from '../game/reward-preview';
 import { GameSimulation } from '../game/simulation';
 import { PRACTICE_LEVEL, StagePractice } from '../game/stage-practice';
 import { DEFAULT_SFX_VOLUME, HEROES, SKILLS, PERMANENT, PASSIVES, BALANCE, WORLD, permanentBonus, permanentLimit, EVOLUTIONS } from '../game/config';
@@ -23,6 +24,8 @@ import { WORLD_MAP_EDGES, WORLD_NODES, edgeKey, worldNodeById } from '../game/wo
 import type { HeroId, PermanentId, RelicId, RunState, RunResult, WorldNodeId } from '../game/types';
 
 const stagePracticeEnabled = import.meta.env.VITE_STAGE_PRACTICE === true;
+
+const rewardPreviewEnabled = stagePracticeEnabled || (import.meta.env.DEV && new URLSearchParams(location.search).has('rewardPreview'));
 
 type Screen = 'title' | 'select' | 'worldmap' | 'run' | 'result' | 'shop' | 'settings' | 'credits' | 'diagnostics' | 'history';
 const relicIcons: Record<string, string> = { ember: 'flame', flask: 'leaf', watch: 'watch', pack: 'compass', fang: 'sword', crest: 'leaf', slayer: 'trophy', stone: 'shield', compass: 'coin' };
@@ -46,6 +49,9 @@ export class App {
  private diagnostics = new DiagnosticsMonitor(this.developerTools); private diagnosticReturn: Screen = 'settings'; private diagnosticExporting = false; private diagnosticMessage = '';
  private scene: ForestScene; private game: Phaser.Game;
  private reportResult?: RunResult;
+ private rewards?: RewardPreview;
+ private offer?: Offer;
+ private healButton?: HTMLButtonElement;
  private screen: Screen = 'title'; private hero: HeroId; private sim?: GameSimulation;
  private root: HTMLElement; private overlay: HTMLElement; private hud: HTMLElement; private previousStatus = ''; private lastHud = 0;
  private readonly miniPolish: boolean;
@@ -73,6 +79,14 @@ export class App {
   <section class="game-column" aria-label="EVERPATH 게임"><div id="hud" class="hud hidden"></div><div id="diagnostics-hud" class="diagnostics-hud hidden"></div><div class="game-frame"><div id="game-canvas"></div><div id="time-stop-fx" class="time-stop-fx" hidden><span>시간 정지</span></div><button type="button" class="time-stop-button" data-action="time-stop" aria-label="시간의 회중시계 · 0회 남음" hidden>${icon('watch')}<b>0</b></button><div id="overlay" class="overlay"></div><p id="save-warning" role="alert" hidden><span></span> <button type="button" data-action="save-retry">다시 저장</button></p></div></section>
   <aside class="journal right-journal"><div class="section-label">${icon('compass')} 조작</div><p>이동 · WASD / 방향키 / 드래그</p><p>일시정지 · ESC</p><p>공격은 자동으로 진행됩니다.</p></aside></main>
   <footer class="site-footer"><span id="save-status">이 기기에 자동 저장</span></footer></div>`;
+  if (rewardPreviewEnabled) {
+   this.healButton = document.createElement('button');
+   this.healButton.className = 'preview-heal';
+   this.healButton.dataset.action = 'preview-heal';
+   this.healButton.innerHTML = '회복 <small>체험</small>';
+   this.healButton.hidden = true;
+   element.querySelector('.game-frame')!.append(this.healButton);
+  }
   store.onPersistenceChange = () => this.syncSaveStatus();
   this.overlay = element.querySelector('#overlay')!; this.hud = element.querySelector('#hud')!;
   element.addEventListener('pointerdown', event => {
@@ -108,7 +122,14 @@ export class App {
   this.scene.audio.unlock();
   this.scene.audio.click(action.endsWith('-back') ? 'back'
    : action === 'start' || action === 'upgrade' || action === 'relic' || action === 'resume-checkpoint' || action === 'buy' || action === 'retry' ? 'confirm' : 'touch');
-  if (action === 'report') {
+  if (this.offer) {
+   if (action === 'offer-accept' || action === 'offer-cancel') this.resolveOffer(action === 'offer-accept');
+   return;
+  }
+  if (action === 'preview-heal') this.showOffer('heal');
+  else if (action === 'preview-reroll') this.showOffer('reroll');
+  else if (action === 'preview-gold') this.showOffer('gold');
+  else if (action === 'report') {
    const record = button.dataset.index === undefined ? this.lastResult : this.store.data.history[Number(button.dataset.index)];
    if (record?.report) { this.reportResult = record; this.showReport(false); }
   }
@@ -198,10 +219,11 @@ export class App {
  private startRun(practice?: StagePractice) {
   this.scene.audio.drawBattleTrack();
   this.sim = practice ?? new GameSimulation(this.hero, this.store.data, Math.random, this.rank);
+  this.rewards = rewardPreviewEnabled ? new RewardPreview(this.sim) : undefined;
   if (!practice) {
    this.store.clearCheckpoint();
    this.store.data.lastHero = this.hero; this.store.write();
-   this.sim.onCheckpoint = cp => this.store.saveCheckpoint(cp, cp.route);
+   this.sim.onCheckpoint = this.saveCheckpoint;
   }
   this.scene.setRun(this.sim); this.screen = 'run'; this.previousStatus = this.sim.state.status; this.showingClearBanner = false; this.render();
  }
@@ -212,12 +234,79 @@ export class App {
   this.hero = cp.hero;
   this.rank = cp.rank;
   this.sim = new GameSimulation(cp.hero, this.store.data, Math.random, cp.rank, { checkpoint: cp });
-  this.sim.onCheckpoint = next => this.store.saveCheckpoint(next, next.route);
+  this.rewards = rewardPreviewEnabled ? new RewardPreview(this.sim, cp.previewRewards) : undefined;
+  this.sim.onCheckpoint = this.saveCheckpoint;
   this.scene.setRun(this.sim); this.screen = 'run'; this.previousStatus = 'running'; this.showingClearBanner = false; this.render();
+ }
+ private saveCheckpoint: NonNullable<GameSimulation['onCheckpoint']> = cp => {
+  if (this.rewards) cp.previewRewards = { ...this.rewards.uses };
+  this.store.saveCheckpoint(cp, cp.route);
+ };
+ private finishRun() {
+  this.lastResult = this.sim!.result();
+  this.newRecord = !this.practicing && this.lastResult.time > this.store.data.bestTime;
+  if (!this.practicing) this.store.settle(this.lastResult);
+  this.syncRecords();
+ }
+ private showOffer(kind: Offer) {
+  const rewards = this.rewards, sim = this.sim;
+  if (!rewards || !sim || this.offer) return;
+  if (kind === 'heal') {
+   if (!rewards.canHeal || sim.state.status !== 'running') return;
+   sim.pause();
+  }
+  if (kind === 'revive' && !rewards.canRevive) return;
+  if (kind === 'reroll' && (this.preparingPractice || !rewards.canReroll)) return;
+  if (kind === 'gold' && (this.screen !== 'result' || !rewards.extraGold)) return;
+  this.offer = kind;
+  this.scene.controls.reset();
+  const copy = {
+   revive: ['다시 일어서기', '최대 체력의 50%로 부활하고 2초간 무적이 됩니다.'],
+   heal: ['중간보스 처치 보상', '최대 체력의 30%를 즉시 회복합니다.'],
+   reroll: ['한 번 더 뽑기', '현재 강화 카드 3장을 다시 뽑습니다.'],
+   gold: ['획득 골드 +50%', `이번 원정에 ${rewards.extraGold}G를 더합니다.${this.practicing ? ' 막 연습에서는 저장되지 않습니다.' : ''}`],
+  }[kind];
+  const dialog = document.createElement('dialog');
+  dialog.className = 'preview-offer';
+  dialog.setAttribute('aria-labelledby', 'offer-title');
+  dialog.innerHTML = `<small>광고 보상 체험 · 원정당 1회</small><h2 id="offer-title">${copy[0]}</h2>
+   <p>${copy[1]}</p><button class="button primary" data-action="offer-accept">광고 없이 받기</button>
+   <button class="button secondary" data-action="offer-cancel">${kind === 'revive' ? '원정 종료' : '나중에'}</button>`;
+  dialog.oncancel = event => { event.preventDefault(); this.dismissOffer(); };
+  this.root.append(dialog);
+  dialog.showModal();
+ }
+ private dismissOffer() {
+  // Back must never forfeit an expedition.
+  if (this.offer && this.offer !== 'revive') this.resolveOffer(false);
+ }
+ private resolveOffer(accept: boolean) {
+  const rewards = this.rewards, sim = this.sim, kind = this.offer;
+  if (!kind || !rewards || !sim) return;
+  const dialog = this.root.querySelector<HTMLDialogElement>('.preview-offer')!;
+  dialog.close();
+  dialog.remove();
+  this.offer = undefined;
+  if (kind === 'revive') {
+   if (accept && rewards.revive()) this.scene.audio.resume();
+   else { this.finishRun(); this.screen = 'result'; }
+  } else if (kind === 'heal') {
+   if (accept) rewards.heal();
+   sim.resume();
+   this.scene.audio.resume();
+  } else if (accept && kind === 'reroll') rewards.reroll();
+  else if (accept && kind === 'gold' && this.lastResult) {
+   rewards.claimGold(this.lastResult, this.practicing ? undefined : this.store);
+   this.syncRecords();
+  }
+  this.scene.controls.reset();
+  this.previousStatus = sim.state.status;
+  this.render();
  }
  suspendForNative() { this.diagnostics.setForeground(false, 'native'); this.suspendInBackground(); this.store.write(); }
  resumeForNative() { this.diagnostics.setForeground(true, 'native'); if (!this.store.persistent) this.store.write(); this.resumeUpgradeMusic(); }
  handleWebBack(): boolean {
+  if (this.offer) { this.dismissOffer(); return true; }
   if (this.reportResult) { this.closeReport(); return true; }
   if (this.backupBusy) return true;
   const detail = this.overlay.querySelector<HTMLDetailsElement>('details[open]');
@@ -240,6 +329,7 @@ export class App {
   return this.handleNativeBack();
  }
  handleNativeBack(): boolean {
+  if (this.offer) { this.dismissOffer(); return true; }
   if (this.reportResult) { this.closeReport(); return true; }
   if (this.backupBusy) return true;
   this.scene.controls?.reset();
@@ -263,6 +353,7 @@ export class App {
   if (!document.hidden && this.screen === 'run' && this.sim?.state.status === 'upgrade') this.scene.audio.resume();
  }
  private togglePause() {
+  if (this.offer) return;
   if (this.screen !== 'run' || !this.sim) return;
   const status = this.sim.state.status;
   if (status === 'running') this.sim.pause();
@@ -284,14 +375,11 @@ export class App {
  }
  private onFrame(state?: RunState, endFxTime = 0) {
   this.syncDiagnosticContext(state);
-  if (!state || this.screen !== 'run') return;
+  if (!state || this.screen !== 'run' || this.offer) return;
   if (state.status !== this.previousStatus) {
    this.previousStatus = state.status; this.scene.controls.reset();
    if (state.status === 'gameover' || state.status === 'victory') {
-    this.lastResult = this.sim!.result();
-    this.newRecord = !this.practicing && state.elapsed > this.store.data.bestTime;
-    if (!this.practicing) this.store.settle(this.lastResult);
-    this.syncRecords();
+    if (!this.rewards?.canRevive) this.finishRun();
    }
    this.upgradeLoadout = false;
    this.showingClearBanner = state.status === 'crossroad' && state.crossroadLock > bannerRemaining;
@@ -303,6 +391,7 @@ export class App {
    this.render();
   }
   if ((state.status === 'gameover' && endFxTime >= 1.05) || (state.status === 'victory' && endFxTime >= 1.72)) {
+   if (this.rewards?.canRevive) { this.showOffer('revive'); return; }
    this.screen = 'result'; this.render(); return;
   }
   if (performance.now() - this.lastHud > 70) { this.lastHud = performance.now(); this.updateHud(state); }
@@ -590,7 +679,7 @@ export class App {
   const node = worldNodeById(s.actNode);
   this.overlay.innerHTML = `<section class="upgrade-panel relic-panel" aria-labelledby="relic-title">
    <header class="upgrade-heading"><div>${portrait(s.hero)}<h2 id="relic-title">${s.act}막 유물 성소</h2></div><span>${escapeHtml(node.shortName)}</span></header>
-   <p class="relic-status-bar">체력 ${Math.ceil(s.player.hp)}/${Math.round(s.player.maxHp)} · 시간 정지 ${s.timeStopCharges}회 · 새로고침 ${s.rerolls}회</p>
+   <p class="relic-status-bar">체력 ${Math.ceil(s.player.hp)}/${Math.round(s.player.maxHp)} · 시간 정지 ${s.timeStopCharges}회 · 다시 뽑기 ${s.rerolls}회</p>
    <div class="upgrade-choices">${s.relicChoices.map(relic => `<button class="upgrade-card relic-card" data-action="relic" data-id="${relic.id}" style="--relic-color:${relic.color}">
     <span class="skill-icon">${icon(relicIcons[relic.icon] ?? 'compass')}</span>
     <span class="upgrade-copy">
@@ -618,7 +707,7 @@ export class App {
     <div class="pause-run-summary">
      <span>${icon('heart')} 체력 <b>${Math.ceil(s.player.hp)} / ${s.player.maxHp}</b></span>
      <span>${icon('skull')} 처치 <b>${s.kills}</b></span><span>${icon('coin')} 골드 <b>${s.gold}G</b></span>
-     ${this.store.data.upgrades.timeStop > 0 ? `<span>${icon('watch')} 회중시계 <b>${s.timeStopCharges}회</b></span>` : ''}
+     ${this.store.data.upgrades.timeStop > 0 || s.timeStopCharges > 0 ? `<span>${icon('watch')} 회중시계 <b>${s.timeStopCharges}회</b></span>` : ''}
     </div>
     ${objective ? `<div class="pause-objective">${icon('compass')}<div><span>${objective.label}</span><strong>${objective.text}</strong></div><b>${objective.time}</b>
      <p>${objectiveHint}</p></div>` : ''}
@@ -658,7 +747,7 @@ export class App {
   const keyboard = !this.touchInput && (navigator.maxTouchPoints === 0 || window.matchMedia('(pointer: fine)').matches);
   this.overlay.innerHTML = `${entrance ? '<div class="upgrade-entrance" aria-hidden="true"><i></i><i></i><b></b></div>' : ''}
    <section class="upgrade-panel" aria-labelledby="upgrade-title">
-   <header class="upgrade-heading"><div>${portrait(s.hero)}<h2 id="upgrade-title">${heading}</h2></div>${this.store.data.upgrades.reroll > 0 ? `<button type="button" class="reroll-button" data-action="reroll" ${sim.canReroll ? '' : 'disabled'}>다시 뽑기 · ${s.rerolls}회</button>` : ''}<span>Lv. ${s.level}</span></header>
+   <header class="upgrade-heading"><div>${portrait(s.hero)}<h2 id="upgrade-title">${heading}</h2></div>${!this.preparingPractice && this.rewards?.canReroll ? '<button class="reroll-button" data-action="preview-reroll">다시 뽑기 · 체험</button>' : this.store.data.upgrades.reroll > 0 ? `<button type="button" class="reroll-button" data-action="reroll" ${sim.canReroll ? '' : 'disabled'}>다시 뽑기 · ${s.rerolls}회</button>` : ''}<span>Lv. ${s.level}</span></header>
    ${this.combatPolish ? '<button type="button" class="upgrade-loadout-button" data-action="upgrade-loadout">보유 스킬</button>' : ''}
    <div class="upgrade-choices${keyboard ? ' keyboard-upgrades' : ''}">${s.choices.map(choice => {
     const numbers = upgradeNumbers(sim, choice);
@@ -703,6 +792,7 @@ export class App {
  private updateTimeStop(state?: RunState) {
   const button = this.root.querySelector<HTMLButtonElement>('.time-stop-button')!;
   const active = this.screen === 'run' && state?.status === 'running';
+  if (this.healButton) this.healButton.hidden = !active || !this.rewards?.canHeal;
   const remaining = state?.timeStopCharges ?? 0;
   const frozen = active && (state?.timeStopRemaining ?? 0) > 0;
   button.hidden = !active;
@@ -778,7 +868,9 @@ export class App {
    ${routeBadge}
    <div class="result-clock"><div class="result-time" aria-label="전투 플레이 시간">${formatTime(r.time)}${this.newRecord ? '<span>최고 생존 기록</span>' : ''}</div>${r.report ? reportButton() : ''}</div>
    <div class="result-grid"><div><strong>${r.level}</strong><span>도달 레벨</span></div><div><strong>${r.kills}</strong><span>처치한 적</span></div><div><strong>${r.bosses}</strong><span>처치한 보스</span></div></div>
-   ${this.combatSummary(r)}<div class="result-reward"><span>${this.practicing ? '테스트 · 저장 안 됨' : this.miniPolish ? '획득 골드' : '이번 원정의 보상'}</span><strong>${icon('coin')} +${r.gold}</strong></div>
+   ${this.combatSummary(r)}<div class="result-reward">${this.rewards?.extraGold
+    ? `<button class="reroll-button" data-action="preview-gold">${this.practicing ? '저장 안 됨' : '체험'} · +${this.rewards.extraGold}G</button>`
+    : `<span>${this.practicing ? '테스트 · 저장 안 됨' : this.rewards?.bonus ? '보너스 포함' : this.miniPolish ? '획득 골드' : '이번 원정의 보상'}</span>`}<strong>${icon('coin')} +${r.gold}</strong></div>
    ${this.sim ? `<section class="result-skills" aria-labelledby="result-skills-title">
     <h3 id="result-skills-title">습득한 스킬</h3>
     <ul>${this.runLoadout(this.sim.state).map(skill => `<li>${skillIcon(skill.icon)}<span>${escapeHtml(skill.name)}</span><b>${skill.rank}</b></li>`).join('')}</ul>

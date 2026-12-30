@@ -805,3 +805,22 @@ html,body{overscroll-behavior-y:none}
  .report-cause,.report-hit { min-height:26px; }
  .report-body p { line-height:1.35; }
 }
+
+/* Optional reward trial on the playtest build. */
+.preview-heal {
+ position:absolute; bottom:5%; right:4%; z-index:4; padding:8px 12px;
+ color:#fff6cf; background:#165f50; border:2px solid #ffda82; border-radius:12px;
+ font-size:16px; font-weight:800; box-shadow:0 3px 0 #113c36;
+}
+.preview-heal small { display:block; font-size:12px; }
+.preview-offer {
+ margin:auto; width:min(88vw,320px); padding:24px 18px 18px;
+ color:#302618; background:#fff6da; border:3px solid #754729; border-radius:18px;
+ box-shadow:0 5px 0 #352315, 0 12px 44px #14192466; text-align:center;
+}
+.preview-offer::backdrop { background:#122026b8; }
+.preview-offer small { font-size:14px; color:#226156; font-weight:800; }
+.preview-offer h2 { font-size:24px; margin:10px 0 6px; }
+.preview-offer p { font-size:16px; line-height:1.5; word-break:keep-all; margin:0 0 12px; }
+.preview-offer .button { width:100%; min-height:46px; margin-top:8px; }
+.result-reward [data-action="preview-gold"] { margin:0; }

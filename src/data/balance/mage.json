@@ -21,7 +21,7 @@
       5
     ],
     "approach": "유도탄으로 적을 하나씩 줄이고, 냉기 오라로 거리를 벌리세요.",
-    "weaponLevelDescription": "피해·사거리·공격 빈도 증가."
+    "weaponLevelDescription": "피해·사거리 증가."
   },
   "weapon": {
     "retargetRange": 260,
@@ -82,7 +82,7 @@
     "frost": {
       "name": "냉기 오라",
       "subtitle": "WINTERVEIL",
-      "description": "나를 따라다니는 오라 안의 적을 계속 느리게 합니다. 중간보스는 감속 효과의 {bossPercent}%를 받으며 최종 보스 모르바는 영향을 받지 않습니다.",
+      "description": "주변 적을 계속 느리게 합니다. 막이 바뀌면 감속률이 낮아집니다. 중간보스에는 효과의 {bossPercent}%가 적용되고 막 보스는 면역입니다.",
       "icon": "frost",
       "color": "#a6dcd9",
       "effect": {
@@ -98,6 +98,8 @@
           0.6,
           0.7
         ],
+        "act2Scale": 0.7,
+        "act3Scale": 0.4,
         "bossScale": 0.5
       },
       "cardDescription": "상시 오라 반경 {radius}. 일반 적 {slow}%, 중간보스 {bossSlow}% 감속."
@@ -108,8 +110,7 @@
       "description": "{duration}초 동안 {interval}초마다 별똥별이 떨어집니다. 낙하할 때마다 화면 안의 모든 적이 피해를 받습니다.",
       "icon": "meteor",
       "color": "#fdba72",
-      "cooldown": 15,
-      "hastePerLevel": 0.2,
+      "cooldown": 10.714286,
       "damageMultiplier": 3,
       "effect": {
         "waves": 3,
@@ -122,7 +123,7 @@
       "description": "멀리 있는 적을 중심으로 작은 피해를 주고 범위 안의 적과 중간보스를 한곳으로 끌어당깁니다.",
       "icon": "gravity",
       "color": "#c0abff",
-      "cooldown": 4.8,
+      "cooldown": 3.870968,
       "damageMultiplier": 0.35,
       "effect": {
         "minRange": 150,
@@ -142,7 +143,7 @@
       "description": "가까운 적 여러 명에게 광선을 하나씩 쏩니다. 각 광선은 별개의 적을 같은 피해로 맞힙니다.",
       "icon": "prism",
       "color": "#b6f4f5",
-      "cooldown": 6.2,
+      "cooldown": 5.0,
       "radius": 300,
       "count": 3,
       "damageMultiplier": 6.2
@@ -153,7 +154,7 @@
       "description": "가장 가까운 적 위치에 십자형 룬을 폭발시킵니다. 가로·세로 줄에 있는 적 모두에게 피해를 줍니다.",
       "icon": "runeCross",
       "color": "#f5beff",
-      "cooldown": 9,
+      "cooldown": 7.258065,
       "radius": 96,
       "damageMultiplier": 8,
       "effect": {

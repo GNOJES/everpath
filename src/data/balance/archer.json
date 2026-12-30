@@ -21,7 +21,7 @@
       4
     ],
     "approach": "거리를 유지하세요. 활을 강화하면 줄지어 오는 적을 관통합니다.",
-    "weaponLevelDescription": "피해·사거리·공격 빈도 증가. 화살 한 발로 최대 {limit}명 명중."
+    "weaponLevelDescription": "피해·사거리 증가. 화살 한 발로 최대 {limit}명 명중."
   },
   "weapon": {
     "hitLimit": [
@@ -46,7 +46,7 @@
       "description": "가까운 적을 향해 부채꼴로 화살을 쏩니다. 화살 한 발은 적 하나에 명중합니다.",
       "icon": "multishot",
       "color": "#f4795f",
-      "cooldown": 2.6,
+      "cooldown": 2.096774,
       "count": 3,
       "damageMultiplier": 2,
       "effect": {
@@ -84,7 +84,7 @@
       "description": "적이 모인 곳에 {duration}초 동안 {interval}초마다 화살비를 쏟아 최대 {waves}회 피해를 줍니다.",
       "icon": "rain",
       "color": "#a5d7b5",
-      "cooldown": 3.75,
+      "cooldown": 3.024194,
       "radius": 40,
       "radiusPerLevel": 5.333333333333333,
       "damageMultiplier": 4.8,
@@ -110,8 +110,7 @@
       "description": "가까운 적을 향해 화살을 쏩니다. 화살이 처음 맞은 곳에서 주변의 다른 적에게 전기가 튕깁니다. 한 번 튕길 때마다 직전 피해의 {retained}%를 줍니다.",
       "icon": "ricochet",
       "color": "#70d7ff",
-      "cooldown": 3.9,
-      "hastePerLevel": 0.3,
+      "cooldown": 2.4375,
       "radius": 310,
       "count": 3,
       "damageMultiplier": 3.6,
@@ -127,8 +126,7 @@
       "description": "명중 시 강하게 폭발하고 불 장판이 {interval}초마다 추가 피해를 줍니다. 겹치면 가장 강한 장판만 적용됩니다.",
       "icon": "blastArrow",
       "color": "#ffa970",
-      "cooldown": 6,
-      "hastePerLevel": 0.15,
+      "cooldown": 4.615385,
       "radius": 52,
       "radiusPerLevel": 29,
       "damageMultiplier": 1.6,
@@ -152,8 +150,7 @@
       "description": "보스 → 정예 → 일반 적 순으로 한 명에게 화살을 쏩니다. 같은 우선순위에서는 남은 체력이 가장 높은 적을 겨냥합니다.",
       "icon": "deadeye",
       "color": "#ffdf95",
-      "cooldown": 4.5,
-      "hastePerLevel": 0.32,
+      "cooldown": 2.743902,
       "radius": 370,
       "damageMultiplier": 15
     },

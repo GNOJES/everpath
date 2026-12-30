@@ -34,8 +34,8 @@ export const wardenRingCount = (enraged: boolean) => enraged ? 14 : 10;
 
 export const CAMPAIGN = { finalAt: 600, approachAt: 585, reinforcementInterval: 4, maxReinforcements: 3, clearGold: 300, arenaHeal: .2, rankMax: 3 };
 export const ACT3_RESERVES = { delay: 10, interval: 2.5, regularLimit: 3 };
-export const TIME_STOP = { maxCharges: 3, duration: 2, prices: [180, 320, 500] };
-export const PICKUPS = { chestLandingY: 598, chestFlight: .35, from: 180, healChance: .0028, maxHeals: 2, healFraction: .50, coinChance: .012, coinGold: 10, firstChestGold: 150, radius: 30 };
+export const TIME_STOP = { maxCharges: 3, duration: 2, sandBonus: .5, prices: [180, 320, 500] };
+export const PICKUPS = { chestLandingY: 598, chestFlight: .35, from: 180, healChance: .0028, maxHeals: [2, 1, 1], healFraction: .30, coinChance: .012, coinGold: 10, firstChestGold: 150, radius: 30 };
 export const REROLL_PRICES = [1500, 3000, 5000] as const;
 export const FLOWER_VINES = { offset: 72, halfWidth: 18, halfHeight: 72, delay: .95, duration: 1.1 };
 export const permanentLimit = (id: PermanentId) => id === 'timeStop' ? TIME_STOP.maxCharges : id === 'reroll' ? REROLL_PRICES.length : BALANCE.permanentMax;
@@ -45,8 +45,8 @@ export const ARCHER_FIELDS = {
  burnInterval: effects.blastArrow.interval,
 };
 export const ATTACK_SKILL_UPGRADE = {
- rank: BALANCE.skillMax + 1, damage: growth.finalSkillDamage, haste: growth.finalSkillHaste,
- description: `3단계 대비 피해 +${Number(((growth.finalSkillDamage - 1) * 100).toFixed(2))}%, 발동 빈도 +${Number(((growth.finalSkillHaste - 1) * 100).toFixed(2))}%.`,
+ rank: BALANCE.skillMax + 1, damage: growth.finalSkillDamage,
+ description: `3단계 대비 피해 +${Number(((growth.finalSkillDamage - 1) * 100).toFixed(2))}%.`,
 };
 export const skillRankLimit = (skill: SkillConfig) => skill.maxRank ?? (skill.damage > 0 ? ATTACK_SKILL_UPGRADE.rank : BALANCE.skillMax);
 export const warriorSweepAngle = (level: number, evolved: boolean) =>

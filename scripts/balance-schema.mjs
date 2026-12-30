@@ -24,7 +24,7 @@ const hero = object({
 const evolution = object({ name: text, passive: z.enum(['power','haste','vitality','speed']), requiredPassiveLevel: count.max(5), description: description(['range','damage','angle','block','hits']) });
 function attack(extra = {}, tokens = []) {
  return object({ ...labels, description: description(tokens), cooldown: positive,
-  damageMultiplier: positive, damagePerLevel: nonNegative.optional(), hastePerLevel: nonNegative.optional(), ...extra });
+  damageMultiplier: positive, damagePerLevel: nonNegative.optional(), ...extra });
 }
 const ranked = { ...labels, damageByRank:ranks(positive), cooldownByRank:ranks(positive), radius:positive };
 const reach = { radius: positive, radiusPerLevel: nonNegative.optional() };
@@ -62,7 +62,7 @@ const mage = object({
  skills: object({
   chain: object({...ranked,description:description(['range'])}),
   fire: object({...ranked,description:description(['duration']),effect:object({interval:positive,ticks:count.max(40),burnShare:ratio})}),
-  frost: object({...labels,cardDescription:description(['radius','slow','bossSlow']),description:description(['bossPercent']),effect:object({radius:ranks(positive),slow:ranks(ratio),bossScale:ratio})}),
+  frost: object({...labels,cardDescription:description(['radius','slow','bossSlow']),description:description(['bossPercent']),effect:object({radius:ranks(positive),slow:ranks(ratio),act2Scale:ratio,act3Scale:ratio,bossScale:ratio})}),
   meteor: attack({effect:object({waves:count,interval:positive})}, ['duration','interval']),
   duskSeal: object({...ranked,effect:object({bounceRange:positive,interval:positive,targets:ranks(count.max(100)),retention:ranks(ratio)})}), gravity: attack({effect:gravity}), prism: attack({...reach,count}),
   runeCross: attack({...reach,effect:object({width:positive,widthStep:nonNegative})}),
@@ -74,10 +74,10 @@ const growth = object({
  permanentAttack:permanentSteps, permanentHp:permanentSteps, permanentSpeed:permanentSteps, extraMasteryChance:ratio,
  passives:object({power:passive('bonus'),haste:passive('bonus'),speed:object({unlockLevel,name:text,subtitle:text,icon:text,description:description(['bonus','evasion'])}),vitality:passive(undefined)}),
  weaponUnlockLevels:z.array(count).length(5),evolutionUnlockLevel:count,
- weaponDamageStep:nonNegative,weaponLateDamageBonus:z.array(nonNegative).length(5),weaponHasteStep:nonNegative,weaponRangeStep:nonNegative,weaponEvolutionDamage:positive,
- skillHasteStep:nonNegative,skillDamageStep:nonNegative,skillRadiusStep:nonNegative,powerStep:nonNegative,
+ weaponDamageStep:nonNegative,weaponLateDamageBonus:z.array(nonNegative).length(5),weaponRangeStep:nonNegative,weaponEvolutionDamage:positive,
+skillDamageStep:nonNegative,skillRadiusStep:nonNegative,powerStep:nonNegative,
  hasteStep:nonNegative,speedStep:nonNegative,speedEvasion:z.array(ratio).length(3),vitalityMaxHp:z.array(positive).length(5),vitalityInterval:z.array(z.number().min(.05)).length(5),weaponEvolutionRange:positive,
- weaponEvolutionHaste:nonNegative,finalSkillDamage:positive,finalSkillHaste:positive,
+ weaponEvolutionHaste:nonNegative,finalSkillDamage:positive,
 });
 
 const unit = object({name:text,hp:positive,speed:nonNegative,damage:nonNegative,radius:positive,xp:nonNegative});

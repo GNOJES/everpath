@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { GameSimulation } from '../src/game/simulation';
 import { BOSS_PATTERN, HEROES, SKILLS, WORLD } from '../src/game/config';
 import { parseSave } from '../src/game/save';
+import { renderPauseSkills, upgradeNumbers } from '../src/ui/pause-skills';
 import { availableUpgrades } from '../src/game/progression';
 const frames = (sim: GameSimulation, seconds: number) => { for (let i = 0; i < seconds * 30; i++) sim.update(1 / 30); };
 describe('weapon and skill balance regressions', () => {
@@ -98,6 +99,28 @@ describe('weapon and skill balance regressions', () => {
   expect(frost.moved[2] - .14).toBeCloseTo((normal.moved[2] - .14) * .3);
   expect(frost.slimeDamage).toBe(0);
  });
+ it.each([
+  {act: 2, actNode: 'swamp_2', slow: 49},
+  {act: 3, actNode: 'ruins_3', slow: 28},
+ ] as const)('uses the Act $act frost rate on hits, cards and the pause panel', ({act,actNode,slow}) => {
+  const sim = new GameSimulation('mage', parseSave(null), () => .5);
+  const s = sim.state;
+  Object.assign(s, {act, actNode});
+  s.skills.frost = 3;
+  const card = availableUpgrades(s).find(choice => choice.id === 'skill:frost')!;
+  for (const text of [card.description, upgradeNumbers(sim, card)]) {
+   expect(text).toContain(slow + '%');
+   expect(text).toContain(slow / 2 + '%');
+  }
+  s.skills.frost = 4;
+  const panel = renderPauseSkills(sim);
+  expect(panel).toContain('일반 적 감속 ' + slow + '%');
+  expect(panel).toContain('중간보스 감속 ' + slow / 2 + '%');
+  const slime = sim.spawnEnemy('slime', s.player.x, s.player.y - 110)!;
+  const before = slime.y;
+  sim.update(.05);
+  expect(slime.y - before).toBeCloseTo((slime.speed * (1 - slow / 100) + WORLD.enemyDrift) * .05);
+ });
  it('applies and removes the aura slow as the player moves into and out of range', () => {
   const sim = new GameSimulation('mage', parseSave(null), () => .5);
   const { player, skills } = sim.state;
@@ -166,7 +189,7 @@ describe('weapon and skill balance regressions', () => {
   expect(heavyHits).toEqual([true, true, false, false, false, false]);
   expect(sim.state.meteorShower).toBeUndefined();
  });
- it('keeps cross rune shaped like a cross with a nine-second base interval', () => {
+ it('keeps cross rune shaped like a cross with a 7.26-second base interval', () => {
   const sim = new GameSimulation('mage', parseSave(null), () => .5);
   sim.state.skills.runeCross = 1;
   sim.state.timeStopRemaining = 12;
@@ -178,7 +201,7 @@ describe('weapon and skill balance regressions', () => {
   expect(center.maxHp - center.hp).toBeCloseTo(59.2);
   expect(arm.hp).toBeCloseTo(center.hp);
   expect(diagonal.hp).toBe(1000);
-  frames(sim, 8.8);
+  frames(sim, 7.1);
   expect(center.hp).toBeCloseTo(940.8);
   frames(sim, .25);
   expect(center.hp).toBeCloseTo(881.6);
@@ -802,7 +825,7 @@ it('keeps single-target and area spells distinct with the same damage rules', ()
   const {player} = sim.state;
   let max = player.maxHp = 200;
   player.hp = 100;
-  for (const [rank, bonus] of [10,15,20,25,30].entries()) {
+  for (const [rank, bonus] of [30,30,30,30,30].entries()) {
    const hp = player.hp;
    sim.gainXp(sim.state.xpNext);
    const choice = availableUpgrades(sim.state).find(option => option.id === 'passive:vitality')!;
@@ -814,7 +837,7 @@ it('keeps single-target and area spells distinct with the same damage rules', ()
    sim.pause();
    sim.update(.05);
    sim.resume();
-   const steps = (5 - rank) * 40;
+   const steps = (5 - rank) * 20;
    for (let i = 1; i < steps; i++) sim.update(.05);
    expect(player.hp).toBe(hp + bonus);
    sim.update(.05);

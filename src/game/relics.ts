@@ -1,7 +1,8 @@
-import type { BlessingId, RelicDefinition, RelicId, RelicModifiers, RunState } from './types';
+import type { BlessingId, PassiveId, RelicDefinition, RelicId, RelicModifiers, RunState } from './types';
 
 export interface BlessingDefinition {
  id: BlessingId;
+ requiresMastery?: PassiveId;
  name: string;
  subtitle: string;
  description: string;
@@ -14,7 +15,7 @@ export const RELICS: RelicDefinition[] = [
   id: 'campfire_ember',
   name: '모닥불의 잔불',
   subtitle: '회복 유물',
-  description: '체력 45% 회복 · 최대 체력 +15',
+  description: '체력 45% 회복 · 최대 체력 +50',
   icon: 'ember',
   color: '#f29a58',
   category: 'recovery',
@@ -23,7 +24,7 @@ export const RELICS: RelicDefinition[] = [
   id: 'moonwell_flask',
   name: '달샘 성수',
   subtitle: '회복 유물',
-  description: '체력 35% 회복 · 보호막 +1',
+  description: '체력 35% 회복 · 보호막 +2',
   icon: 'flask',
   color: '#73d9f5',
   category: 'recovery',
@@ -32,7 +33,7 @@ export const RELICS: RelicDefinition[] = [
   id: 'chronos_sand',
   name: '시간의 모래시계',
   subtitle: '보충 유물',
-  description: '체력 20% 회복 · 시간 정지 +1회 · 새로고침 +2회',
+  description: '체력 20% 회복 · 시간 정지 +1회·지속 +0.5초 · 다시 뽑기 +2회',
   icon: 'watch',
   color: '#9ecbff',
   category: 'supply',
@@ -41,7 +42,7 @@ export const RELICS: RelicDefinition[] = [
   id: 'expedition_pack',
   name: '원정대 보급낭',
   subtitle: '보충 유물',
-  description: '체력 30% 회복 · 새로고침 +3회 · 자석 +35%',
+  description: '체력 30% 회복 · 다시 뽑기 +3회 · 경험치 +10%',
   icon: 'pack',
   color: '#d9c273',
   category: 'supply',
@@ -50,7 +51,7 @@ export const RELICS: RelicDefinition[] = [
   id: 'wolf_fang',
   name: '그롬의 송곳니',
   subtitle: '전투 유물',
-  description: '체력 15% 회복 · 모든 공격 피해 +14%',
+  description: '체력 15% 회복 · 모든 공격 피해 +10%',
   icon: 'fang',
   color: '#f07167',
   category: 'combat',
@@ -59,7 +60,7 @@ export const RELICS: RelicDefinition[] = [
   id: 'thorn_crest',
   name: '가시나무 문장',
   subtitle: '전투 유물',
-  description: '체력 15% 회복 · 공격 가속 +12% · 이동 +6%',
+  description: '체력 15% 회복 · 공격 가속 +10%p · 이동 +8%',
   icon: 'crest',
   color: '#82df8f',
   category: 'combat',
@@ -68,7 +69,7 @@ export const RELICS: RelicDefinition[] = [
   id: 'giant_slayer',
   name: '거수 사냥꾼 인장',
   subtitle: '전투 유물',
-  description: '체력 20% 회복 · 보스·엘리트 피해 +22%',
+  description: '체력 20% 회복 · 보스·엘리트 피해 +15%',
   icon: 'slayer',
   color: '#f4c065',
   category: 'combat',
@@ -77,7 +78,7 @@ export const RELICS: RelicDefinition[] = [
   id: 'iron_ward',
   name: '철벽 수호석',
   subtitle: '전투 유물',
-  description: '체력 25% 회복 · 받는 피해 -14% · 최대 체력 +20',
+  description: '체력 25% 회복 · 받는 피해 -10% · 최대 체력 +25',
   icon: 'stone',
   color: '#9fb4d1',
   category: 'combat',
@@ -86,7 +87,7 @@ export const RELICS: RelicDefinition[] = [
   id: 'gold_compass',
   name: '황금 나침반',
   subtitle: '전투 유물',
-  description: '체력 20% 회복 · 골드 +25% · 경험치 +15%',
+  description: '체력 20% 회복 · 골드 +35% · 경험치 +12%',
   icon: 'compass',
   color: '#f7d560',
   category: 'combat',
@@ -96,25 +97,28 @@ export const RELICS: RelicDefinition[] = [
 export const BLESSINGS: BlessingDefinition[] = [
  {
   id: 'blessing:might',
+  requiresMastery: 'power',
   name: '전투 축복 · 무력',
   subtitle: '소형 축복',
-  description: '모든 공격 피해 +8%',
+  description: '모든 공격 피해 +4%',
   icon: 'power',
   color: '#f28c6b',
  },
  {
   id: 'blessing:fervor',
+  requiresMastery: 'haste',
   name: '전투 축복 · 신속',
   subtitle: '소형 축복',
-  description: '공격 가속 +7%',
+  description: '공격 가속 +4%p',
   icon: 'haste',
   color: '#73d4ff',
  },
  {
   id: 'blessing:vital',
+  requiresMastery: 'vitality',
   name: '생명 축복 · 활력',
   subtitle: '소형 축복',
-  description: '최대 체력 +12 · 체력 20 회복',
+  description: '최대 체력 +5 · 체력 8% 회복',
   icon: 'vitality',
   color: '#76e095',
  },
@@ -122,7 +126,7 @@ export const BLESSINGS: BlessingDefinition[] = [
   id: 'blessing:slayer',
   name: '토벌 축복 · 결전',
   subtitle: '소형 축복',
-  description: '보스·엘리트 피해 +14%',
+  description: '보스·엘리트 피해 +7%',
   icon: 'slayer',
   color: '#f4c66a',
  },
@@ -130,7 +134,7 @@ export const BLESSINGS: BlessingDefinition[] = [
   id: 'blessing:bulwark',
   name: '수호 축복 · 견고',
   subtitle: '소형 축복',
-  description: '받는 피해 -6%',
+  description: '받는 피해 -3%',
   icon: 'shield',
   color: '#a3bad8',
  },
@@ -207,12 +211,12 @@ export function applyRelic(state: RunState, id: RelicId): RelicDefinition | unde
  if (!state.relics.includes(id)) state.relics.push(id);
  switch (id) {
   case 'campfire_ember':
-   state.player.maxHp += 15;
+   state.player.maxHp += 50;
    healPercent(state, 0.45);
    break;
   case 'moonwell_flask':
    healPercent(state, 0.35);
-   state.player.shield = Math.min(3, state.player.shield + 1);
+   state.player.shield = Math.min(3, state.player.shield + 2);
    break;
   case 'chronos_sand':
    healPercent(state, 0.2);
@@ -222,30 +226,30 @@ export function applyRelic(state: RunState, id: RelicId): RelicDefinition | unde
   case 'expedition_pack':
    healPercent(state, 0.3);
    state.rerolls += 3;
-   state.relicStats.magnetBonus += 0.35;
+   state.relicStats.xpBonus += 0.10;
    break;
   case 'wolf_fang':
    healPercent(state, 0.15);
-   state.relicStats.damageBonus += 0.14;
+   state.relicStats.damageBonus += 0.10;
    break;
   case 'thorn_crest':
    healPercent(state, 0.15);
-   state.relicStats.hasteBonus += 0.12;
-   state.relicStats.speedBonus += 0.06;
+   state.relicStats.hasteBonus += 0.10;
+   state.relicStats.speedBonus += 0.08;
    break;
   case 'giant_slayer':
    healPercent(state, 0.2);
-   state.relicStats.bossDamageBonus += 0.22;
+   state.relicStats.bossDamageBonus += 0.15;
    break;
   case 'iron_ward':
-   state.player.maxHp += 20;
+   state.player.maxHp += 25;
    healPercent(state, 0.25);
-   state.relicStats.damageReduction = Math.min(0.45, state.relicStats.damageReduction + 0.14);
+   state.relicStats.damageReduction = Math.min(0.45, state.relicStats.damageReduction + 0.10);
    break;
   case 'gold_compass':
    healPercent(state, 0.2);
-   state.relicStats.goldBonus += 0.25;
-   state.relicStats.xpBonus += 0.15;
+   state.relicStats.goldBonus += 0.35;
+   state.relicStats.xpBonus += 0.12;
    break;
  }
  return def;
@@ -257,20 +261,20 @@ export function applyBlessing(state: RunState, id: BlessingId): BlessingDefiniti
  state.blessings[id] = (state.blessings[id] ?? 0) + 1;
  switch (id) {
   case 'blessing:might':
-   state.relicStats.damageBonus += 0.08;
+   state.relicStats.damageBonus += 0.04;
    break;
   case 'blessing:fervor':
-   state.relicStats.hasteBonus += 0.07;
+   state.relicStats.hasteBonus += 0.04;
    break;
   case 'blessing:vital':
-   state.player.maxHp += 12;
-   state.player.hp = Math.min(state.player.maxHp, state.player.hp + 20);
+   state.player.maxHp += 5;
+   healPercent(state, 0.08);
    break;
   case 'blessing:slayer':
-   state.relicStats.bossDamageBonus += 0.14;
+   state.relicStats.bossDamageBonus += 0.07;
    break;
   case 'blessing:bulwark':
-   state.relicStats.damageReduction = Math.min(0.45, state.relicStats.damageReduction + 0.06);
+   state.relicStats.damageReduction = Math.min(0.45, state.relicStats.damageReduction + 0.03);
    break;
  }
  return def;

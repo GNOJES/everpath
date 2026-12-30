@@ -242,6 +242,20 @@ test('skill upgrades fit a short phone and remain legible while pressed', async 
  expect(await evolution.evaluate(el=>getComputedStyle(el,'::before').animationName)).toBe('none');
  expect(await panel.evaluate(el=>el.scrollHeight-el.clientHeight)).toBeLessThanOrEqual(1);
 
+ await evolution.click();
+ await expect(panel).toHaveCount(0);
+ await page.evaluate(async () => {
+  const {sim} = (window as unknown as {skillTest:{sim:import('../src/game/simulation').GameSimulation}}).skillTest;
+  const {availableUpgrades} = await import('../src/game/progression');
+  sim.state.passives.vitality = 4;
+  sim.gainXp(sim.state.xpNext);
+  sim.state.choices = availableUpgrades(sim.state).filter(c => ['passive:power','passive:haste','passive:vitality'].includes(c.id));
+ });
+ await expect(panel.locator('[data-id="passive:power"] .upgrade-numbers')).toHaveText('원정 공격 피해 +18% → +24%');
+ await expect(panel.locator('[data-id="passive:haste"] .upgrade-numbers')).toHaveText('원정 공격 가속 +6%');
+ await expect(panel.locator('[data-id="passive:vitality"] .upgrade-numbers')).toHaveText('최대·현재 체력 +30 · 2 → 1초마다 1 HP 회복');
+ await expect(panel).not.toContainText(/방패 밀치기|여명의 성검|수호의 방패/);
+ expect(await panel.evaluate(el=>el.scrollHeight-el.clientHeight)).toBeLessThanOrEqual(1);
 });
 
 test('pause loadout opens on touch and keeps resume in reach on a short phone', async ({ browser }, testInfo) => {
@@ -260,6 +274,7 @@ test('pause loadout opens on touch and keeps resume in reach on a short phone', 
    const { sim } = (window as unknown as { skillTest: { sim: import('../src/game/simulation').GameSimulation } }).skillTest;
    Object.assign(sim.state, {
     elapsed: 620, finalSpawned: true, evolved: true, weaponLevel: 5, level: 22,
+    relics: ['chronos_sand'], timeStopCharges: 1,
     skills: { chain: 4, fire: 3, frost: 4, meteor: 3, gravity: 4, prism: 4, runeCross: 4 },
     passives: { power: 2, haste: 2, vitality: 1, speed: 3 },
    });
@@ -268,6 +283,7 @@ test('pause loadout opens on touch and keeps resume in reach on a short phone', 
   });
   const panel = page.getByRole('region', { name: '일시정지' });
   await expect(panel.locator('.pause-objective')).toContainText('모르바 격파');
+  await expect(panel.locator('.pause-run-summary')).toContainText('회중시계 1회');
   // Final encounters no longer have a countdown.
   await expect(panel.locator('.pause-objective')).not.toContainText(/\d+:\d{2}/);
   await expect(panel.locator('.pause-skills details')).toHaveCount(12);
@@ -278,7 +294,7 @@ test('pause loadout opens on touch and keeps resume in reach on a short phone', 
    el.getBoundingClientRect().bottom <= document.querySelector('.hud-vitals')!.getBoundingClientRect().top)).toBe(true);
   const weapon = panel.locator('summary').filter({ hasText: '천체의 지팡이' });
   await weapon.tap();
-  await expect(weapon.locator('..').locator('.pause-skill-values')).toContainText('첫 명중 피해 40.53');
+  await expect(weapon.locator('..').locator('.pause-skill-values')).toContainText('첫 명중 피해 42.03');
   const lightning = panel.locator('summary').filter({ hasText: '집중 낙뢰' });
   await lightning.tap();
   await expect(lightning.locator('..').locator('.pause-skill-values')).toContainText('사거리 88');

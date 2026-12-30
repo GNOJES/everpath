@@ -49,6 +49,18 @@ describe('fixed-branch world map graph', () => {
   ]);
  });
 
+ it.each([
+  ['swamp_2', 7.05, 4.8], ['canyon_2', 7.21, 4.88],
+  ['ruins_3', 9.6, 7.4], ['citadel_3', 9.2, 7.2], ['caldera_3', 9.15, 7.175],
+ ] as const)('caps the late enemy ramp at the %s finale', (id,hp,damage) => {
+  const {act,duration} = worldNodeById(id);
+  const last = actEnemyScale(act, duration, id);
+  expect(last.hp).toBeCloseTo(hp);
+  expect(last.damage).toBeCloseTo(damage);
+  expect(actEnemyScale(act, duration + 180, id)).toEqual(last);
+  expect(last.xp).toBeCloseTo((act === 2 ? 2.1 : 2.8) * 1.38);
+ });
+
  it('keeps Act 1 scaling neutral and smoothly bridges Act 2 from late Act 1 into sharper scaling and Act 3', () => {
   expect(actEnemyScale(1, 0)).toEqual({ hp: 1, damage: 1, speed: 1, xp: 1, spawnInterval: 0.39 });
   expect(actEnemyScale(1, 599)).toEqual({ hp: 1, damage: 1, speed: 1, xp: 1, spawnInterval: 0.39 });
@@ -101,9 +113,9 @@ describe('relics and small blessings', () => {
   applyBlessing(sim.state, 'blessing:bulwark');
   expect(BLESSINGS).toHaveLength(5);
   expect(sim.state.blessings['blessing:might']).toBe(1);
-  expect(sim.state.relicStats.damageBonus).toBeCloseTo(0.08, 4);
-  expect(sim.state.relicStats.bossDamageBonus).toBeCloseTo(0.14, 4);
-  expect(sim.state.relicStats.damageReduction).toBeCloseTo(0.06, 4);
+  expect(sim.state.relicStats.damageBonus).toBeCloseTo(0.04, 4);
+  expect(sim.state.relicStats.bossDamageBonus).toBeCloseTo(0.07, 4);
+  expect(sim.state.relicStats.damageReduction).toBeCloseTo(0.03, 4);
   expect(sim.state.projectiles.length).toBe(beforeProjectiles);
  });
 });
