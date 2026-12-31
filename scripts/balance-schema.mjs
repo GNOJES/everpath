@@ -34,7 +34,7 @@ const duration = ranks(positive);
 const gravity = object({ minRange: nonNegative, maxRange: positive, radius: ranks(positive), pullDuration: positive })
  .refine(well => well.maxRange >= well.minRange, {path:['maxRange'],message:'maxRange는 minRange 이상이어야 합니다.'});
 const warrior = object({
- hero, evolution, weapon: object({ ...angle, evolvedAngleBonus: nonNegative, knockback: nonNegative, blockLimit: z.array(count).length(5), evolvedBlockLimit: count, cooldown: positive, lookahead: positive }),
+ hero, evolution, weapon: object({ ...angle, evolvedAngleBonus: nonNegative, knockback: nonNegative, blockLimit: z.array(count).length(5), evolvedBlockLimit: count, cooldown: positive, lookahead: positive, wolfContactGuard: nonNegative }),
  skills: object({
   whirl: attack({...reach, effect: object({...angle,interval:positive})}, ['interval']),
   blade: attack({effect:object({...projectile, spread:nonNegative, pierceBase:count, pierceScale:ratio, hitRadius:positive})}, ['loss']),
@@ -54,7 +54,7 @@ const archer = object({
   windWard: object({...labels,effect:object({radius:ranks(positive),slow:ranks(ratio)})}),
   ricochet: attack({...reach,count,effect:object({bounceRange:positive,damageRetention:ratio})}, ['retained']),
   blastArrow: attack({...reach,effect:object({...projectile,aimRange:positive,duration,interval:positive,tickScale:nonNegative,impactShare:ratio})}, ['interval']),
-  deadeye: attack(reach), forkShot: object({...ranked,description:description(['duration','interval']),effect:object({interval:positive,ticks:count.max(40),halfWidth:positive})}),
+  deadeye: object({...labels,...reach,damageByRank:ranks(positive),cooldown:positive}), forkShot: object({...ranked,description:description(['duration','interval']),effect:object({interval:positive,ticks:count.max(40),halfWidth:positive})}),
  }),
 });
 const mage = object({

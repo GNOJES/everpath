@@ -34,7 +34,7 @@ export function attackTiming(skill: Attack, rank: number, power: number, haste: 
  if (skill.damageByRank) return {
   level, finalRank,
   damage: skill.damageByRank[rank-1] * (power / basePower),
-  cooldown: (skill.cooldownByRank?.[rank-1] ?? 0) / haste,
+  cooldown: (skill.cooldownByRank?.[rank-1] ?? skill.cooldown ?? 0) / haste,
  };
  return {
   level, finalRank,

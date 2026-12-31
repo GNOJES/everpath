@@ -467,7 +467,7 @@ test('mobile deadeye shows an arrow in flight and a separate impact on the chose
  expect(await read()).toEqual({ shot: 'arrow', hit: false, hp: [1000, 1000] });
  await page.screenshot({ path: testInfo.outputPath('deadeye-flight.png') });
  await page.clock.runFor(135);
- expect(await read()).toEqual({ shot: undefined, hit: true, hp: [1000, 910] });
+ expect(await read()).toEqual({ shot: undefined, hit: true, hp: [1000, 930] });
  await page.screenshot({ path: testInfo.outputPath('deadeye-impact.png') });
 });
 

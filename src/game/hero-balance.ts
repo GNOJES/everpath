@@ -62,7 +62,7 @@ export const SKILLS: Record<string, SkillConfig> = Object.fromEntries(
    radius: 'radius' in row ? row.radius : id === 'frost' ? effects.frost.radius[0] : id === 'gravity' ? effects.gravity.radius[0] : 0,
    count: 'count' in row ? row.count : id === 'meteor' ? effects.meteor.waves : id === 'frost' ? 0 : 1,
   };
-  if ('damageByRank' in row) skill.radiusPerLevel = 0;
+  if ('damageByRank' in row && !('cooldown' in row)) skill.radiusPerLevel = 0;
   if (id === 'frost') skill.maxRank = effects.frost.radius.length;
   if (id === 'windWard') skill.maxRank = effects.windWard.radius.length;
   return [id, skill];

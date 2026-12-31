@@ -149,3 +149,14 @@ describe('common growth and relics', () => {
   }
  });
 });
+
+it('scales the new Deadeye rank table once, retaining range, mastery and haste', () => {
+ const sim = new GameSimulation('archer', parseSave(null));
+ const expected = [70, 110, 155, 90 * 1.8 * 1.32];
+ for (const [index, base] of expected.entries()) {
+  const stats = attackSkillStats('deadeye', index + 1, sim.power * 1.2, 1.3);
+  expect(stats.damage).toBeCloseTo(base * 1.2);
+  expect(stats.cooldown).toBeCloseTo(2.743902 / 1.3);
+  expect(stats.radius).toBe(370 + 16 * Math.min(index, 2));
+ }
+});

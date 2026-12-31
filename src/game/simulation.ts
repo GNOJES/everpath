@@ -739,6 +739,8 @@ export class GameSimulation {
   return enraged ? .95 : .80;
  }
  private damageEnemyContact(enemy: Enemy) {
+  // The guard belongs to the struck wolf. Dashes still connect during the guard.
+  if (enemy.phase !== 'dash' && this.combatTime + 1e-9 < (enemy.contactGuardUntil ?? 0)) return;
   const vulnerable = this.state.player.invincible <= 0;
   let damage = enemy.damage;
   if (enemy.kind === 'warden' && enemy.phase === 'recover') damage *= .65;
@@ -1429,6 +1431,10 @@ export class GameSimulation {
   enemy.hp -= amount;
   // Keep a single impact. Attribute just the HP removed, with the arrow applied before its cold bonus.
   const dealt = before - Math.max(0, enemy.hp);
+  if (source === 'weapon' && this.state.hero === 'warrior' && this.state.act === 1 &&
+      enemy.kind === 'boss' && !enemy.bossStyle && dealt > 0) {
+   enemy.contactGuardUntil = this.combatTime + weaponRules.warrior.wolfContactGuard;
+  }
   if (weaponPart !== undefined) {
    const arrow = Math.min(dealt, weaponPart * multiplier);
    recordAttack(this.report, 'weapon', arrow, arrow >= before);

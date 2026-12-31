@@ -152,7 +152,7 @@
       "color": "#ffdf95",
       "cooldown": 2.743902,
       "radius": 370,
-      "damageMultiplier": 15
+      "damageByRank": [70, 110, 155, 213.84]
     },
     "forkShot": {
       "name": "달빛 시위",

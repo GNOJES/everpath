@@ -270,7 +270,7 @@ export class App {
   dialog.className = 'preview-offer';
   dialog.setAttribute('aria-labelledby', 'offer-title');
   dialog.innerHTML = `<small>광고 보상 체험 · 원정당 1회</small><h2 id="offer-title">${copy[0]}</h2>
-   <p>${copy[1]}</p><button class="button primary" data-action="offer-accept">광고 없이 받기</button>
+   <p>${copy[1]}${kind === 'heal' || kind === 'reroll' ? '<br>받으면 이번 원정에서 부활과 다른 광고 보상은 쓸 수 없습니다.' : ''}</p><button class="button primary" data-action="offer-accept">광고 없이 받기</button>
    <button class="button secondary" data-action="offer-cancel">${kind === 'revive' ? '원정 종료' : '나중에'}</button>`;
   dialog.oncancel = event => { event.preventDefault(); this.dismissOffer(); };
   this.root.append(dialog);
@@ -298,6 +298,12 @@ export class App {
   else if (accept && kind === 'gold' && this.lastResult) {
    rewards.claimGold(this.lastResult, this.practicing ? undefined : this.store);
    this.syncRecords();
+  }
+  // Reopening a saved act must not restore an already spent reward.
+  const cp = this.store.data.checkpoint;
+  if (accept && !this.practicing && cp?.runId === sim.state.runId) {
+   cp.previewRewards = { ...rewards.uses };
+   this.store.write();
   }
   this.scene.controls.reset();
   this.previousStatus = sim.state.status;

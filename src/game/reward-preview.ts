@@ -14,18 +14,27 @@ export class RewardPreview {
   sim.onMiddleBossDefeat = () => { this.uses.unlocked = true; };
  }
 
+ // Old checkpoints may carry several usage flags. Unlocking healing alone costs nothing.
+ private get spent() { return !!(this.bonus || this.uses.revive || this.uses.heal || this.uses.reroll); }
+ private get earlyDefeat() {
+  const s = this.sim.state;
+  return s.act === 1 && s.elapsed < 480;
+ }
  get canRevive() {
   const s = this.sim.state;
-  return !this.uses.revive && s.status === 'gameover' && (s.act > 1 || s.elapsed >= 480);
+  return !this.spent && s.status === 'gameover' && !this.earlyDefeat;
  }
  get canHeal() {
   const s = this.sim.state;
-  return this.uses.unlocked && !this.uses.heal && s.player.hp < s.player.maxHp;
+  return !this.spent && !!this.uses.unlocked && s.player.hp < s.player.maxHp;
  }
  get canReroll() {
-  return !this.uses.reroll && this.sim.state.rerolls === 0 && this.sim.hasRerollOptions;
+  return !this.spent && this.sim.state.rerolls === 0 && this.sim.hasRerollOptions;
  }
- get extraGold() { return this.bonus ? 0 : Math.floor(this.sim.state.gold / 2); }
+ get extraGold() {
+  const s = this.sim.state;
+  return !this.spent && this.earlyDefeat && s.status === 'gameover' ? Math.floor(s.gold / 2) : 0;
+ }
 
  revive() {
   if (!this.canRevive) return false;
@@ -53,8 +62,7 @@ export class RewardPreview {
  claimGold(result: RunResult, store?: SaveStore) {
   const s = this.sim.state;
   const extra = this.extraGold;
-  if (extra <= 0 || result.runId !== s.runId || result.gold !== s.gold ||
-      (s.status !== 'gameover' && s.status !== 'victory')) return false;
+  if (extra <= 0 || result.runId !== s.runId || result.gold !== s.gold) return false;
   // Practice has no ledger. For normal runs only update the already settled record.
   if (store) {
    const record = store.data.history.find(r => r.runId === s.runId);

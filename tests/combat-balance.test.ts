@@ -670,13 +670,13 @@ it.each(['boss', 'elite', 'regular'] as const)('prioritizes %s for deadeye and b
  if (priority === 'boss') far.elite = true;
  sim.update(.05);
  const shot = sim.state.projectiles.find(shot => shot.target === chosen.id);
- expect(shot).toMatchObject({ kind: 'arrow', damage: 90 });
+ expect(shot).toMatchObject({ kind: 'arrow', damage: 70 });
  expect(chosen.hp).toBe(priority === 'regular' ? 200 : 120);
  expect(sim.state.effects.some(effect => effect.kind === 'deadeye')).toBe(false);
  sim.update(.05);
  sim.update(.05);
  expect(sim.state.effects.some(effect => effect.kind === 'deadeye')).toBe(true);
- expect(chosen.hp).toBe((priority === 'regular' ? 200 : 120) - 90);
+ expect(chosen.hp).toBe((priority === 'regular' ? 200 : 120) - 70);
  expect(far.hp).toBe(priority === 'regular' ? 110 : 400);
  expect(weak.hp).toBe(100);
  expect(outOfRange.hp).toBe(outOfRange.maxHp);

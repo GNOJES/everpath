@@ -37,7 +37,8 @@
     ],
     "evolvedBlockLimit": 4,
     "cooldown": 0.65,
-    "lookahead": 0.2
+    "lookahead": 0.2,
+    "wolfContactGuard": 0.7
   },
   "evolution": {
     "name": "여명의 성검",

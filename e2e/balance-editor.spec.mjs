@@ -459,3 +459,26 @@ test('previews frost per basic shot, moonstring contact and the new mage tables'
  await page.locator('#preview-targets').fill('6');
  await expect(row.first()).toHaveText('632.555');
 });
+
+test('previews Deadeye rank damage separately while keeping a shared cooldown', async ({page}) => {
+ await page.goto(url);
+ for (const name of ['공격별 상세','궁수','매의 눈']) await page.getByRole('button',{name,exact:true}).click();
+ const rows = page.locator('#preview-output tbody tr');
+ await expect(rows.locator('td:first-of-type')).toHaveText(['70','110','155','213.84']);
+ await expect(rows.locator('td:nth-of-type(2)')).toHaveText(['2.744','2.744','2.744','2.744']);
+ await page.locator('[id="skills.deadeye.damageByRank.0"]').fill('75');
+ await expect(rows.first().locator('td').first()).toHaveText('70 → 75');
+ await expect(rows.last().locator('td').first()).toHaveText('213.84');
+});
+
+test('edits the wolf contact guard on the warrior weapon', async ({ page }) => {
+ await page.goto(url);
+ await page.getByRole('button', { name:'새벽의 검', exact:true }).click();
+ const field = page.locator('[id="weapon.wolfContactGuard"]');
+ await expect(field).toHaveValue('0.7');
+ await field.fill('0.6');
+ await page.getByRole('button', { name:'파일 저장' }).click();
+ await expect(page.getByRole('status')).toContainText('warrior.json 저장 완료');
+ const book = JSON.parse(await readFile(join(directory,'warrior.json'),'utf8'));
+ expect(book.weapon.wolfContactGuard).toBe(.6);
+});
