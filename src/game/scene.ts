@@ -1,5 +1,6 @@
 import { regionalBoss, type RegionalBoss } from './regional-bosses';
-import { loadBossTiles, drawBossArt, bossPose } from './regional-boss-art';
+import { RegionalBossMotion, bossFootOrigin } from './regional-boss-motion';
+import { loadBossTiles, drawBossArt } from './regional-boss-art';
 import { renderFinalRegionMotes, renderFinalRegionTell, renderPoisonPool } from './regional-effects';
 import { creatureFrames, regionalArt } from './regional-art';
 import Phaser from 'phaser';
@@ -84,6 +85,7 @@ export class ForestScene extends Phaser.Scene {
 
  private miniIsWalking = false;
  private enemyClock = 0;
+ private readonly bossMotion = new RegionalBossMotion();
  private shoves = new Map<Enemy, { from: Vec; to: Vec; start: number }>();
  private falls = new Map<Enemy, number>();
  private flashes = new WeakMap<Enemy, number>();
@@ -358,9 +360,9 @@ export class ForestScene extends Phaser.Scene {
   const pose = miniEnemyPose(e, s.player, frozen ? 0 : this.enemyClock, frozen ? undefined : this.enemyAttacks.get(e));
   if (regionalBoss(e.bossStyle)) {
    const style=e.bossStyle, scale=e.kind==='warden' ? 3 : 2;
-   const left=(e.bossCast ? e.aim.x : s.player.x-e.x)<0;
-   const flip=style==='malak' ? !left : ['gator','scorpion','hound','krag','specter'].includes(style) && left;
-   return { ...pose, frame:0, flip, texture:'region-'+style, lift:0, originY:1, headHeight:32*scale, scale };
+   const {frame,flip,lift}=this.bossMotion.sample(e,style,s.player.x,this.enemyClock,this.reducedMotion.matches);
+   const headHeight=(style==='krag'?35:34)*scale;
+   return { ...pose, frame, flip, texture:'region-'+style, lift:-lift-2, originY:bossFootOrigin, headHeight, scale };
   }
   if (useBossSheet && (e.kind === 'boss' || e.kind === 'briar' || e.kind === 'warden')) {
    const sheet = e.bossStyle ? bossStyleSheets[e.bossStyle] : bossSheets[e.kind];
@@ -447,13 +449,10 @@ export class ForestScene extends Phaser.Scene {
      }
     }
    }
-   if (regionalBoss(e.bossStyle)) {
-    const motion=bossPose(e,e.bossStyle,this.enemyClock,this.reducedMotion.matches);
-    lift+=motion.lift;
-    compress=motion.squash;
-    if (e.hp>0) drawBossArt(this.hazardFx,e,e.bossStyle,this.reducedMotion.matches ? 0 : this.enemyClock,lift);
-   }
    const pose = this.miniEnemies || s.act > 1 ? this.miniActorPose(e, s) : undefined;
+   if (regionalBoss(e.bossStyle) && pose && e.hp>0) {
+    drawBossArt(this.hazardFx,e,e.bossStyle,this.reducedMotion.matches ? 0 : this.enemyClock,lift-pose.lift);
+   }
    const texture = pose?.texture ?? (this.storybook && !e.bossStyle && e.middleWave === MIDDLE_BOSS_WAVES[0].at ? 'storybook-grorm' : e.kind);
    const image = this.actors.at(i, texture);
    if (pose) {
@@ -542,7 +541,11 @@ export class ForestScene extends Phaser.Scene {
     this.fx.fillStyle(0xbaf4ff, .83).fillTriangle(x - 2, feet, x + 2, feet, x, feet - 5);
    }
    if (flash) opacity = 1;
-   image.setAlpha(opacity); this.shadow(x, y + 5, e.radius * 1.2, 5);
+   image.setAlpha(opacity);
+   if (regionalBoss(e.bossStyle)) {
+    const footprint = 1 - clamp((lift - (pose?.lift ?? 0)) / 140, 0, .46);
+    this.shadow(x, y + 5, e.radius * 1.2 * footprint, (e.kind==='warden'?9:6) * footprint);
+   } else this.shadow(x, y + 5, e.radius * 1.2, 5);
    if (boss) this.renderBossHealth(e, pose ? y + 8 + pose.lift - lift - pose.headHeight - 12 : e.y - image.height * 2.9 * .8 - 12);
    else if (e.hp > 0 && e.hp < e.maxHp) {
     this.fx.fillStyle(0x172824, .8).fillRect(x - 13, y - 35 - lift, 26, 3);
@@ -601,14 +604,14 @@ export class ForestScene extends Phaser.Scene {
   this.fallenWarden.setVisible(impact !== undefined);
   if (!impact || !s) return;
   const style = worldNodeById(s.actNode).bossStyle;
-  const sheet = regionalBoss(style) ? {key:'region-'+style,foot:1} : bossStyleSheets[style] ?? bossSheets.warden;
+  const sheet = regionalBoss(style) ? {key:'region-'+style,foot:bossFootOrigin} : bossStyleSheets[style] ?? bossSheets.warden;
   if ((this.miniEnemies || regionalBoss(style)) && this.fallenWarden.texture.key !== sheet.key) {
    this.fallenWarden.setTexture(sheet.key, regionalBoss(style) ? 0 : 7).setOrigin(.5, sheet.foot);
   }
   const progress = clamp(this.endFxTime / .7, 0, 1);
   const drop = progress * progress;
   const direction = impact.x > W.width / 2 ? -1 : 1;
-  this.fallenWarden.setPosition(impact.x + direction * drop * 23, impact.y + (this.miniEnemies ? 8 : 0) + drop * 15)
+  this.fallenWarden.setPosition(impact.x + direction * drop * 23, impact.y + (regionalBoss(style) ? 6 : this.miniEnemies ? 8 : 0) + drop * 15)
    .setDepth(99 + impact.y).setScale((regionalBoss(style) ? 3 : this.miniEnemies ? 2 : 2.9) - drop * .42).setAngle(direction * 83 * drop)
    .setTint(progress < .14 ? 0xffecbc : 0xd1a6a1).setAlpha(1 - .28 * drop);
   this.shadow(impact.x + direction * drop * 23, impact.y + 5, 34 + drop * 17, 12);

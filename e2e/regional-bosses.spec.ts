@@ -41,6 +41,18 @@ test('regional bosses use their own textures during combat and defeat on a phone
    });
    expect(display.keys).toEqual(expect.arrayContaining([...wave.enemies.map(b=>b.style),node.bossStyle].map(k=>'region-'+k)));
    expect(display.active).toBe(node.bossStyle);
+   const frames=(freeze=false)=>page.evaluate(freeze=>{
+    const {scene,sim}=(window as unknown as Host).worldApp;
+    if(freeze) sim.state.timeStopRemaining=.6;
+    return Object.fromEntries(scene.actors.images.filter(i=>i.visible && i.texture.key.startsWith('region-'))
+     .map(i=>[i.texture.key,Number(i.frame.name)]));
+   },freeze);
+   const windup=await frames(true);
+   expect(windup['region-'+node.bossStyle]).toBeGreaterThanOrEqual(16);
+   expect(windup['region-'+node.bossStyle]).toBeLessThan(20);
+   await page.clock.runFor(200);
+   expect(await frames()).toEqual(windup);
+   await page.evaluate(()=>{ (window as unknown as Host).worldApp.sim.state.timeStopRemaining=0; });
    const shot=await page.screenshot({path:'test-results/bosses-'+node.theme+'.png'});
    cards.push(`<article><h2>${node.name}</h2><div><img src="data:image/png;base64,${shot.toString('base64')}"></div>
     <h3>${node.bossName}</h3><p>${wave.enemies.map(b=>b.title).join(' · ')}</p></article>`);

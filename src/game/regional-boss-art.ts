@@ -1,15 +1,16 @@
 import type Phaser from 'phaser';
+import { bossFrameSize } from './regional-boss-motion';
 import { clamp } from './math';
 import { bossCueSeconds, bossTiles, type BossCast, type BossZone, type RegionalBoss } from './regional-bosses';
 import type { Enemy } from './types';
 
 type Graphics = Phaser.GameObjects.Graphics;
-const files = import.meta.glob('./assets/regional-bosses/*.png', { eager:true, import:'default', query:'?url' });
+const files = import.meta.glob('./assets/regional-bosses/motion/*.png', { eager:true, import:'default', query:'?url' });
 export function loadBossTiles(scene: Phaser.Scene) {
  for (const [style,name] of Object.entries(bossTiles)) {
-  const url = files['./assets/regional-bosses/' + name + '.png'];
+  const url = files['./assets/regional-bosses/motion/' + name + '.png'];
   if (typeof url !== 'string') throw Error('Missing boss tile ' + name);
-  scene.load.spritesheet('region-' + style,url,{ frameWidth:32, frameHeight:32 });
+  scene.load.spritesheet('region-' + style,url,{ frameWidth:bossFrameSize, frameHeight:bossFrameSize });
  }
 }
 
@@ -206,22 +207,6 @@ function drawZone(g:Graphics,cast:BossCast,z:BossZone) {
    g.fillStyle(ivory,.88*alpha).fillRect(x+dot*dx-2,y+dot*dy-2,4,4);
   }
  }
-}
-
-export function bossPose(e:Enemy,style:RegionalBoss,clock:number,reduced:boolean) {
- const cast=e.bossCast, motion=cast?.motion;
- const phase=clock*8+e.seed, floats=style==='heart'||style==='specter'||style==='nyx';
- let lift=floats ? 7+Math.sin(phase*.46)*3 : Math.abs(Math.sin(phase))*3;
- let squash=e.phase==='recover' ? .11 : 0;
- if (cast) {
-  const at=motion?.start ?? cast.zones[0].at;
-  squash=cast.elapsed<at ? .15*cast.elapsed/at : -.08*Math.max(0,1-(cast.elapsed-at)*4);
-  if (motion) {
-   const arc=Math.sin(Math.PI*clamp((cast.elapsed-motion.start)/motion.duration,0,1));
-   lift+=arc*(motion.kind==='leap' ? 65 : style==='krag' ? 28 : 5);
-  }
- }
- return { lift:reduced ? 0 : lift, squash:reduced ? 0 : squash };
 }
 
 export function drawBossArt(g:Graphics,e:Enemy,style:RegionalBoss,clock:number,lift:number) {
