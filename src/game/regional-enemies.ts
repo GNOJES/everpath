@@ -4,7 +4,29 @@ import type { Enemy, Vec, WorldNodeId } from './types';
 
 export const MOON_FAN = [-.33, 0, .33];
 export const ROOT_RING = { inner: 54, outer: 119 };
+export const assaultTimes = [285, 320];
+export function assaultLineup(node: WorldNodeId, second: boolean): Enemy['kind'][] {
+ const pair: Enemy['kind'][] = node === 'ruins_3' ? ['skeleton','skeleton']
+  : node === 'citadel_3' ? ['brute','skeleton'] : ['goblin','goblin'];
+ if (second) pair.push(node === 'ruins_3' ? 'bat' : 'skeleton', node === 'citadel_3' ? 'skeleton' : pair[0]);
+ return pair;
+}
+
+// The flankers can be killed or interrupted before their first attack resolves.
+export function assaultMove(e: Enemy, node: WorldNodeId, p: Vec): RegionalMove | undefined {
+ const target = { x:p.x, y:p.y };
+ if (node === 'ruins_3' && e.kind === 'skeleton') return {kind:'volley',target,elapsed:0,windup:.94,travel:0};
+ if (node === 'citadel_3' && e.kind === 'brute') return {kind:'roots',target,elapsed:0,windup:1.24,travel:0};
+ if (node === 'caldera_3' && e.kind === 'goblin') {
+  const scale = Math.min(1, 300 / Math.max(1, distance(e,p)));
+  return {kind:'rush',target:{ x:e.x+(p.x-e.x)*scale, y:e.y+(p.y-e.y)*scale },
+   // A double spawn still gives the right hound a later takeoff.
+   elapsed:0,windup:e.x > WORLD.width/2 ? 1.36 : .96,travel:.48,burst:true};
+ }
+}
+
 export interface RegionalMove {
+ burst?: boolean;
  kind: 'leap' | 'burrow' | 'volley' | 'roots' | 'rush';
  target: Vec;
  elapsed: number;

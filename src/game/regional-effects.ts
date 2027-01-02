@@ -19,8 +19,12 @@ export function renderFinalRegionTell(g: Graphics, e: Vec, move: RegionalMove, r
   }
  } else if (move.kind === 'roots') {
   const { inner,outer } = ROOT_RING;
-  const mid = (inner+outer)/2;
-  g.lineStyle(outer-inner,0x631031,.43).strokeCircle(x,y,mid);
+  // A wide transparent stroke leaves spokes where its WebGL triangles overlap.
+  g.fillStyle(0x631031,.43);
+  for (const start of [0,Math.PI]) {
+   g.beginPath().arc(x,y,outer,start,start+Math.PI,false)
+    .arc(x,y,inner,start+Math.PI,start,true).closePath().fillPath();
+  }
   for (const r of [inner,outer]) {
    g.lineStyle(4,0x361e43,.8).strokeCircle(x,y,r);
    g.lineStyle(2,0xff9da7,.95).strokeCircle(x,y,r);

@@ -1,5 +1,5 @@
 import { advanceBossCast, finaleMovement, finaleStrike, planBossCast, regionalBoss, type RegionalBoss } from './regional-bosses';
-import { advanceRegionalMove, planRegionalMove, MOON_FAN, ROOT_RING } from './regional-enemies';
+import { assaultLineup, assaultMove, assaultTimes, advanceRegionalMove, planRegionalMove, MOON_FAN, ROOT_RING } from './regional-enemies';
 import { blastParts, frostSlow, weaponDamage, weaponHaste } from './combat-scaling';
 import { BALANCE as B, WORLD as W, HEROES, EVOLUTIONS, ENEMIES, SKILLS, PERMANENT, permanentBonus, BOSS_PATTERN, PAIRED_GRORM, FIRST_GRORM, CAMPAIGN, ACT3_RESERVES, PICKUPS, TIME_STOP, FLOWER_VINES, WARDEN_ATTACKS, WARDEN_FAN, nextWardenAttack, wardenRingCount, WARRIOR_PARRY, BLAST_ARROW_AIM_RANGE, ARCHER_FIELDS, SHIELD_RECHARGE, FROST_AURA, WIND_WARD, METEOR_SHOWER, GRAVITY_WELL, warriorSweepAngle, isBoss, bossDefeats, bossDefeatMinute, enemyDefeatDuration } from './config';
 import { effects, weaponRules } from './hero-balance';
@@ -60,6 +60,8 @@ export class GameSimulation {
  private healDrops = 0;
  private middleWaveXpBase = new Map<number, number>();
  private nextShamanAt = 0;
+ private pillarsRaised = false;
+ private assaultQueue: EnemyKind[] = [];
  private nextRegionalMoveAt = 0;
  private nextScorpionAt = 0;
  private nextEmberAt = 0;
@@ -192,6 +194,7 @@ export class GameSimulation {
      p.hp = Math.min(p.maxHp, p.hp + 1);
     }
    }
+   const previousActTime = s.actElapsed;
    s.elapsed += dt; s.actElapsed += dt; s.scroll += W.scrollSpeed * dt;
    const actTime = s.act === 1 ? s.elapsed : s.actElapsed;
    const node = worldNodeById(s.actNode);
@@ -214,6 +217,10 @@ export class GameSimulation {
      p.hp += heal;
      if (heal >= 1) this.effect('text', p, 0x79efb2, 0, 1, 0, `체력 +${Math.floor(heal)}`);
     }
+   }
+   if (s.act === 3 && !s.finalSpawned) {
+    const wave = assaultTimes.findIndex(at => previousActTime < at && actTime >= at);
+    if (wave >= 0) this.assaultQueue = assaultLineup(s.actNode, wave === 1);
    }
    this.spawnTimer -= dt;
    // Keep the standard countdown. A sparse finale can release its next wave early.
@@ -348,11 +355,11 @@ export class GameSimulation {
   boss.entryTarget = { x, y: kind === 'warden' ? 170 : 162 };
   return boss;
  }
- private sparseFinale() {
+ private sparseFinale(limit = ACT3_RESERVES.regularLimit) {
   let count = 0;
   for (const e of this.state.enemies) {
    if (e.hp <= 0 || e.kind === 'warden') continue;
-   if (isBoss(e.kind) || ++count >= ACT3_RESERVES.regularLimit) return false;
+   if (isBoss(e.kind) || ++count >= limit) return false;
   }
   return true;
  }
@@ -366,8 +373,24 @@ export class GameSimulation {
    return;
   }
   const doubleChance = act === 1 ? .12 * clamp((elapsed - 90) / 30, 0, 1) : (act === 2 ? .22 : .32);
-  const count = !finalSpawned && this.random() < doubleChance ? 2 : 1;
+  const pair = act === 3 && finalSpawned && actElapsed >= worldNodeById(actNode).duration + ACT3_RESERVES.pressureAfter
+   && this.sparseFinale(2);
+  const count = finalSpawned ? (pair ? 2 : 1) : this.random() < doubleChance ? 2 : 1;
   for (let i = 0; i < count && enemies.length < W.maxEnemies; i++) {
+   // Replace existing slots, retaining the normal elite roll and upper-side entries.
+   if (act === 3 && !finalSpawned && this.assaultQueue.length) {
+    const left = this.assaultQueue.length % 2 === 0;
+    const y = this.assaultQueue.length > 2 ? 96 : 164;
+    const enemy = this.spawnEnemy(this.assaultQueue.shift()!, left ? -18 : W.width + 18, y);
+    if (enemy) {
+     enemy.assault = true;
+     enemy.entryTarget = { x:left ? 48 : W.width - 48, y:y + 16 };
+     enemy.timer = 0;
+     this.sideSpawns++;
+     this.regularSpawns++;
+    }
+    continue;
+   }
    let kind = finalSpawned ? chooseReinforcement(actNode, this.random())
     : act === 1 ? chooseEnemyKind(elapsed, this.random) : chooseActEnemyKind(actNode, actElapsed, this.random);
    if (kind === 'shaman') {
@@ -447,6 +470,15 @@ export class GameSimulation {
     if (!bossEntering && distance(e, p) < e.radius + W.playerRadius) this.damageEnemyContact(e);
     continue;
    }
+   if (e.assault) {
+    delete e.assault;
+    e.regionalMove = assaultMove(e, s.actNode, p);
+   }
+   if (e.rootPillar && !e.regionalMove && e.timer <= 0) {
+    const aim = unit(p,e);
+    e.regionalMove = {kind:'roots',target:{x:p.x + aim.x*86,y:p.y + aim.y*86},elapsed:0,windup:1.24,travel:0};
+   }
+   if (e.rootPillar && !e.regionalMove) continue;
    const scorpion = s.actNode === 'canyon_2' && e.kind === 'goblin';
    const readyAt = scorpion ? this.nextScorpionAt : this.nextPursuerAt;
    if (s.act > 1 && !e.regionalMove && s.actElapsed >= Math.max(this.nextRegionalMoveAt, readyAt)) {
@@ -467,6 +499,10 @@ export class GameSimulation {
     if (!done) continue;
     delete e.regionalMove;
     e.timer = 4;
+    if (move.burst) {
+     this.addHazard(move.target, 63, 1.1, e.damage, e, 'slam', 'emberBurst');
+     this.onSound?.('emberFuse');
+    }
     if (move.kind === 'volley') {
      for (const angle of MOON_FAN) this.shoot(e, move.target, 'enemy', e.damage, 155, 1, angle, undefined, 1, undefined, undefined, 'enemy-arrow');
      this.onEnemyAttack?.(e);
@@ -645,6 +681,21 @@ export class GameSimulation {
   }
   return distance(enemy, player) > 215 ? 1 : .18;
  }
+ private raisePillars(boss: Enemy) {
+  this.pillarsRaised = true;
+  for (const x of [90, W.width - 90]) {
+   const pillar = this.spawnEnemy('brute',x,335);
+   if (!pillar) continue;
+   pillar.rootPillar = true;
+   pillar.elite = false;
+   pillar.radius = ENEMIES.brute.radius;
+   pillar.hp = pillar.maxHp = Math.round(boss.maxHp * .025);
+   pillar.damage = boss.damage;
+   pillar.speed = 0;
+   pillar.timer = x < W.width/2 ? 1.5 : 4;
+   this.effect('ring',pillar,0xabf578,36,.6);
+  }
+ }
  // A cast owns the boss position and collision until the last marked zone fades.
  private moveRegionalBoss(e: Enemy, style: RegionalBoss, p: Vec, dt: number) {
   const final = e.kind === 'warden';
@@ -656,7 +707,10 @@ export class GameSimulation {
     e.timer = !final ? 2.2 : style==='heart' ? (enraged ? .45 : .8) : (enraged ? .88 : 1.2);
    }
    if (e.timer > 0) return false;
-   e.bossCast = planBossCast(style, e, p);
+   const s = this.state;
+   const pressure = final && s.act === 3 && s.actElapsed >= worldNodeById(s.actNode).duration + ACT3_RESERVES.pressureAfter;
+   e.bossCast = planBossCast(style, e, p, pressure);
+   if (pressure && style === 'heart' && !this.pillarsRaised) this.raisePillars(e);
    e.wardenAttack = (e.wardenAttack ?? 0) + 1;
    e.aim = unit(e,p);
    e.phase = 'warn';
@@ -676,7 +730,11 @@ export class GameSimulation {
    }
    this.damagePlayer(damage, rushing ? 'charge' : 'ground', zone, false, e);
   });
-  if (done) {
+  if (done && cast.repeatRush) {
+   e.bossCast = planBossCast(style, e, p, true, true);
+   e.aim = unit(e,p);
+   this.onSound?.('grormWarn');
+  } else if (done) {
    delete e.bossCast;
    e.phase = 'recover';
    e.timer = style === 'ignis' ? (enraged ? .25 : .5) : final ? (enraged ? .45 : .75) : 1.1;
@@ -787,7 +845,7 @@ export class GameSimulation {
     connected = true;
     const from = style === 'bash' ? { x: enemy.x, y: enemy.y } : undefined;
     this.damageEnemy(enemy, damage, 4, { angle: hitAngle, heavy: style === 'bash', maxHpRatio: from ? effects.bash.maxHpRatio : undefined }, style === 'slash' ? 'weapon' : style);
-    if (knockback && (enemy.hp > 0 || from) && !isBoss(enemy.kind) && this.state.timeStopRemaining <= 0) {
+    if (knockback && !enemy.rootPillar && (enemy.hp > 0 || from) && !isBoss(enemy.kind) && this.state.timeStopRemaining <= 0) {
      const end = { x: clamp(enemy.x + travel.x * knockback, -18, W.width + 18), y: clamp(enemy.y + travel.y * knockback, -18, W.height + 35) };
      if (from) {
       this.onFeedback?.({ kind: 'shove', enemy, from, to: end });
@@ -1009,7 +1067,7 @@ export class GameSimulation {
    for (let i = 0; i < count; i++) this.shoot(p, target, id === 'blade' ? 'blade' : 'arrow', damage, effects[id].speed, pierce, (i - (count - 1) / 2) * effects[id].spread, undefined, id === 'blade' ? effects.blade.pierceScale : 1, style);
   } else if (id === 'rain') {
    const { interval, waves } = effects.rain;
-   this.addHazard(this.densest(target), radius, interval, damage / waves, 'player', 'rain', 'rainImpact', waves);
+   this.addHazard(this.rainCenter(target, radius), radius, interval, damage / waves, 'player', 'rain', 'rainImpact', waves);
   } else if (id === 'chain') {
    const marked = this.nearest(p, cfg.radius + 1e-9);
    if (!marked) return false;
@@ -1113,7 +1171,7 @@ export class GameSimulation {
   const { minRange, maxRange, pullDuration } = GRAVITY_WELL;
   let anchor: Enemy | undefined, bestDistance = 0;
   for (const enemy of enemies) {
-   if (enemy.hp <= 0 || enemy.kind === 'warden') continue;
+   if (enemy.hp <= 0 || enemy.kind === 'warden' || enemy.rootPillar) continue;
    const range = distance(player, enemy);
    if (range < minRange || range > maxRange || range <= bestDistance) continue;
    anchor = enemy; bestDistance = range;
@@ -1123,8 +1181,9 @@ export class GameSimulation {
   for (const enemy of enemies) {
    if (enemy.hp <= 0 || distance(center, enemy) >= radius + enemy.radius) continue;
    this.damageEnemy(enemy, damage, 0, undefined, 'gravity');
-   if (enemy.hp <= 0 || enemy.kind === 'warden') continue;
+   if (enemy.hp <= 0 || enemy.kind === 'warden' || enemy.rootPillar) continue;
    delete enemy.entryTarget;
+   delete enemy.assault;
    delete enemy.regionalMove;
    if (enemy.bossCast) {
     delete enemy.bossCast;
@@ -1136,9 +1195,26 @@ export class GameSimulation {
   this.effect('gravity', center, 0x6a41b9, radius, pullDuration + .22);
   return true;
  }
- private densest(fallback: Enemy): Vec {
-  let best = fallback, count = 0;
-  for (const e of this.state.enemies.filter(e => e.hp > 0).slice(0, 35)) { let n = 0; for (const other of this.state.enemies) if (other.hp > 0 && distance(e, other) < 80) n++; if (n > count) { best = e; count = n; } }
+ private rainCenter(fallback: Enemy, radius: number): Vec {
+  const { act, player, enemies } = this.state;
+  const live = enemies.filter(e => e.hp > 0);
+  // The forest keeps its original 80px density check and spawn-order tie break.
+  const candidates = act === 1 ? live.slice(0, 35) : live;
+  const ranges = live.map(e => act === 1 ? 80 : radius + e.radius);
+  const weights = live.map(e => act > 1 && distance(player, e) < 140 ? 3 : 1);
+  let best = fallback, bestScore = 0, nearest = Infinity;
+  for (const center of candidates) {
+   let score = 0;
+   for (let i = 0; i < live.length; i++) {
+    if (distance(center, live[i]) < ranges[i]) score += weights[i];
+   }
+   const gap = act === 1 ? 0 : distance(player, center);
+   if (score > bestScore || (score === bestScore && gap < nearest)) {
+    best = center;
+    bestScore = score;
+    nearest = gap;
+   }
+  }
   return { x: best.x, y: best.y };
  }
  private aoe(center: Vec, radius: number, damage: number, effect: 'quake' | 'blast' | 'ring', color: number) {
@@ -1449,7 +1525,7 @@ export class GameSimulation {
   this.effect('hit', enemy, 0xffedc2, impact === 'tick' ? 5 : 9, .14);
   const critical = impact !== 'tick' && impact?.critical;
   this.effect('text', { x: enemy.x + this.random() * 12 - 6, y: enemy.y - 15 }, critical ? 0xffcc29 : 0xffecc9, 0, .65, 0, `${Math.round(amount)}${critical ? '!' : ''}`);
-  if (knockback && !isBoss(enemy.kind) && this.state.timeStopRemaining <= 0) { const away = unit(this.state.player, enemy); enemy.x += away.x * knockback; enemy.y += away.y * knockback; }
+  if (knockback && !enemy.rootPillar && !isBoss(enemy.kind) && this.state.timeStopRemaining <= 0) { const away = unit(this.state.player, enemy); enemy.x += away.x * knockback; enemy.y += away.y * knockback; }
   if (enemy.hp > 0) return;
   const s = this.state; s.kills++; if (isBoss(enemy.kind)) {
    s.bosses++;
@@ -1710,6 +1786,7 @@ export class GameSimulation {
   this.middleWaveXpBase.clear();
   this.spawnTimer = 1.2;
   this.nextShamanAt = 0;
+  this.assaultQueue = []; this.pillarsRaised = false;
   this.nextRegionalMoveAt = 0;
   this.nextScorpionAt = 0;
   this.nextEmberAt = 0;

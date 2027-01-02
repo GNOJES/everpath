@@ -102,6 +102,44 @@ describe('skills, bosses and bounded encounters', () => {
    else expect(enemy.hp).toBeLessThan(before);
   });
  }
+ function rainTrial(act: 1 | 2 | 3, rank = 1) {
+  const sim = new GameSimulation('archer', parseSave(null), () => .5);
+  Object.assign(sim.state, { act, actNode: act === 1 ? sim.state.actNode : act === 2 ? 'swamp_2' : 'ruins_3', timeStopRemaining: 1 });
+  Object.assign(sim.state.player, { x: 216, y: 500 });
+  sim.state.skills.rain = rank;
+  const add = (y: number, x = 216) => sim.spawnEnemy('slime', x, y)!;
+  const cast = () => {
+   sim.update(.05);
+   return sim.state.hazards.find(h => h.kind === 'rain')!;
+  };
+  return { add, cast, sim };
+ }
+ it.each([1, 2, 3] as const)('weights nearby threats only after the forest in act %i', act => {
+  const { add, cast, sim } = rainTrial(act);
+  add(150); add(165);
+  const close = add(361);
+  const field = cast();
+  expect(field.y).toBe(act === 1 ? 150 : 361);
+  close.y = 425;
+  sim.update(.05);
+  expect(field.y).toBe(act === 1 ? 150 : 361);
+ });
+ it('counts the actual hit radius and breaks ties by distance to the archer', () => {
+  for (const rank of [1, 3]) {
+   const { add, cast } = rainTrial(2, rank);
+   const first = add(120);
+   add(120, 216 + first.radius + 45);
+   add(360); // Exactly 140px is outside the bonus.
+   expect(cast().y).toBe(rank === 1 ? 360 : 120);
+  }
+ });
+ it('includes late arrivals in a crowded final act and ignores defeated targets', () => {
+  const { add, cast } = rainTrial(3);
+  for (let i = 0; i < 35; i++) add(120);
+  for (let i = 0; i < 12; i++) add(400);
+  for (let i = 0; i < 15; i++) add(500).hp = 0;
+  expect(cast().y).toBe(400);
+ });
  it.each([[1, 40], [2, 136 / 3], [3, 152 / 3], [4, 152 / 3]])('keeps rank %i arrow rain inside its expanded radius', (rank, expectedRadius) => {
   const sim = new GameSimulation('archer', parseSave(null), () => .5);
   sim.state.timeStopRemaining = 1;

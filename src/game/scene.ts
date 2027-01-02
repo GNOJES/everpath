@@ -1,6 +1,6 @@
 import { regionalBoss, type RegionalBoss } from './regional-bosses';
 import { RegionalBossMotion, bossFootOrigin } from './regional-boss-motion';
-import { loadBossTiles, drawBossArt } from './regional-boss-art';
+import { loadBossTiles, drawBossArt, drawRootPillar } from './regional-boss-art';
 import { renderFinalRegionMotes, renderFinalRegionTell, renderPoisonPool } from './regional-effects';
 import { creatureFrames, regionalArt } from './regional-art';
 import Phaser from 'phaser';
@@ -374,7 +374,7 @@ export class ForestScene extends Phaser.Scene {
   }
   const theme = worldNodeById(s.actNode).theme;
   if (theme !== 'forest' && e.kind in regionalArt[theme]) {
-   const frame = e.regionalMove ? (e.regionalMove.elapsed < e.regionalMove.windup ? 4 : 5) : pose.frame % 7;
+   const frame = e.rootPillar ? (e.regionalMove ? 4 : 0) : e.regionalMove ? (e.regionalMove.elapsed < e.regionalMove.windup ? 4 : 5) : pose.frame % 7;
    return { ...pose, frame, texture: theme + '-' + e.kind, flip: e.x > s.player.x,
     lift: 0, scale: pose.scale, originY: .95, headHeight: 16 * pose.scale };
   }
@@ -413,6 +413,7 @@ export class ForestScene extends Phaser.Scene {
     lift = 8 * Math.sin(Math.PI * t);
     opacity = e.hp > 0 ? 1 : Math.min(1, (1 - t) * 2);
    }
+   if (e.rootPillar && e.hp > 0) drawRootPillar(this.hazardFx,e);
    const move = e.regionalMove;
    let compress = 0;
    if (move && e.hp > 0 && move.kind !== 'leap' && move.kind !== 'burrow') {

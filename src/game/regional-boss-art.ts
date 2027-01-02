@@ -209,6 +209,25 @@ function drawZone(g:Graphics,cast:BossCast,z:BossZone) {
  }
 }
 
+export function drawRootPillar(g:Graphics,e:Enemy) {
+ const { x,y,regionalMove:move }=e;
+ const charge=move ? clamp(move.elapsed/move.windup,0,1) : 0;
+ g.fillStyle(ink,.65).fillEllipse(x,y+3,58,15);
+ for(const side of [-1,1]) {
+  const tip=x+side*16;
+  thorn(g,x+side*8,y+1,side>0 ? .18 : Math.PI-.18,25,1,.95);
+  g.lineStyle(10,ink,1).lineBetween(tip,y,tip,y-36);
+  g.lineStyle(6,0x387460,1).lineBetween(tip,y,tip,y-36);
+  g.fillStyle(0x9ddd82).fillTriangle(tip-3,y-23,tip+3,y-23,tip+side*10,y-33);
+  gem(g,tip,y-36,3+charge*2,colors.heart);
+ }
+ if (move) {
+  const a=Math.atan2(move.target.y-y,move.target.x-x);
+  const reach=Math.min(76,Math.hypot(move.target.y-y,move.target.x-x));
+  thorn(g,x,y,a,reach,charge,.85);
+ }
+}
+
 export function drawBossArt(g:Graphics,e:Enemy,style:RegionalBoss,clock:number,lift:number) {
  const cast=e.bossCast;
  if (cast) for (const zone of cast.zones) drawZone(g,cast,zone);

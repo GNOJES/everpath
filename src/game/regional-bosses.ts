@@ -60,7 +60,9 @@ export interface BossCast {
  elapsed: number;
  lastStrike?:number;
  zones: BossZone[];
- followUp?: { at:number; late:boolean; ring?:boolean };
+ pressure?: boolean;
+ repeatRush?: boolean;
+ followUp?: { at:number; late:boolean; ring?:boolean; diagonal?:number; echo?:boolean };
  motion?: { kind: 'leap'|'rush'; start: number; duration: number; end: Vec };
 }
 
@@ -69,11 +71,12 @@ function bounded(x: number, y: number) {
 }
 
 // Every marked zone stays fixed. A later volley samples the player only when its own cue starts.
-export function planBossCast(style: RegionalBoss, e: Enemy, player: Vec): BossCast {
+export function planBossCast(style: RegionalBoss, e: Enemy, player: Vec, pressure = false, returnRush = false): BossCast {
  const origin = { x:e.x, y:e.y }, p = { x:player.x, y:player.y };
  const aim = distance(origin,p) > 1 ? unit(origin,p) : { x:0, y:1 };
  const cast: BossCast = { style, origin, elapsed:0, zones:[] };
- const turn = e.wardenAttack ?? 0;
+ if (pressure) cast.pressure = true;
+ const turn = returnRush ? 0 : e.wardenAttack ?? 0;
  const late = e.hp <= e.maxHp / 2;
  const power = late ? 1 : 0;
  const across = (n: number) => bounded(p.x - aim.y*n, p.y + aim.x*n);
@@ -149,9 +152,19 @@ export function planBossCast(style: RegionalBoss, e: Enemy, player: Vec): BossCa
    break;
   case 'nyx': {
    if(turn%3===2) {
-    // The second pair always lands on the seams between the first three mirrors.
-    for(const x of [72,216,360]) mark({x,y:8},36,1.06,0,.36,{x,y:760},'mirror');
-    for(const x of [144,288]) mark({x,y:8},late?51:44,2.17,0,.46,{x,y:760},'mirror');
+    // Offset the grid towards the hero, alternating its bias on successive volleys.
+    const shift = pressure ? clamp(p.x-216,-24,24) + (turn%6===2 ? -12 : 12) : 0;
+    for(const base of [72,216,360]) {
+     const x = base + shift;
+     mark({x,y:8},pressure ? 46 : 36,1.06,0,.36,{x,y:760},'mirror');
+    }
+    for(const base of pressure ? [0,144,288,432] : [144,288]) {
+     const x = base + shift;
+     mark({x,y:8},pressure ? 53 : late?51:44,2.17,0,.46,{x,y:760},'mirror');
+    }
+    if (pressure) {
+     cast.followUp = {at:1.06,late,diagonal:shift>0 ? .62 : -.62};
+    }
     break;
    }
    // Reflect across the nearest wall. The first ray and return share a mirror.
@@ -172,9 +185,10 @@ export function planBossCast(style: RegionalBoss, e: Enemy, player: Vec): BossCa
    break;
   case 'heart':
    if (turn%3===2) {
-    mark(p,305,1.08,86,.34);
-    mark(p,88,2.38,0,.28,undefined,'root');
-    if(late) mark(p,305,3.45,105,.25);
+    mark(p,305,1.08,pressure ? 66 : 86,.34);
+    mark(p,pressure ? 112 : 88,2.38,0,.28,undefined,'root');
+    if(late || pressure) mark(p,305,3.45,pressure ? 74 : 105,.25);
+    if(late && pressure) mark(p,106,4.52,0,.4,undefined,'root');
    } else if (turn%3===1) {
     for (let i=0;i<3+power;i++) {
      const a=i*Math.PI/2+Math.PI/4;
@@ -182,8 +196,8 @@ export function planBossCast(style: RegionalBoss, e: Enemy, player: Vec): BossCa
     }
     cast.followUp={at:1.83,late,ring:true};
    } else {
-    mark(p,63,1.06);
-    mark(p,151,2.05,81);
+    mark(p,pressure ? 90 : 63,1.06,0,pressure ? 3 : 0,undefined,pressure ? 'root' : undefined);
+    mark(p,pressure ? 186 : 151,2.05,pressure ? 132 : 81);
     cast.followUp={at:2.05,late};
    }
    break;
@@ -198,7 +212,8 @@ export function planBossCast(style: RegionalBoss, e: Enemy, player: Vec): BossCa
   case 'ignis':
    if (turn%3 === 0) {
     rush(95,.97,.48);
-    beam(origin,cast.motion!.end,21,1.65,1.15);
+    beam(origin,cast.motion!.end,21,1.65,pressure ? 2.1 : 1.15);
+    if (pressure && late && !returnRush && turn%6===0) cast.repeatRush = true;
     cast.followUp={at:1.45,late};
    } else if (turn%3 === 1) {
     beam(origin,ahead(92),35,1.12);
@@ -231,30 +246,51 @@ function followUp(cast:BossCast,p:Vec,volley:NonNullable<BossCast['followUp']>) 
  } else if (cast.style==='krag') {
   strike(p,undefined,late?63:54,1.08,.24,'stone');
  } else if (cast.style==='nyx') {
+  if (volley.diagonal) {
+   const slope=volley.diagonal;
+   const across = (m:number,delay:number) => strike({x:0,y:p.y-m*p.x},
+    {x:WORLD.width,y:p.y+m*(WORLD.width-p.x)},30,delay,1.5,'mirror');
+   across(slope,1.11);
+   if (late) across(-slope,1.52);
+   return;
+  }
   // Trace each diagonal through the new position between the two mirrors.
   const wall=cast.zones[0].end!.x;
   const slope=p.y<WORLD.height/2 ? .64 : -.64;
   const onRay=(x:number,m:number)=>({x,y:p.y+(x-p.x)*m});
   const opposite=WORLD.width-wall;
-  strike(onRay(wall,slope),onRay(opposite,slope),20,.94,.92,'mirror');
-  if (late) strike(onRay(opposite,-slope),onRay(wall,-slope),18,1.14,.72,'mirror');
+  const linger = cast.pressure ? 1.5 : .92;
+  strike(onRay(wall,slope),onRay(opposite,slope),cast.pressure ? 29 : 20,.94,linger,'mirror');
+  if (cast.pressure) {
+   const reflected = onRay(opposite,slope);
+   // Return through the opposite half of the field, even near a corner.
+   const y=clamp(p.y+(p.y<WORLD.height/2 ? 110 : -110),WORLD.minY,WORLD.height-WORLD.margin);
+   strike(reflected,{x:wall,y},26,1.48,1.5,'mirror');
+  }
+  if (late) strike(onRay(opposite,-slope),onRay(wall,-slope),18,1.14,cast.pressure ? 1.5 : .72,'mirror');
   if (ring) pulse(266,98,1.14);
  } else if (cast.style==='heart') {
   if (ring) {
    // Remain near the eye after the diagonal sweep, then leave before the last pulse.
-   pulse(272,88,.99);
-   if (late) strike(p,undefined,57,1.69,.15,'root');
+   pulse(272,cast.pressure ? 74 : 88,.99);
+   if (cast.pressure) {
+    strike(p,undefined,100,2.12,.36,'root');
+    if (late) pulse(272,74,3.26);
+   } else if (late) strike(p,undefined,57,1.69,.15,'root');
    return;
   }
   // Thorns split at the new target, leaving the gaps between the arms open.
   for (const side of [-1,1]) {
    const end=bounded(p.x+side*178,p.y+(p.y<WORLD.height/2 ? 145 : -145));
-   strike(p,end,23,.94,.52,'root');
+   strike(p,end,cast.pressure ? 29 : 23,.94,cast.pressure ? 3 : .52,'root');
   }
   if (late) strike(p,undefined,62,1.14,.18,'root');
  } else if (cast.style==='ignis' && ring) {
   strike(p,undefined,60,.94,.18,'impact');
   pulse(242,92,1.84);
+  if (cast.pressure) cast.followUp={at:cueStart+.94,late,echo:true};
+ } else if (cast.style==='ignis' && volley.echo) {
+  strike(p,undefined,late?68:56,1.16,.24,'impact');
  } else if (cast.style==='ignis' && cast.motion) {
   const landing=cast.motion.end;
   const dir=unit(cast.origin,landing);
@@ -287,8 +323,9 @@ export function advanceBossCast(e: Enemy, p: Vec, dt: number, impact: (z: BossZo
  const before=cast.elapsed;
  cast.elapsed+=dt;
  if (cast.followUp && cast.elapsed>=cast.followUp.at) {
-  followUp(cast,p,cast.followUp);
+  const volley=cast.followUp;
   delete cast.followUp;
+  followUp(cast,p,volley);
  }
  const m=cast.motion;
  if (m && cast.elapsed>=m.start) {

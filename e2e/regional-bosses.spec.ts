@@ -74,6 +74,27 @@ test('regional bosses use their own textures during combat and defeat on a phone
     await page.screenshot({path:info.outputPath(node.bossStyle+'-cue.png')});
     await page.clock.runFor(610);
     await page.screenshot({path:info.outputPath(node.bossStyle+'-impact.png')});
+    await page.evaluate(()=>{
+     const {sim}=(window as unknown as Host).worldApp,s=sim.state;
+     const e=s.enemies.find(e=>e.kind==='warden')!;
+     Object.assign(s,{actElapsed:376,enemies:[e],projectiles:[],hazards:[],effects:[]});
+     Object.assign(e,{x:216,y:170,bossCast:undefined,phase:'chase',timer:0,wardenAttack:e.bossStyle==='nyx'?2:0});
+     Object.assign(s.player,{x:182,y:510,invincible:10});
+     sim.update(.05);
+    });
+    await page.clock.runFor(1740);
+    const pressure=await page.evaluate(()=>{
+     const {sim,scene}=(window as unknown as Host).worldApp;
+     const cast=sim.state.enemies.find(e=>e.kind==='warden')!.bossCast!;
+     return {late:cast.pressure,mirrors:cast.zones.filter(z=>z.effect==='mirror').length,
+      pillars:scene.actors.images.filter(i=>i.visible && i.texture.key==='citadel-brute').length,
+      rush:cast.repeatRush};
+    });
+    expect(pressure.late).toBe(true);
+    if(node.bossStyle==='nyx') expect(pressure.mirrors).toBe(9);
+    if(node.bossStyle==='heart') expect(pressure.pillars).toBe(2);
+    if(node.bossStyle==='ignis') expect(pressure.rush).toBe(true);
+    await page.screenshot({path:info.outputPath(node.bossStyle+'-pressure.png')});
    }
    await page.evaluate(()=>{
     const {sim}=(window as unknown as Host).worldApp,s=sim.state;
